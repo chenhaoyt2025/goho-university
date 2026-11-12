@@ -33,6 +33,6 @@ python3 -m http.server 4173
 
 The DFU panel reads the public catalog from:
 
-`https://github.com/chenhaoyt2025/go-home-firmware`
+`https://github.com/chenhaoyt2025/GOHO-firmware`
 
 Add fixed bootloaders under `bootloaders/`, firmware images under `firmware/`, and update `firmware-manifest.json`. The web page displays the friendly `name`/`version`, not the raw download URL. The DFU panel supports an online Bootloader or firmware entry, plus local file selection. Combo images skip the separate Bootloader.
