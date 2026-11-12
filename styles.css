@@ -730,11 +730,11 @@ body {
   left: 52%;
   width: min(420px, 54%);
   transform: translate(-50%, -50%);
-  opacity: .28;
+  opacity: .08;
   text-align: center;
 }
 .stage-center-copy .eyebrow { margin-bottom: 8px; font-size: 8px; }
-.stage-center-copy h2 { margin-bottom: 6px; font-size: clamp(1.3rem, 2.6vw, 2.25rem); letter-spacing: -.06em; }
+.stage-center-copy h2 { margin-bottom: 6px; font-size: clamp(1rem, 1.8vw, 1.45rem); letter-spacing: -.06em; }
 .stage-center-copy p { margin: 0; color: var(--muted); font-size: 10px; line-height: 1.45; }
 
 .world-label { padding: 4px 6px 4px 11px; font-size: 8px; transition: opacity .25s ease, filter .25s ease, transform .25s ease; }
