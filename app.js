@@ -2691,16 +2691,16 @@ function initSpaceScene() {
     seed = (seed * 1664525 + 1013904223) >>> 0;
     return seed / 4294967296;
   };
-  for (let index = 0; index < 1400; index += 1) {
+  for (let index = 0; index < 2600; index += 1) {
     const theta = random() * Math.PI * 2;
     const phi = Math.acos(2 * random() - 1);
-    const radius = 85 + random() * 235;
+    const radius = 65 + random() * 320;
     const tint = index % 13 === 0 ? [0.45, 0.88, 1] : index % 17 === 0 ? [1, 0.42, 0.73] : [0.66 + random() * .3, 0.73 + random() * .22, 1];
     stars.push(
       Math.sin(phi) * Math.cos(theta) * radius,
       Math.cos(phi) * radius,
       Math.sin(phi) * Math.sin(theta) * radius,
-      1.8 + random() * 2.4,
+      2.4 + random() * 4.6,
       tint[0], tint[1], tint[2],
     );
   }
@@ -2713,10 +2713,12 @@ function initSpaceScene() {
     uniform mat4 uModel;
     varying vec3 vNormal;
     varying vec3 vWorld;
+    varying vec3 vLocal;
     void main() {
       vec4 world = uModel * vec4(aPosition, 1.0);
       vNormal = aNormal;
       vWorld = world.xyz;
+      vLocal = aPosition;
       gl_Position = uProjection * uView * world;
     }
   `;
@@ -2727,16 +2729,42 @@ function initSpaceScene() {
     uniform float uGlow;
     uniform float uSelected;
     uniform float uPulse;
+    uniform float uVariant;
     varying vec3 vNormal;
     varying vec3 vWorld;
+    varying vec3 vLocal;
+
+    float hash3(vec3 p) {
+      p = fract(p * 0.3183099 + 0.1);
+      p *= 17.0;
+      return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+    }
+
+    float noise3(vec3 p) {
+      vec3 i = floor(p);
+      vec3 f = fract(p);
+      f = f * f * (3.0 - 2.0 * f);
+      return mix(
+        mix(mix(hash3(i), hash3(i + vec3(1.0, 0.0, 0.0)), f.x), mix(hash3(i + vec3(0.0, 1.0, 0.0)), hash3(i + vec3(1.0, 1.0, 0.0)), f.x), f.y),
+        mix(mix(hash3(i + vec3(0.0, 0.0, 1.0)), hash3(i + vec3(1.0, 0.0, 1.0)), f.x), mix(hash3(i + vec3(0.0, 1.0, 1.0)), hash3(i + vec3(1.0, 1.0, 1.0)), f.x), f.y),
+        f.z
+      );
+    }
+
     void main() {
       vec3 normal = normalize(vNormal);
       vec3 lightDirection = normalize(uLight - vWorld);
       float diffuse = max(dot(normal, lightDirection), 0.0);
       vec3 viewDirection = normalize(-vWorld);
       float rim = pow(1.0 - max(dot(viewDirection, normal), 0.0), 2.4);
-      vec3 color = uColor * (0.16 + diffuse * 0.92);
+      float macro = noise3(vLocal * 2.5 + uVariant * 4.0);
+      float detail = noise3(vLocal * 7.0 - uVariant * 2.0);
+      float bands = 0.5 + 0.5 * sin(vLocal.y * 8.0 + macro * 3.5 + uVariant);
+      float terrain = mix(0.72, 1.28, macro * 0.65 + detail * 0.18 + bands * 0.17);
+      vec3 color = uColor * terrain * (0.11 + diffuse * 1.02);
       color += vec3(0.24, 0.38, 0.7) * rim * uGlow;
+      float distanceFade = 1.0 - smoothstep(70.0, 150.0, length(vWorld));
+      color = mix(color * 0.48, color, distanceFade);
       float pulse = uSelected * (0.42 + 0.16 * sin(uPulse * 0.004));
       color += mix(vec3(0.15, 0.32, 0.68), vec3(0.62, 0.84, 1.0), rim) * pulse;
       gl_FragColor = vec4(color, 1.0);
@@ -2752,7 +2780,7 @@ function initSpaceScene() {
     void main() {
       vec4 clip = uProjection * uView * vec4(aPosition, 1.0);
       gl_Position = clip;
-      gl_PointSize = max(1.0, aSize * (88.0 / max(1.0, clip.w)));
+      gl_PointSize = max(1.0, aSize * (150.0 / max(1.0, clip.w)));
       vColor = aColor;
     }
   `;
@@ -2762,8 +2790,9 @@ function initSpaceScene() {
     void main() {
       float distanceFromCenter = distance(gl_PointCoord, vec2(0.5));
       if (distanceFromCenter > 0.5) discard;
-      float alpha = smoothstep(0.5, 0.05, distanceFromCenter);
-      gl_FragColor = vec4(vColor, alpha);
+      float alpha = smoothstep(0.5, 0.04, distanceFromCenter);
+      float core = smoothstep(0.22, 0.0, distanceFromCenter);
+      gl_FragColor = vec4(vColor * (0.72 + core * 0.7), alpha);
     }
   `;
 
@@ -2840,6 +2869,7 @@ function initSpaceScene() {
     glow: gl.getUniformLocation(bodyProgram, 'uGlow'),
     selected: gl.getUniformLocation(bodyProgram, 'uSelected'),
     pulse: gl.getUniformLocation(bodyProgram, 'uPulse'),
+    variant: gl.getUniformLocation(bodyProgram, 'uVariant'),
   };
   const starAttributes = {
     position: gl.getAttribLocation(starProgram, 'aPosition'),
@@ -2891,6 +2921,10 @@ function initSpaceScene() {
     return new Float32Array([c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, 0, 0, 0, 1]);
   }
 
+  function translate(x, y, z) {
+    return new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1]);
+  }
+
   function modelMatrix(position, radius) {
     const matrix = identity();
     matrix[0] = radius;
@@ -2930,6 +2964,7 @@ function initSpaceScene() {
   let lastY = 0;
   let projection = identity();
   let view = identity();
+  let sceneTime = 0;
   let viewProjection = identity();
   let dragDistance = 0;
 
@@ -2964,7 +2999,13 @@ function initSpaceScene() {
   }
 
   function updateCamera() {
-    view = multiply(rotateX(-pitch), rotateY(-yaw));
+    // Small continuous translation gives the scene the depth/parallax of a flight camera,
+    // instead of only rotating a flat layer around its center.
+    const cameraX = Math.sin(sceneTime * 0.00017) * 0.75;
+    const cameraY = Math.cos(sceneTime * 0.00013) * 0.42;
+    const cameraZ = Math.sin(sceneTime * 0.00011) * 1.6;
+    const orientation = multiply(rotateX(-pitch), rotateY(-yaw));
+    view = multiply(orientation, translate(-cameraX, -cameraY, -cameraZ));
     viewProjection = multiply(projection, view);
   }
 
@@ -3051,6 +3092,7 @@ function initSpaceScene() {
   }
 
   function render(time) {
+    sceneTime = time;
     updateFlightMotion(time);
     draw2DBackground(time);
     updateCamera();
@@ -3091,12 +3133,13 @@ function initSpaceScene() {
     gl.uniformMatrix4fv(bodyUniforms.projection, false, projection);
     gl.uniformMatrix4fv(bodyUniforms.view, false, view);
     gl.uniform3f(bodyUniforms.light, -35, 45, 25);
-    bodies.forEach((body) => {
+    bodies.forEach((body, bodyIndex) => {
       gl.uniformMatrix4fv(bodyUniforms.model, false, modelMatrix(body.position, body.radius));
       gl.uniform3fv(bodyUniforms.color, body.color);
       gl.uniform1f(bodyUniforms.glow, body.glow);
       gl.uniform1f(bodyUniforms.selected, body === selectedBody ? 1 : 0);
       gl.uniform1f(bodyUniforms.pulse, time);
+      gl.uniform1f(bodyUniforms.variant, bodyIndex + 1);
       gl.drawElements(gl.TRIANGLES, sphere.count, gl.UNSIGNED_SHORT, 0);
     });
     updateLabels();
