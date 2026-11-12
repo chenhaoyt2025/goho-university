@@ -17,7 +17,7 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x02040b);
-  scene.fog = new THREE.FogExp2(0x030612, 0.00042);
+  scene.fog = new THREE.FogExp2(0x030612, 0.00012);
   const sceneAnchor = new THREE.Vector3(9, 4.5, 32);
 
   const renderer = new THREE.WebGLRenderer({
@@ -33,7 +33,7 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
   renderer.toneMappingExposure = 1.18;
   renderer.setClearColor(0x02040b, 1);
 
-  const camera = new THREE.PerspectiveCamera(48, 1, 0.1, 1400);
+  const camera = new THREE.PerspectiveCamera(48, 1, 0.5, 14000);
   camera.rotation.order = 'YXZ';
   camera.position.copy(sceneAnchor);
   scene.add(camera);
@@ -219,28 +219,36 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     return new THREE.CanvasTexture(source);
   }
 
+  const limitedDevice = (navigator.hardwareConcurrency > 0 && navigator.hardwareConcurrency <= 4)
+    || (navigator.deviceMemory > 0 && navigator.deviceMemory <= 4)
+    || window.matchMedia('(max-width: 700px)').matches;
+  const starCount = (full, reduced) => limitedDevice ? reduced : full;
   const farStars = [];
+  const midStars = [];
   const nearDust = [];
-  const starColors = [];
+  const farStarColors = [];
+  const midStarColors = [];
   const dustColors = [];
-  for (let i = 0; i < 1850; i += 1) {
-    const theta = random() * TAU;
-    const phi = Math.acos(2 * random() - 1);
-    const radius = 420 + random() * 430;
-    farStars.push(Math.sin(phi) * Math.cos(theta) * radius, Math.cos(phi) * radius, Math.sin(phi) * Math.sin(theta) * radius);
+  const getStarColor = () => {
     const tint = random();
-    const color = tint > .96 ? [1, .55, .31] : tint > .9 ? [.47, .69, 1] : [.62 + random() * .35, .73 + random() * .27, 1];
-    starColors.push(...color);
-  }
-  for (let i = 0; i < 190; i += 1) {
-    const theta = random() * TAU;
-    const radius = 48 + random() * 128;
-    nearDust.push(Math.cos(theta) * radius, (random() - .5) * 86, -18 - random() * 184);
-    const tint = i % 4 === 0 ? [1, .56, .33] : i % 3 === 0 ? [.55, .7, 1] : [.4, .52, .86];
-    dustColors.push(...tint);
-  }
+    return tint > .97 ? [1, .63, .4] : tint > .88 ? [.58, .75, 1] : [.75 + random() * .25, .82 + random() * .18, 1];
+  };
+  const addSphericalStars = (count, minRadius, radiusRange, positions, colors) => {
+    for (let i = 0; i < count; i += 1) {
+      const theta = random() * TAU;
+      const phi = Math.acos(2 * random() - 1);
+      const radius = minRadius + random() * radiusRange;
+      positions.push(Math.sin(phi) * Math.cos(theta) * radius, Math.cos(phi) * radius, Math.sin(phi) * Math.sin(theta) * radius);
+      colors.push(...getStarColor());
+    }
+  };
+  // The deep background spans roughly ten times the previous radius (about
+  // 1,000 times its 3D volume); interactive product systems stay close by.
+  addSphericalStars(starCount(15000, 8500), 4200, 4300, farStars, farStarColors);
+  addSphericalStars(starCount(7000, 3400), 900, 2800, midStars, midStarColors);
+  addSphericalStars(starCount(900, 420), 48, 260, nearDust, dustColors);
   const starGlow = makeGlowSprite();
-  function addPointLayer(positions, colors, size, opacity) {
+  function addPointLayer(positions, colors, size, opacity, parent = scene) {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
@@ -258,30 +266,86 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     });
     const points = new THREE.Points(geometry, material);
     points.frustumCulled = false;
-    scene.add(points);
+    parent.add(points);
     return points;
   }
-  const stars = addPointLayer(farStars, starColors, .78, .9);
-  const dust = addPointLayer(nearDust, dustColors, 1.15, .34);
+  const stars = addPointLayer(farStars, farStarColors, 7.6, .98);
+  const midStarsLayer = addPointLayer(midStars, midStarColors, 3.1, .76);
+  const dust = addPointLayer(nearDust, dustColors, .9, .46);
+
+  function makeSpiralGalaxy({ position, radius, count, arms, size, opacity, rotation }) {
+    const group = new THREE.Group();
+    group.position.copy(position);
+    group.rotation.set(...rotation);
+    scene.add(group);
+    const positions = [];
+    const colors = [];
+    for (let i = 0; i < count; i += 1) {
+      const arm = Math.floor(random() * arms);
+      const reach = Math.pow(random(), .72);
+      const distance = radius * reach;
+      const scatter = (random() + random() + random() - 1.5) * (.12 + reach * .42);
+      const angle = (arm / arms) * TAU + reach * TAU * 1.45 + scatter;
+      const x = Math.cos(angle) * distance;
+      const z = Math.sin(angle) * distance;
+      const thickness = radius * (.018 + reach * .035);
+      const y = (random() + random() + random() - 1.5) * thickness;
+      positions.push(x, y, z);
+      const core = 1 - reach;
+      const tone = random();
+      if (tone > .985) colors.push(1, .66 + core * .25, .46 + core * .25);
+      else if (tone > .74) colors.push(.58 + core * .28, .65 + core * .25, 1);
+      else colors.push(.72 + core * .28, .79 + core * .21, 1);
+    }
+    addPointLayer(positions, colors, size, opacity, group);
+    return group;
+  }
+  const distantGalaxies = [
+    makeSpiralGalaxy({
+      position: worldPoint(31, 5200, 520), radius: 1550,
+      count: starCount(9500, 5200), arms: 4, size: 7.2, opacity: .84,
+      rotation: [.42, -.18, .15],
+    }),
+    makeSpiralGalaxy({
+      position: worldPoint(-146, 7900, -750), radius: 1350,
+      count: starCount(1900, 850), arms: 3, size: 6, opacity: .72,
+      rotation: [-.34, .28, -.4],
+    }),
+    makeSpiralGalaxy({
+      position: worldPoint(151, 10800, 850), radius: 1050,
+      count: starCount(1400, 650), arms: 4, size: 5.6, opacity: .7,
+      rotation: [.58, .62, .24],
+    }),
+  ];
 
   const nebulaTexture = makeNebulaTexture();
   const nebula = new THREE.Group();
-  const cloudMaterialA = new THREE.MeshBasicMaterial({
-    map: nebulaTexture, color: 0x8fa9ff, transparent: true, opacity: .24,
-    blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
-  });
-  const cloudMaterialB = new THREE.MeshBasicMaterial({
-    map: nebulaTexture, color: 0xd07db2, transparent: true, opacity: .15,
-    blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
-  });
-  const cloudA = new THREE.Mesh(new THREE.PlaneGeometry(320, 160), cloudMaterialA);
-  cloudA.position.copy(worldPoint(128, 620, 78));
-  cloudA.rotation.z = -.13;
-  nebula.add(cloudA);
-  const cloudB = new THREE.Mesh(new THREE.PlaneGeometry(280, 132), cloudMaterialB);
-  cloudB.position.copy(worldPoint(-122, 650, -68));
-  cloudB.rotation.set(.08, .12, .36);
-  nebula.add(cloudB);
+  const nebulaPlane = new THREE.PlaneGeometry(1, 1);
+  const nebulaLayers = [
+    { direction: 128, distance: 620, height: 78, size: [320, 160], color: 0x8fa9ff, opacity: .22, rotation: [0, 0, -.13] },
+    { direction: -122, distance: 650, height: -68, size: [280, 132], color: 0xd07db2, opacity: .14, rotation: [.08, .12, .36] },
+    { direction: 72, distance: 1650, height: -120, size: [920, 470], color: 0x5e8eff, opacity: .12, rotation: [.32, -.2, -.68] },
+    { direction: -34, distance: 3100, height: 280, size: [1650, 810], color: 0xff82c6, opacity: .095, rotation: [-.22, .45, .12] },
+    { direction: 146, distance: 4950, height: -450, size: [2200, 980], color: 0x8b75ff, opacity: .11, rotation: [.4, -.55, .3] },
+    { direction: -145, distance: 7200, height: 850, size: [2600, 1200], color: 0x5fbaff, opacity: .085, rotation: [-.48, .3, -.25] },
+  ];
+  for (const layer of nebulaLayers) {
+    const material = new THREE.MeshBasicMaterial({
+      map: nebulaTexture,
+      color: layer.color,
+      transparent: true,
+      opacity: layer.opacity,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      fog: false,
+    });
+    const cloud = new THREE.Mesh(nebulaPlane, material);
+    cloud.position.copy(worldPoint(layer.direction, layer.distance, layer.height));
+    cloud.scale.set(layer.size[0], layer.size[1], 1);
+    cloud.rotation.set(...layer.rotation);
+    nebula.add(cloud);
+  }
   scene.add(nebula);
 
   const atmosphereVertexShader = `
@@ -845,6 +909,7 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
   function setSoundEnabled(enabled) {
     audioEnabled = enabled;
     soundButton?.classList.toggle('is-on', enabled);
+    soundButton?.classList.toggle('is-muted', !enabled);
     soundButton?.setAttribute('aria-pressed', String(enabled));
     soundButton?.setAttribute('aria-label', enabled ? 'Turn space sound off' : 'Turn space sound on');
     soundButton?.setAttribute('title', enabled ? 'Space sound: on' : 'Space sound: off');
@@ -852,7 +917,10 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
       if (!startAmbient()) {
         audioEnabled = false;
         soundButton?.classList.remove('is-on');
+        soundButton?.classList.add('is-muted');
         soundButton?.setAttribute('aria-pressed', 'false');
+        soundButton?.setAttribute('aria-label', 'Turn space sound on');
+        soundButton?.setAttribute('title', 'Space sound: off');
         return;
       }
     } else stopAmbient();
@@ -1045,6 +1113,8 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     nebula.rotation.z = Math.sin(elapsed * .012) * .012;
     dust.rotation.y += dt * .0009;
     stars.rotation.y += dt * .00011;
+    midStarsLayer.rotation.y -= dt * .00017;
+    distantGalaxies.forEach((galaxy, index) => { galaxy.rotation.y += dt * (.00008 / (index + 1)); });
 
     let flyby = false;
     ships.forEach((ship, index) => {

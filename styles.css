@@ -45,24 +45,25 @@ button, select, input { color: inherit; }
   bottom: 20px;
   z-index: 8;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 7px;
-  width: 134px;
-  height: 39px;
-  padding: 5px 11px 5px 7px;
+  width: 44px;
+  height: 84px;
+  padding: 5px 5px;
   border: 1px solid rgba(172, 207, 255, .25);
-  border-radius: 999px;
+  border-radius: 23px;
   background: rgba(6, 10, 24, .68);
   box-shadow: inset 0 0 14px rgba(89, 140, 255, .06), 0 8px 30px rgba(0, 0, 0, .2);
   backdrop-filter: blur(12px);
   pointer-events: auto;
 }
 .scene-sound-toggle {
+  position: relative;
   display: grid;
-  flex: 0 0 27px;
+  flex: 0 0 22px;
   place-items: center;
-  width: 27px;
-  height: 27px;
+  width: 24px;
+  height: 22px;
   padding: 0;
   border: 0;
   border-radius: 50%;
@@ -76,15 +77,40 @@ button, select, input { color: inherit; }
 .scene-sound-toggle path { fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; }
 .scene-sound-toggle:hover { color: #e8f6ff; }
 .scene-sound-toggle.is-on { color: #9cecff; filter: drop-shadow(0 0 6px rgba(87, 184, 255, .62)); }
+.scene-sound-toggle.is-muted::before,
+.scene-sound-toggle.is-muted::after {
+  position: absolute;
+  z-index: 1;
+  content: '';
+  pointer-events: none;
+}
+.scene-sound-toggle.is-muted::before {
+  width: 20px;
+  height: 1.5px;
+  border-radius: 2px;
+  background: #ff809c;
+  transform: rotate(-45deg);
+}
+.scene-sound-toggle.is-muted::after {
+  width: 17px;
+  height: 17px;
+  border: 1px solid rgba(255, 128, 156, .92);
+  border-radius: 50%;
+}
 .scene-sound-volume {
-  width: 78px;
-  height: 20px;
+  position: absolute;
+  top: 56px;
+  left: 50%;
+  width: 52px;
+  height: 14px;
   margin: 0;
   padding: 0;
   appearance: none;
   -webkit-appearance: none;
   background: transparent;
   cursor: pointer;
+  transform: translate(-50%, -50%) rotate(-90deg);
+  transform-origin: center;
 }
 .scene-sound-volume::-webkit-slider-runnable-track {
   height: 2px;
@@ -876,8 +902,8 @@ body {
   .disk-actions > .button:first-child,
   .audio-actions .button { grid-column: auto; }
   .stage-hud { right: 10px; left: 10px; font-size: 7px; }
-  .scene-audio-control { right: 14px; bottom: 14px; width: 126px; height: 36px; }
-  .scene-sound-volume { width: 70px; }
+  .scene-audio-control { right: 14px; bottom: 14px; width: 42px; height: 80px; }
+  .scene-sound-volume { top: 53px; width: 48px; }
 }
 
 /* BLE / Link split mirrors the compact two-panel ESP32 screen. */
