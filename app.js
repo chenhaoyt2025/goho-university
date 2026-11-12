@@ -224,7 +224,16 @@ function updateFlashButton() {
 
 function manifestFileUrl(file) {
   if (!file) return '';
-  try { return new URL(file, FIRMWARE_RAW_BASE_URL).href; } catch { return ''; }
+  try {
+    const url = new URL(file, FIRMWARE_RAW_BASE_URL);
+    const githubBlob = url.hostname === 'github.com'
+      ? url.pathname.match(/^\/([^/]+)\/([^/]+)\/blob\/([^/]+)\/(.+)$/)
+      : null;
+    if (githubBlob) {
+      return `https://raw.githubusercontent.com/${githubBlob[1]}/${githubBlob[2]}/${githubBlob[3]}/${githubBlob[4]}`;
+    }
+    return url.href;
+  } catch { return ''; }
 }
 
 function parseFlashAddress(value, fallback) {
@@ -263,6 +272,34 @@ function localSource(file, kind) {
     name: file.name,
     flashAddress: kind === 'bootloader' ? STM32_FLASH_START : undefined,
   };
+}
+
+function manifestId(value) {
+  if (value === undefined || value === null || value === '') return undefined;
+  const text = String(value).trim();
+  return /^0x/i.test(text) ? Number.parseInt(text, 16) : Number(text);
+}
+
+function suggestFirmwareForDevice(device) {
+  if (selectedFirmware || !device || !firmwareCatalog.firmwares.length) return;
+  const info = `${device.manufacturerName || ''} ${device.productName || ''}`.trim().toLowerCase();
+  const matches = firmwareCatalog.firmwares.filter((entry) => {
+    const vendorMatches = entry.vendorId === undefined || manifestId(entry.vendorId) === device.vendorId;
+    const productMatches = entry.productId === undefined || manifestId(entry.productId) === device.productId;
+    const nameRule = entry.nameContains || entry.productNameContains || entry.device;
+    const nameMatches = !nameRule || info.includes(String(nameRule).toLowerCase());
+    return vendorMatches && productMatches && nameMatches;
+  });
+  if (matches.length === 1) {
+    const index = firmwareCatalog.firmwares.indexOf(matches[0]);
+    firmwareCatalogSelect.value = String(index);
+    selectedFirmware = catalogSource(matches[0], 'firmware');
+    if (selectedFirmware.type === 'combo') selectedBootloader = undefined;
+    dfuStatus.textContent = `已匹配：${selectedFirmware.name}`;
+    updateFirmwareSourceUi();
+  } else if (matches.length > 1) {
+    dfuStatus.textContent = `检测到 ${matches.length} 个匹配固件，请从列表选择`;
+  }
 }
 
 function updateFirmwareSourceUi() {
@@ -422,7 +459,8 @@ dfuButton.addEventListener('click', async () => {
   try {
     selectedUsbDevice = await navigator.usb.requestDevice({ filters: [] });
     await refreshUsbDevices();
-    dfuStatus.textContent = `已选择：${deviceName(selectedUsbDevice)}${selectedFirmware ? '' : '，请再选择固件'}`;
+    suggestFirmwareForDevice(selectedUsbDevice);
+    if (!selectedFirmware) dfuStatus.textContent = `已选择：${deviceName(selectedUsbDevice)}，请从列表或本地选择`;
     updateFlashButton();
   } catch (error) {
     if (error.name !== 'NotFoundError') dfuStatus.textContent = `连接失败：${error.message}`;
