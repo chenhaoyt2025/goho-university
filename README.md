@@ -35,4 +35,4 @@ The DFU panel reads the public catalog from:
 
 `https://github.com/chenhaoyt2025/GOHO-firmware`
 
-Add fixed bootloaders under `bootloaders/`, firmware images under `firmware/`, and update `firmware-manifest.json`. The web page displays the friendly `name`/`version`, not the raw download URL. The DFU panel supports an online Bootloader or firmware entry, plus local file selection. Combo images skip the separate Bootloader.
+Add fixed bootloaders under `bootloaders/`, firmware images under `firmware/`, and update `firmware-manifest.json`. The page fetches the manifest once when it opens; reopening the page loads the latest list. The `goho bootloader` button uses the manifest's default entry or its first Bootloader entry, and both online and local Bootloader choices stay disabled until a standard DFU interface is detected. The virtual-disk panel shows application-only BIN entries and its local BIN picker only after `GOHO UPDATE` is confirmed mounted; choosing an online APP downloads it and writes it as `UPDATE.BIN`.
