@@ -2665,24 +2665,25 @@ if ('serial' in navigator) {
 function initSpaceScene() {
   const canvas = document.querySelector('#spaceCanvas');
   const backgroundCanvas = document.querySelector('#backgroundCanvas');
-  const backgroundContext = backgroundCanvas?.getContext('2d');
   const labelLayer = document.querySelector('#worldLabels');
   if (!canvas) return;
-  const gl = canvas.getContext('webgl', { antialias: true, alpha: true });
+  const gl = canvas.getContext('webgl', { antialias: true, alpha: false, powerPreference: 'high-performance' });
   if (!gl) {
     document.querySelector('.space-app')?.classList.add('no-webgl');
     return;
   }
 
+  // The space is deliberately sparse: a few bodies with very different scales,
+  // placed at real depths instead of a row of equally-sized decorations.
   const bodies = [
-    { key: 'tools', label: 'DEVICE BRIDGE', position: [0, -1, -15], radius: 2.6, color: [0.28, 0.86, 1], glow: 1.35, target: '#tools' },
-    { key: 'eurorack', label: 'EURORACK', position: [-19, 5, -36], radius: 3.9, color: [0.26, 0.72, 1], glow: 1.1, target: '#products' },
-    { key: 'fx', label: 'FX PEDAL', position: [15, -8, -28], radius: 2.9, color: [1, 0.33, 0.66], glow: 1.2, target: '#products' },
-    { key: 'vst', label: 'VST', position: [26, 11, -58], radius: 4.5, color: [0.55, 0.42, 1], glow: 1.1, target: '#products' },
-    { key: 'max', label: 'MAX / MSP', position: [-31, -12, -47], radius: 3.25, color: [0.67, 1, 0.31], glow: 1.1, target: '#products' },
-    { key: 'macos', label: 'MACOS APP', position: [10, 20, -76], radius: 2.65, color: [0.36, 0.62, 1], glow: 1.0, target: '#products' },
-    { key: 'satellite', label: 'U MODULE', position: [36, 16, 24], radius: 1.8, color: [0.93, 0.72, 0.4], glow: .8, target: '#products' },
-    { key: 'neutron', label: 'NOISE STAR', position: [-42, 14, 18], radius: 2.2, color: [0.7, 0.33, 1], glow: 1.5, target: '#products' },
+    { key: 'tools', position: [-5, -4, -56], radius: 12.5, colorA: [0.08, 0.28, 0.62], colorB: [0.15, 0.78, 0.98], glow: 1.35, spin: 0.00012, seed: 1.2 },
+    { key: 'eurorack', position: [-34, 12, -124], radius: 6.6, colorA: [0.08, 0.18, 0.42], colorB: [0.20, 0.70, 0.98], glow: 0.9, spin: -0.00018, seed: 2.8 },
+    { key: 'fx', position: [34, -16, -92], radius: 4.3, colorA: [0.42, 0.05, 0.20], colorB: [1.00, 0.26, 0.66], glow: 1.2, spin: 0.00024, seed: 4.4 },
+    { key: 'vst', position: [18, 30, -190], radius: 8.2, colorA: [0.14, 0.06, 0.38], colorB: [0.65, 0.38, 1.00], glow: 1.15, spin: 0.00010, seed: 6.1 },
+    { key: 'max', position: [-60, -24, -175], radius: 2.0, colorA: [0.12, 0.35, 0.08], colorB: [0.58, 1.00, 0.34], glow: 0.8, spin: -0.00031, seed: 7.7 },
+    { key: 'macos', position: [-12, 48, -270], radius: 3.8, colorA: [0.05, 0.20, 0.42], colorB: [0.32, 0.70, 1.00], glow: 0.8, spin: 0.00014, seed: 9.2 },
+    { key: 'neutron', position: [76, 24, -250], radius: 1.25, colorA: [0.34, 0.06, 0.45], colorB: [1.00, 0.26, 0.86], glow: 1.5, spin: 0.00045, seed: 11.3 },
+    { key: 'satellite', parent: 'tools', orbit: 25, orbitTilt: 0.46, orbitSpeed: 0.00026, orbitPhase: 1.4, position: [0, 0, 0], radius: 1.5, colorA: [0.32, 0.18, 0.06], colorB: [1.00, 0.72, 0.26], glow: 0.7, spin: 0.00038, seed: 13.5 },
   ];
 
   const stars = [];
@@ -2691,18 +2692,27 @@ function initSpaceScene() {
     seed = (seed * 1664525 + 1013904223) >>> 0;
     return seed / 4294967296;
   };
-  for (let index = 0; index < 2600; index += 1) {
+  // Far stars: distributed in a true 3D shell so turning the camera reveals new depth layers.
+  for (let index = 0; index < 1900; index += 1) {
     const theta = random() * Math.PI * 2;
     const phi = Math.acos(2 * random() - 1);
-    const radius = 65 + random() * 320;
-    const tint = index % 13 === 0 ? [0.45, 0.88, 1] : index % 17 === 0 ? [1, 0.42, 0.73] : [0.66 + random() * .3, 0.73 + random() * .22, 1];
+    const radius = 220 + random() * 520;
+    const tint = index % 19 === 0 ? [0.44, 0.76, 1.0] : index % 23 === 0 ? [1.0, 0.46, 0.74] : [0.64 + random() * .34, 0.70 + random() * .28, 1.0];
     stars.push(
       Math.sin(phi) * Math.cos(theta) * radius,
       Math.cos(phi) * radius,
       Math.sin(phi) * Math.sin(theta) * radius,
-      2.4 + random() * 4.6,
-      tint[0], tint[1], tint[2],
+      1.2 + random() * 3.8,
+      tint[0], tint[1], tint[2], .45 + random() * .55,
     );
+  }
+  // Near dust gives the camera movement visible parallax without making the scene crowded.
+  for (let index = 0; index < 300; index += 1) {
+    const theta = random() * Math.PI * 2;
+    const radius = 65 + random() * 210;
+    const z = -40 - random() * 260;
+    const tint = index % 4 === 0 ? [0.30, 0.66, 1.0] : index % 7 === 0 ? [0.92, 0.35, 0.75] : [0.42, 0.48, 0.82];
+    stars.push(Math.cos(theta) * radius, (random() - .5) * 130, z, 1.8 + random() * 4.8, tint[0], tint[1], tint[2], .10 + random() * .24);
   }
 
   const vertexShader = `
@@ -2716,7 +2726,7 @@ function initSpaceScene() {
     varying vec3 vLocal;
     void main() {
       vec4 world = uModel * vec4(aPosition, 1.0);
-      vNormal = aNormal;
+      vNormal = normalize((uModel * vec4(aNormal, 0.0)).xyz);
       vWorld = world.xyz;
       vLocal = aPosition;
       gl_Position = uProjection * uView * world;
@@ -2724,49 +2734,49 @@ function initSpaceScene() {
   `;
   const fragmentShader = `
     precision mediump float;
-    uniform vec3 uColor;
+    uniform vec3 uColorA;
+    uniform vec3 uColorB;
     uniform vec3 uLight;
+    uniform vec3 uEye;
     uniform float uGlow;
     uniform float uSelected;
     uniform float uPulse;
-    uniform float uVariant;
+    uniform float uSeed;
+    uniform float uTime;
     varying vec3 vNormal;
     varying vec3 vWorld;
     varying vec3 vLocal;
 
     float hash3(vec3 p) {
-      p = fract(p * 0.3183099 + 0.1);
+      p = fract(p * 0.3183099 + vec3(.11, .17, .23));
       p *= 17.0;
       return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
     }
-
     float noise3(vec3 p) {
-      vec3 i = floor(p);
-      vec3 f = fract(p);
+      vec3 i = floor(p), f = fract(p);
       f = f * f * (3.0 - 2.0 * f);
       return mix(
-        mix(mix(hash3(i), hash3(i + vec3(1.0, 0.0, 0.0)), f.x), mix(hash3(i + vec3(0.0, 1.0, 0.0)), hash3(i + vec3(1.0, 1.0, 0.0)), f.x), f.y),
-        mix(mix(hash3(i + vec3(0.0, 0.0, 1.0)), hash3(i + vec3(1.0, 0.0, 1.0)), f.x), mix(hash3(i + vec3(0.0, 1.0, 1.0)), hash3(i + vec3(1.0, 1.0, 1.0)), f.x), f.y),
-        f.z
-      );
+        mix(mix(hash3(i), hash3(i + vec3(1.,0.,0.)), f.x), mix(hash3(i + vec3(0.,1.,0.)), hash3(i + vec3(1.,1.,0.)), f.x), f.y),
+        mix(mix(hash3(i + vec3(0.,0.,1.)), hash3(i + vec3(1.,0.,1.)), f.x), mix(hash3(i + vec3(0.,1.,1.)), hash3(i + vec3(1.,1.,1.)), f.x), f.y),
+        f.z);
     }
-
     void main() {
-      vec3 normal = normalize(vNormal);
-      vec3 lightDirection = normalize(uLight - vWorld);
-      float diffuse = max(dot(normal, lightDirection), 0.0);
-      vec3 viewDirection = normalize(-vWorld);
-      float rim = pow(1.0 - max(dot(viewDirection, normal), 0.0), 2.4);
-      float macro = noise3(vLocal * 2.5 + uVariant * 4.0);
-      float detail = noise3(vLocal * 7.0 - uVariant * 2.0);
-      float bands = 0.5 + 0.5 * sin(vLocal.y * 8.0 + macro * 3.5 + uVariant);
-      float terrain = mix(0.72, 1.28, macro * 0.65 + detail * 0.18 + bands * 0.17);
-      vec3 color = uColor * terrain * (0.11 + diffuse * 1.02);
-      color += vec3(0.24, 0.38, 0.7) * rim * uGlow;
-      float distanceFade = 1.0 - smoothstep(70.0, 150.0, length(vWorld));
-      color = mix(color * 0.48, color, distanceFade);
-      float pulse = uSelected * (0.42 + 0.16 * sin(uPulse * 0.004));
-      color += mix(vec3(0.15, 0.32, 0.68), vec3(0.62, 0.84, 1.0), rim) * pulse;
+      vec3 N = normalize(vNormal);
+      vec3 L = normalize(uLight - vWorld);
+      vec3 V = normalize(uEye - vWorld);
+      float light = max(dot(N, L), 0.0);
+      float rim = pow(1.0 - max(dot(N, V), 0.0), 2.8);
+      float macro = noise3(vLocal * 2.3 + uSeed);
+      float detail = noise3(vLocal * 8.5 - uSeed * 1.7 + vec3(uTime * .018, 0., -uTime * .012));
+      float bands = .5 + .5 * sin(vLocal.y * 13.0 + macro * 4.0 + uSeed);
+      float terrain = macro * .62 + detail * .22 + bands * .16;
+      vec3 base = mix(uColorA, uColorB, smoothstep(.25, .78, terrain));
+      float specular = pow(max(dot(reflect(-L, N), V), 0.0), 28.0);
+      vec3 color = base * (.035 + light * 1.08);
+      color += vec3(.22, .40, .90) * rim * uGlow;
+      color += vec3(1.0, .78, .52) * specular * .42;
+      float pulse = uSelected * (.42 + .16 * sin(uPulse * .002));
+      color += mix(vec3(.10,.35,.68), vec3(.55,.90,1.0), rim) * pulse;
       gl_FragColor = vec4(color, 1.0);
     }
   `;
@@ -2774,25 +2784,29 @@ function initSpaceScene() {
     attribute vec3 aPosition;
     attribute float aSize;
     attribute vec3 aColor;
+    attribute float aAlpha;
     uniform mat4 uProjection;
     uniform mat4 uView;
     varying vec3 vColor;
+    varying float vAlpha;
     void main() {
-      vec4 clip = uProjection * uView * vec4(aPosition, 1.0);
-      gl_Position = clip;
-      gl_PointSize = max(1.0, aSize * (150.0 / max(1.0, clip.w)));
+      vec4 viewPosition = uView * vec4(aPosition, 1.0);
+      gl_Position = uProjection * viewPosition;
+      gl_PointSize = clamp(aSize * (260.0 / max(10.0, -viewPosition.z)), .7, 7.0);
       vColor = aColor;
+      vAlpha = aAlpha;
     }
   `;
   const starFragmentShader = `
     precision mediump float;
     varying vec3 vColor;
+    varying float vAlpha;
     void main() {
-      float distanceFromCenter = distance(gl_PointCoord, vec2(0.5));
-      if (distanceFromCenter > 0.5) discard;
-      float alpha = smoothstep(0.5, 0.04, distanceFromCenter);
-      float core = smoothstep(0.22, 0.0, distanceFromCenter);
-      gl_FragColor = vec4(vColor * (0.72 + core * 0.7), alpha);
+      float d = distance(gl_PointCoord, vec2(.5));
+      if (d > .5) discard;
+      float soft = smoothstep(.5, .04, d);
+      float core = smoothstep(.20, 0.0, d);
+      gl_FragColor = vec4(vColor * (.58 + core * .95), soft * vAlpha);
     }
   `;
 
@@ -2803,7 +2817,6 @@ function initSpaceScene() {
     if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader));
     return shader;
   }
-
   function createProgram(vertexSource, fragmentSource) {
     const program = gl.createProgram();
     gl.attachShader(program, compileShader(vertexSource, gl.VERTEX_SHADER));
@@ -2812,35 +2825,25 @@ function initSpaceScene() {
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
     return program;
   }
-
   function createBuffer(data, target = gl.ARRAY_BUFFER, usage = gl.STATIC_DRAW) {
     const buffer = gl.createBuffer();
     gl.bindBuffer(target, buffer);
     gl.bufferData(target, data, usage);
     return buffer;
   }
-
-  function createSphere(rows = 28, columns = 40) {
-    const positions = [];
-    const normals = [];
-    const indices = [];
+  function createSphere(rows = 34, columns = 48) {
+    const positions = [], normals = [], indices = [];
     for (let row = 0; row <= rows; row += 1) {
-      const v = row / rows;
-      const phi = v * Math.PI;
+      const v = row / rows, phi = v * Math.PI;
       for (let column = 0; column <= columns; column += 1) {
-        const u = column / columns;
-        const theta = u * Math.PI * 2;
-        const x = Math.sin(phi) * Math.cos(theta);
-        const y = Math.cos(phi);
-        const z = Math.sin(phi) * Math.sin(theta);
-        positions.push(x, y, z);
-        normals.push(x, y, z);
+        const u = column / columns, theta = u * Math.PI * 2;
+        const x = Math.sin(phi) * Math.cos(theta), y = Math.cos(phi), z = Math.sin(phi) * Math.sin(theta);
+        positions.push(x, y, z); normals.push(x, y, z);
       }
     }
     for (let row = 0; row < rows; row += 1) {
       for (let column = 0; column < columns; column += 1) {
-        const first = row * (columns + 1) + column;
-        const second = first + columns + 1;
+        const first = row * (columns + 1) + column, second = first + columns + 1;
         indices.push(first, second, first + 1, second, second + 1, first + 1);
       }
     }
@@ -2856,86 +2859,54 @@ function initSpaceScene() {
   const starPosition = createBuffer(new Float32Array(stars));
   const bodyProgram = createProgram(vertexShader, fragmentShader);
   const starProgram = createProgram(starVertexShader, starFragmentShader);
-  const bodyAttributes = {
-    position: gl.getAttribLocation(bodyProgram, 'aPosition'),
-    normal: gl.getAttribLocation(bodyProgram, 'aNormal'),
-  };
+  const bodyAttributes = { position: gl.getAttribLocation(bodyProgram, 'aPosition'), normal: gl.getAttribLocation(bodyProgram, 'aNormal') };
   const bodyUniforms = {
-    projection: gl.getUniformLocation(bodyProgram, 'uProjection'),
-    view: gl.getUniformLocation(bodyProgram, 'uView'),
-    model: gl.getUniformLocation(bodyProgram, 'uModel'),
-    color: gl.getUniformLocation(bodyProgram, 'uColor'),
-    light: gl.getUniformLocation(bodyProgram, 'uLight'),
-    glow: gl.getUniformLocation(bodyProgram, 'uGlow'),
-    selected: gl.getUniformLocation(bodyProgram, 'uSelected'),
-    pulse: gl.getUniformLocation(bodyProgram, 'uPulse'),
-    variant: gl.getUniformLocation(bodyProgram, 'uVariant'),
+    projection: gl.getUniformLocation(bodyProgram, 'uProjection'), view: gl.getUniformLocation(bodyProgram, 'uView'), model: gl.getUniformLocation(bodyProgram, 'uModel'),
+    colorA: gl.getUniformLocation(bodyProgram, 'uColorA'), colorB: gl.getUniformLocation(bodyProgram, 'uColorB'), light: gl.getUniformLocation(bodyProgram, 'uLight'),
+    eye: gl.getUniformLocation(bodyProgram, 'uEye'), glow: gl.getUniformLocation(bodyProgram, 'uGlow'), selected: gl.getUniformLocation(bodyProgram, 'uSelected'),
+    pulse: gl.getUniformLocation(bodyProgram, 'uPulse'), seed: gl.getUniformLocation(bodyProgram, 'uSeed'), time: gl.getUniformLocation(bodyProgram, 'uTime'),
   };
-  const starAttributes = {
-    position: gl.getAttribLocation(starProgram, 'aPosition'),
-    size: gl.getAttribLocation(starProgram, 'aSize'),
-    color: gl.getAttribLocation(starProgram, 'aColor'),
-  };
-  const starUniforms = {
-    projection: gl.getUniformLocation(starProgram, 'uProjection'),
-    view: gl.getUniformLocation(starProgram, 'uView'),
-  };
+  const starAttributes = { position: gl.getAttribLocation(starProgram, 'aPosition'), size: gl.getAttribLocation(starProgram, 'aSize'), color: gl.getAttribLocation(starProgram, 'aColor'), alpha: gl.getAttribLocation(starProgram, 'aAlpha') };
+  const starUniforms = { projection: gl.getUniformLocation(starProgram, 'uProjection'), view: gl.getUniformLocation(starProgram, 'uView') };
 
-  function identity() {
-    return new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
-  }
-
+  function identity() { return new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]); }
   function multiply(a, b) {
     const out = new Float32Array(16);
-    for (let column = 0; column < 4; column += 1) {
-      for (let row = 0; row < 4; row += 1) {
-        out[column * 4 + row] = a[row] * b[column * 4]
-          + a[4 + row] * b[column * 4 + 1]
-          + a[8 + row] * b[column * 4 + 2]
-          + a[12 + row] * b[column * 4 + 3];
-      }
+    for (let column = 0; column < 4; column += 1) for (let row = 0; row < 4; row += 1) {
+      out[column * 4 + row] = a[row] * b[column * 4] + a[4 + row] * b[column * 4 + 1] + a[8 + row] * b[column * 4 + 2] + a[12 + row] * b[column * 4 + 3];
     }
     return out;
   }
-
   function perspective(fov, aspect, near, far) {
-    const f = 1 / Math.tan(fov / 2);
-    const range = 1 / (near - far);
+    const f = 1 / Math.tan(fov / 2), range = 1 / (near - far);
+    return new Float32Array([f / aspect,0,0,0, 0,f,0,0, 0,0,(near + far) * range,-1, 0,0,near * far * 2 * range,0]);
+  }
+  function translate(x, y, z) { return new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, x,y,z,1]); }
+  function scale(s) { return new Float32Array([s,0,0,0, 0,s,0,0, 0,0,s,0, 0,0,0,1]); }
+  function rotateX(angle) { const c = Math.cos(angle), s = Math.sin(angle); return new Float32Array([1,0,0,0, 0,c,s,0, 0,-s,c,0, 0,0,0,1]); }
+  function rotateY(angle) { const c = Math.cos(angle), s = Math.sin(angle); return new Float32Array([c,0,-s,0, 0,1,0,0, s,0,c,0, 0,0,0,1]); }
+  function rotateZ(angle) { const c = Math.cos(angle), s = Math.sin(angle); return new Float32Array([c,s,0,0, -s,c,0,0, 0,0,1,0, 0,0,0,1]); }
+  function normalize(v) { const length = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / length, v[1] / length, v[2] / length]; }
+  function cross(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
+  function dot(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+  function add(a, b) { return [a[0] + b[0], a[1] + b[1], a[2] + b[2]]; }
+  function multiplyVector(v, scalar) { return [v[0] * scalar, v[1] * scalar, v[2] * scalar]; }
+  function lerpVector(a, b, amount) { return [a[0] + (b[0] - a[0]) * amount, a[1] + (b[1] - a[1]) * amount, a[2] + (b[2] - a[2]) * amount]; }
+  function lookAt(eye, target) {
+    const forward = normalize([target[0] - eye[0], target[1] - eye[1], target[2] - eye[2]]);
+    let right = normalize(cross(forward, [0, 1, 0]));
+    if (Math.hypot(right[0], right[1], right[2]) < .01) right = [1, 0, 0];
+    const up = cross(right, forward);
     return new Float32Array([
-      f / aspect, 0, 0, 0,
-      0, f, 0, 0,
-      0, 0, (near + far) * range, -1,
-      0, 0, near * far * 2 * range, 0,
+      right[0], up[0], -forward[0], 0,
+      right[1], up[1], -forward[1], 0,
+      right[2], up[2], -forward[2], 0,
+      -dot(right, eye), -dot(up, eye), dot(forward, eye), 1,
     ]);
   }
-
-  function rotateX(angle) {
-    const c = Math.cos(angle);
-    const s = Math.sin(angle);
-    return new Float32Array([1, 0, 0, 0, 0, c, s, 0, 0, -s, c, 0, 0, 0, 0, 1]);
+  function modelMatrix(position, radius, rotation, tilt) {
+    return multiply(translate(position[0], position[1], position[2]), multiply(rotateY(rotation), multiply(rotateX(tilt), scale(radius))));
   }
-
-  function rotateY(angle) {
-    const c = Math.cos(angle);
-    const s = Math.sin(angle);
-    return new Float32Array([c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, 0, 0, 0, 1]);
-  }
-
-  function translate(x, y, z) {
-    return new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1]);
-  }
-
-  function modelMatrix(position, radius) {
-    const matrix = identity();
-    matrix[0] = radius;
-    matrix[5] = radius;
-    matrix[10] = radius;
-    matrix[12] = position[0];
-    matrix[13] = position[1];
-    matrix[14] = position[2];
-    return matrix;
-  }
-
   function transformPoint(matrix, point) {
     return {
       x: matrix[0] * point[0] + matrix[4] * point[1] + matrix[8] * point[2] + matrix[12],
@@ -2945,307 +2916,162 @@ function initSpaceScene() {
     };
   }
 
-  let width = 0;
-  let height = 0;
-  let yaw = 0;
-  let pitch = 0;
-  // The visible vertical arc is 300°: the normal horizon view hides 30° at each pole,
-  // while a deliberate drag can still look over the top and bottom of the scene.
+  let width = 0, height = 0;
+  let yaw = 0, pitch = 0;
   const pitchLimit = Math.PI * 5 / 6;
-  const cruiseYawVelocity = 0.00014;
-  let yawVelocity = 0;
-  let pitchVelocity = 0;
-  let selectedBody = null;
-  let focusTarget = null;
-  let dragging = false;
-  let moved = false;
-  let suppressClick = false;
-  let lastX = 0;
-  let lastY = 0;
-  let projection = identity();
-  let view = identity();
-  let sceneTime = 0;
-  let viewProjection = identity();
-  let dragDistance = 0;
+  const cruiseSpeed = 0.035;
+  let yawVelocity = cruiseSpeed, pitchVelocity = 0;
+  let dragging = false, dragDistance = 0, suppressClick = false, lastX = 0, lastY = 0, lastMoveTime = 0;
+  let focusedBody = null;
+  let projection = identity(), view = identity(), viewProjection = identity();
+  let cameraEye = [0, 0, 0], cameraTarget = [0, 0, -120];
+  let sceneTime = performance.now(), lastFrameTime = sceneTime;
 
-  if (labelLayer) {
-    bodies.forEach((body) => {
-      const label = document.createElement('span');
-      label.className = `world-label world-label-${body.key}`;
-      label.textContent = body.label;
-      label.setAttribute('aria-hidden', 'true');
-      labelLayer.append(label);
-      body.labelElement = label;
-    });
-  }
+  if (backgroundCanvas) backgroundCanvas.style.display = 'none';
+  if (labelLayer) { labelLayer.replaceChildren(); labelLayer.style.display = 'none'; }
 
   function resize() {
     const ratio = Math.min(window.devicePixelRatio || 1, 2);
-    width = window.innerWidth;
-    height = window.innerHeight;
-    canvas.width = Math.floor(width * ratio);
-    canvas.height = Math.floor(height * ratio);
-    canvas.style.width = `${width}px`;
-    canvas.style.height = `${height}px`;
+    width = window.innerWidth; height = window.innerHeight;
+    canvas.width = Math.floor(width * ratio); canvas.height = Math.floor(height * ratio);
+    canvas.style.width = `${width}px`; canvas.style.height = `${height}px`;
     gl.viewport(0, 0, canvas.width, canvas.height);
-    if (backgroundCanvas) {
-      backgroundCanvas.width = Math.floor(width * ratio);
-      backgroundCanvas.height = Math.floor(height * ratio);
-      backgroundCanvas.style.width = `${width}px`;
-      backgroundCanvas.style.height = `${height}px`;
-      backgroundContext?.setTransform(ratio, 0, 0, ratio, 0, 0);
-    }
-    projection = perspective(Math.PI / 3.4, width / height, .1, 500);
+    projection = perspective(Math.PI / 2.95, Math.max(.5, width / height), .1, 1200);
   }
-
-  function updateCamera() {
-    // Small continuous translation gives the scene the depth/parallax of a flight camera,
-    // instead of only rotating a flat layer around its center.
-    const cameraX = Math.sin(sceneTime * 0.00017) * 0.75;
-    const cameraY = Math.cos(sceneTime * 0.00013) * 0.42;
-    const cameraZ = Math.sin(sceneTime * 0.00011) * 1.6;
-    const orientation = multiply(rotateX(-pitch), rotateY(-yaw));
-    view = multiply(orientation, translate(-cameraX, -cameraY, -cameraZ));
+  function updateBodies(time) {
+    const parents = new Map(bodies.map((body) => [body.key, body]));
+    bodies.forEach((body) => {
+      if (!body.parent) return;
+      const parent = parents.get(body.parent);
+      if (!parent) return;
+      const a = time * body.orbitSpeed + body.orbitPhase;
+      const local = [Math.cos(a) * body.orbit, Math.sin(a) * Math.sin(body.orbitTilt) * body.orbit * .65, Math.sin(a) * Math.cos(body.orbitTilt) * body.orbit];
+      body.position = add(parent.position, local);
+    });
+  }
+  function flightDirection() {
+    const cosPitch = Math.cos(pitch);
+    return normalize([Math.sin(yaw) * cosPitch, Math.sin(pitch), -Math.cos(yaw) * cosPitch]);
+  }
+  function updateFlightMotion(dt) {
+    if (dragging) return;
+    yaw += yawVelocity * dt;
+    pitch = Math.max(-pitchLimit, Math.min(pitchLimit, pitch + pitchVelocity * dt));
+    yawVelocity += (focusedBody ? cruiseSpeed * .72 : cruiseSpeed - yawVelocity) * Math.min(1, dt * (focusedBody ? .7 : 1.1));
+    pitchVelocity *= Math.exp(-dt * 3.6);
+    if (Math.abs(pitchVelocity) < .0005) pitchVelocity = 0;
+  }
+  function updateCamera(time, dt) {
+    let desiredEye, desiredTarget;
+    if (focusedBody) {
+      const distance = Math.max(23, focusedBody.radius * 3.1 + 13);
+      const cp = Math.cos(Math.max(-1.25, Math.min(1.25, pitch)));
+      const offset = [Math.sin(yaw) * cp * distance, Math.sin(Math.max(-1.25, Math.min(1.25, pitch))) * distance, Math.cos(yaw) * cp * distance];
+      desiredTarget = [...focusedBody.position];
+      desiredEye = add(focusedBody.position, offset);
+    } else {
+      const drift = [Math.sin(time * .00013) * 4.5, Math.cos(time * .00017) * 2.4, Math.sin(time * .00010) * 5.5];
+      desiredEye = drift;
+      desiredTarget = add(desiredEye, multiplyVector(flightDirection(), 170));
+    }
+    const ease = 1 - Math.exp(-dt * 4.2);
+    cameraEye = lerpVector(cameraEye, desiredEye, ease);
+    cameraTarget = lerpVector(cameraTarget, desiredTarget, ease);
+    view = lookAt(cameraEye, cameraTarget);
     viewProjection = multiply(projection, view);
   }
-
-  function updateLabels() {
-    bodies.forEach((body) => {
-      if (!body.labelElement) return;
-      const point = transformPoint(viewProjection, [body.position[0], body.position[1] + body.radius * 1.35, body.position[2]]);
-      const visible = point.w > 0 && point.z > -point.w && point.z < point.w && point.x > -point.w && point.x < point.w && point.y > -point.w && point.y < point.w;
-      body.labelElement.hidden = !visible;
-      body.labelElement.classList.toggle('is-selected', body === selectedBody);
-      if (visible) {
-        const x = (point.x / point.w * .5 + .5) * width;
-        const y = (-point.y / point.w * .5 + .5) * height;
-        body.labelElement.style.transform = `translate3d(${x}px, ${y}px, 0)`;
-        body.labelElement.style.setProperty('--world-color', `rgb(${body.color.map((value) => Math.round(value * 255)).join(',')})`);
-      }
-    });
-  }
-
-  function draw2DBackground(time) {
-    if (!backgroundContext) return;
-    backgroundContext.clearRect(0, 0, width, height);
-    const gradient = backgroundContext.createRadialGradient(width * .5, height * .46, 0, width * .5, height * .46, Math.max(width, height) * .72);
-    gradient.addColorStop(0, '#10143a');
-    gradient.addColorStop(.48, '#080b21');
-    gradient.addColorStop(1, '#03040b');
-    backgroundContext.fillStyle = gradient;
-    backgroundContext.fillRect(0, 0, width, height);
-
-    const nebula = backgroundContext.createRadialGradient(width * .28, height * .62, 0, width * .28, height * .62, width * .32);
-    nebula.addColorStop(0, 'rgba(105, 77, 255, .18)');
-    nebula.addColorStop(1, 'rgba(105, 77, 255, 0)');
-    backgroundContext.fillStyle = nebula;
-    backgroundContext.fillRect(0, 0, width, height);
-
-    // Keep the 2D layer intentionally quiet. The stars and bodies below are rendered in WebGL,
-    // so the depth/parallax comes from the actual 3D scene instead of a flat star image.
-    const idleDriftX = Math.sin(time * 0.00008) * width * .012 + time * 0.00012;
-    const idleDriftY = Math.cos(time * 0.00006) * height * .006;
-    const driftX = yaw * width * .012 + idleDriftX;
-    const driftY = pitch * height * .012 + idleDriftY;
-    for (let index = 0; index < 90; index += 1) {
-      const x = ((index * 83.17 + driftX) % (width + 40) + width + 40) % (width + 40) - 20;
-      const y = ((index * 47.91 + driftY) % (height + 40) + height + 40) % (height + 40) - 20;
-      const size = 0.2 + ((index * 17) % 100) / 240;
-      const alpha = .035 + ((index * 29) % 100) / 700;
-      backgroundContext.fillStyle = `rgba(220, 226, 255, ${alpha})`;
-      backgroundContext.beginPath();
-      backgroundContext.arc(x, y, size, 0, Math.PI * 2);
-      backgroundContext.fill();
-    }
-    backgroundContext.fillStyle = 'rgba(255, 255, 255, .025)';
-    backgroundContext.fillRect(0, height * .5, width, 1);
-  }
-
-  function angleDelta(target, current) {
-    return Math.atan2(Math.sin(target - current), Math.cos(target - current));
-  }
-
-  function updateFlightMotion(time) {
-    if (focusTarget) {
-      yaw += angleDelta(focusTarget.yaw, yaw) * .075;
-      pitch += (focusTarget.pitch - pitch) * .075;
-      yawVelocity *= .72;
-      pitchVelocity *= .72;
-      if (Math.abs(angleDelta(focusTarget.yaw, yaw)) < .001 && Math.abs(focusTarget.pitch - pitch) < .001) {
-        yaw = focusTarget.yaw;
-        pitch = focusTarget.pitch;
-      }
-      return;
-    }
-
-    if (dragging) return;
-    yaw += yawVelocity;
-    pitch = Math.max(-pitchLimit, Math.min(pitchLimit, pitch + pitchVelocity));
-    // Preserve the release inertia, then ease back into the default left-to-right cruise.
-    yawVelocity += (cruiseYawVelocity - yawVelocity) * .012;
-    pitchVelocity *= .92;
-    if (Math.abs(pitchVelocity) < .00001) pitchVelocity = 0;
-    if (Math.abs(pitchVelocity) < .00001) {
-      pitch += Math.sin(time * .00015) * .00003;
-      pitch = Math.max(-pitchLimit, Math.min(pitchLimit, pitch));
-    }
-  }
-
-  function render(time) {
-    sceneTime = time;
-    updateFlightMotion(time);
-    draw2DBackground(time);
-    updateCamera();
-    gl.clearColor(0, 0, 0, 0);
+  function drawScene(time) {
+    gl.clearColor(.003, .005, .018, 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-
-    // Real 3D starfield: depth, perspective and camera rotation are all handled by WebGL.
-    // The old 2D star wash remains only as a very faint color bed behind this layer.
-    gl.disable(gl.CULL_FACE);
-    gl.disable(gl.DEPTH_TEST);
-    gl.enable(gl.BLEND);
-    gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+    gl.disable(gl.CULL_FACE); gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
     gl.useProgram(starProgram);
     gl.bindBuffer(gl.ARRAY_BUFFER, starPosition);
-    gl.enableVertexAttribArray(starAttributes.position);
-    gl.vertexAttribPointer(starAttributes.position, 3, gl.FLOAT, false, 7 * 4, 0);
-    gl.enableVertexAttribArray(starAttributes.size);
-    gl.vertexAttribPointer(starAttributes.size, 1, gl.FLOAT, false, 7 * 4, 3 * 4);
-    gl.enableVertexAttribArray(starAttributes.color);
-    gl.vertexAttribPointer(starAttributes.color, 3, gl.FLOAT, false, 7 * 4, 4 * 4);
-    gl.uniformMatrix4fv(starUniforms.projection, false, projection);
-    gl.uniformMatrix4fv(starUniforms.view, false, view);
-    gl.drawArrays(gl.POINTS, 0, stars.length / 7);
-    gl.disableVertexAttribArray(starAttributes.size);
-    gl.disableVertexAttribArray(starAttributes.color);
+    gl.enableVertexAttribArray(starAttributes.position); gl.vertexAttribPointer(starAttributes.position, 3, gl.FLOAT, false, 8 * 4, 0);
+    gl.enableVertexAttribArray(starAttributes.size); gl.vertexAttribPointer(starAttributes.size, 1, gl.FLOAT, false, 8 * 4, 3 * 4);
+    gl.enableVertexAttribArray(starAttributes.color); gl.vertexAttribPointer(starAttributes.color, 3, gl.FLOAT, false, 8 * 4, 4 * 4);
+    gl.enableVertexAttribArray(starAttributes.alpha); gl.vertexAttribPointer(starAttributes.alpha, 1, gl.FLOAT, false, 8 * 4, 7 * 4);
+    gl.uniformMatrix4fv(starUniforms.projection, false, projection); gl.uniformMatrix4fv(starUniforms.view, false, view);
+    gl.drawArrays(gl.POINTS, 0, stars.length / 8);
     gl.disable(gl.BLEND);
 
-    gl.useProgram(bodyProgram);
-    gl.enable(gl.DEPTH_TEST);
-    gl.enable(gl.CULL_FACE);
-    gl.bindBuffer(gl.ARRAY_BUFFER, sphere.position);
-    gl.enableVertexAttribArray(bodyAttributes.position);
-    gl.vertexAttribPointer(bodyAttributes.position, 3, gl.FLOAT, false, 0, 0);
-    gl.bindBuffer(gl.ARRAY_BUFFER, sphere.normal);
-    gl.enableVertexAttribArray(bodyAttributes.normal);
-    gl.vertexAttribPointer(bodyAttributes.normal, 3, gl.FLOAT, false, 0, 0);
+    gl.useProgram(bodyProgram); gl.enable(gl.DEPTH_TEST); gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK);
+    gl.bindBuffer(gl.ARRAY_BUFFER, sphere.position); gl.enableVertexAttribArray(bodyAttributes.position); gl.vertexAttribPointer(bodyAttributes.position, 3, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, sphere.normal); gl.enableVertexAttribArray(bodyAttributes.normal); gl.vertexAttribPointer(bodyAttributes.normal, 3, gl.FLOAT, false, 0, 0);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, sphere.index);
-    gl.uniformMatrix4fv(bodyUniforms.projection, false, projection);
-    gl.uniformMatrix4fv(bodyUniforms.view, false, view);
-    gl.uniform3f(bodyUniforms.light, -35, 45, 25);
+    gl.uniformMatrix4fv(bodyUniforms.projection, false, projection); gl.uniformMatrix4fv(bodyUniforms.view, false, view);
+    gl.uniform3f(bodyUniforms.light, -80, 90, 45); gl.uniform3fv(bodyUniforms.eye, cameraEye); gl.uniform1f(bodyUniforms.pulse, time); gl.uniform1f(bodyUniforms.time, time * .001);
     bodies.forEach((body, bodyIndex) => {
-      gl.uniformMatrix4fv(bodyUniforms.model, false, modelMatrix(body.position, body.radius));
-      gl.uniform3fv(bodyUniforms.color, body.color);
-      gl.uniform1f(bodyUniforms.glow, body.glow);
-      gl.uniform1f(bodyUniforms.selected, body === selectedBody ? 1 : 0);
-      gl.uniform1f(bodyUniforms.pulse, time);
-      gl.uniform1f(bodyUniforms.variant, bodyIndex + 1);
+      const rotation = time * body.spin + body.seed;
+      gl.uniformMatrix4fv(bodyUniforms.model, false, modelMatrix(body.position, body.radius, rotation, Math.sin(body.seed) * .18));
+      gl.uniform3fv(bodyUniforms.colorA, body.colorA); gl.uniform3fv(bodyUniforms.colorB, body.colorB);
+      gl.uniform1f(bodyUniforms.glow, body.glow); gl.uniform1f(bodyUniforms.selected, body === focusedBody ? 1 : 0); gl.uniform1f(bodyUniforms.seed, body.seed + bodyIndex * .37);
       gl.drawElements(gl.TRIANGLES, sphere.count, gl.UNSIGNED_SHORT, 0);
     });
-    updateLabels();
-    requestAnimationFrame(render);
   }
-
+  function screenPosition(body) {
+    const point = transformPoint(viewProjection, body.position);
+    if (point.w <= 0 || point.z < -point.w || point.z > point.w) return undefined;
+    const focal = height / (2 * Math.tan((Math.PI / 2.95) / 2));
+    return { x: (point.x / point.w * .5 + .5) * width, y: (-point.y / point.w * .5 + .5) * height, radius: Math.max(12, body.radius * focal / point.w), depth: point.w };
+  }
+  function pickBody(clientX, clientY) {
+    updateCamera(sceneTime, 0);
+    return bodies.map((body) => ({ body, position: screenPosition(body) })).filter((item) => item.position)
+      .sort((a, b) => a.position.depth - b.position.depth)
+      .find(({ position }) => Math.hypot(clientX - position.x, clientY - position.y) < position.radius + 15)?.body;
+  }
   function focusWorld(key) {
     const body = bodies.find((item) => item.key === key);
     if (!body) return;
-    selectedBody = body;
-    focusTarget = {
-      yaw: Math.atan2(-body.position[0], -body.position[2]),
-      pitch: Math.max(-pitchLimit, Math.min(pitchLimit, -Math.atan2(body.position[1], Math.hypot(body.position[0], body.position[2])))),
-    };
-    yawVelocity = 0;
-    pitchVelocity = 0;
+    focusedBody = body;
+    yaw = 0; pitch = 0; yawVelocity = cruiseSpeed * .72; pitchVelocity = 0;
     activateTab(worldTabs[body.key] || 'update');
   }
-
-  function screenPosition(body) {
-    const point = transformPoint(viewProjection, body.position);
-    if (point.w <= 0) return undefined;
-    return {
-      x: (point.x / point.w * .5 + .5) * width,
-      y: (-point.y / point.w * .5 + .5) * height,
-      radius: Math.max(10, body.radius * (height / (2 * Math.tan(Math.PI / 5.6))) / point.w),
-    };
-  }
-
-  function isInteractiveTarget(target) {
-    return Boolean(target?.closest('a, button, input, select, textarea, label, form'));
-  }
-
-  function pickBody(clientX, clientY) {
-    updateCamera();
-    return bodies
-      .map((body) => ({ body, position: screenPosition(body) }))
-      .filter((item) => item.position)
-      .sort((a, b) => b.position.radius - a.position.radius)
-      .find(({ position }) => Math.hypot(clientX - position.x, clientY - position.y) < position.radius + 18)?.body;
+  function render(time) {
+    const dt = Math.min(.05, Math.max(.001, (time - lastFrameTime) / 1000));
+    lastFrameTime = time; sceneTime = time;
+    updateBodies(time); updateFlightMotion(dt); updateCamera(time, dt); drawScene(time);
+    requestAnimationFrame(render);
   }
 
   canvas.style.touchAction = 'none';
   canvas.addEventListener('pointerdown', (event) => {
     if (event.button !== 0) return;
-    // A planet click is reserved for selecting that world. Only empty space starts a camera drag.
     if (pickBody(event.clientX, event.clientY)) return;
     event.preventDefault();
-    dragging = true;
-    moved = false;
-    dragDistance = 0;
-    yawVelocity = 0;
-    pitchVelocity = 0;
-    lastX = event.clientX;
-    lastY = event.clientY;
-    try { canvas.setPointerCapture(event.pointerId); } catch { /* pointer capture is optional */ }
+    dragging = true; dragDistance = 0; lastX = event.clientX; lastY = event.clientY; lastMoveTime = performance.now();
+    yawVelocity = 0; pitchVelocity = 0;
+    try { canvas.setPointerCapture(event.pointerId); } catch { /* optional */ }
     document.body.classList.add('is-dragging');
   });
   canvas.addEventListener('pointermove', (event) => {
     if (!dragging) return;
     event.preventDefault();
-    const dx = event.clientX - lastX;
-    const dy = event.clientY - lastY;
-    if (Math.abs(dx) + Math.abs(dy) > 2) moved = true;
-    dragDistance += Math.abs(dx) + Math.abs(dy);
-    const sensitivity = .00235;
-    const yawDelta = dx * sensitivity;
-    const pitchDelta = dy * sensitivity;
-    yaw += yawDelta;
-    pitch = Math.max(-pitchLimit, Math.min(pitchLimit, pitch + pitchDelta));
-    yawVelocity = yawDelta;
-    pitchVelocity = pitchDelta;
-    if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 3) {
-      focusTarget = null;
-      selectedBody = null;
-    }
-    lastX = event.clientX;
-    lastY = event.clientY;
+    const now = performance.now(), dt = Math.max(.008, (now - lastMoveTime) / 1000);
+    const dx = event.clientX - lastX, dy = event.clientY - lastY;
+    const sensitivity = .0024;
+    const yawDelta = -dx * sensitivity, pitchDelta = -dy * sensitivity;
+    yaw += yawDelta; pitch = Math.max(-pitchLimit, Math.min(pitchLimit, pitch + pitchDelta));
+    yawVelocity = yawDelta / dt; pitchVelocity = pitchDelta / dt;
+    dragDistance += Math.abs(dx) + Math.abs(dy); lastX = event.clientX; lastY = event.clientY; lastMoveTime = now;
   });
   function endDrag(event) {
     if (!dragging) return;
-    dragging = false;
-    document.body.classList.remove('is-dragging');
-    if (dragDistance > 8) document.querySelector('.status-pill')?.replaceChildren(Object.assign(document.createElement('i'), { className: '' }), document.createTextNode(' 3D FLIGHT'));
-    suppressClick = dragDistance > 8;
-    window.setTimeout(() => { suppressClick = false; }, 120);
-    dragDistance = 0;
-    try { canvas.releasePointerCapture(event.pointerId); } catch { /* pointer capture is optional */ }
+    dragging = false; document.body.classList.remove('is-dragging'); suppressClick = dragDistance > 8;
+    window.setTimeout(() => { suppressClick = false; }, 140); dragDistance = 0;
+    try { canvas.releasePointerCapture(event.pointerId); } catch { /* optional */ }
   }
-  canvas.addEventListener('pointerup', endDrag);
-  canvas.addEventListener('pointercancel', endDrag);
+  canvas.addEventListener('pointerup', endDrag); canvas.addEventListener('pointercancel', endDrag);
   canvas.addEventListener('click', (event) => {
-    if (suppressClick) {
-      suppressClick = false;
-      return;
-    }
+    if (suppressClick) { suppressClick = false; return; }
     const hit = pickBody(event.clientX, event.clientY);
     if (hit) focusWorld(hit.key);
   });
-  document.querySelectorAll('[data-world]').forEach((tag) => {
-    tag.addEventListener('click', () => focusWorld(tag.dataset.world));
-  });
+  document.querySelectorAll('[data-world]').forEach((tag) => tag.addEventListener('click', () => focusWorld(tag.dataset.world)));
   window.addEventListener('resize', resize);
-  resize();
-  render(performance.now());
+  resize(); updateBodies(sceneTime); updateCamera(sceneTime, .016); render(sceneTime);
 }
+
 try {
   initSpaceScene();
 } catch (error) {
