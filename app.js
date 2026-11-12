@@ -4,6 +4,10 @@ const flashProgress = document.querySelector('#flashProgress');
 const dfuStatus = document.querySelector('#dfuStatus');
 const firmwareFile = document.querySelector('#firmwareFile');
 const firmwareName = document.querySelector('#firmwareName');
+const bootloaderFile = document.querySelector('#bootloaderFile');
+const bootloaderCatalogSelect = document.querySelector('#bootloaderCatalogSelect');
+const firmwareCatalogSelect = document.querySelector('#firmwareCatalogSelect');
+const firmwareCatalogStatus = document.querySelector('#firmwareCatalogStatus');
 const serialButton = document.querySelector('#serialButton');
 const serialStatus = document.querySelector('#serialStatus');
 const monitorPanel = document.querySelector('#monitorPanel');
@@ -129,10 +133,14 @@ const LINK_BRIDGE_CHARACTERISTIC_UUID = '9c5d3f2a-0d8e-4a0f-9a5d-4f7e9b0c22a1';
 const LINK_BRIDGE_STATUS_MAGIC = 0xa1;
 const LINK_TEMPO_MIN = 30;
 const LINK_TEMPO_MAX = 300;
+const FIRMWARE_MANIFEST_URL = 'https://raw.githubusercontent.com/chenhaoyt2025/go-home-firmware/main/firmware-manifest.json';
+const FIRMWARE_RAW_BASE_URL = 'https://raw.githubusercontent.com/chenhaoyt2025/go-home-firmware/main/';
 
 let usbDevices = [];
 let selectedUsbDevice;
 let selectedFirmware;
+let selectedBootloader;
+let firmwareCatalog = { bootloaders: [], firmwares: [] };
 let serialPort;
 let serialWriter;
 let serialReader;
@@ -214,6 +222,120 @@ function updateFlashButton() {
   flashButton.disabled = flashing || !(selectedUsbDevice && selectedFirmware);
 }
 
+function manifestFileUrl(file) {
+  if (!file) return '';
+  try { return new URL(file, FIRMWARE_RAW_BASE_URL).href; } catch { return ''; }
+}
+
+function parseFlashAddress(value, fallback) {
+  if (value === undefined || value === null || value === '') return fallback;
+  const text = String(value).trim();
+  const address = /^0x/i.test(text) ? Number.parseInt(text, 16) : Number(text);
+  if (!Number.isInteger(address) || address < 0) throw new Error(`无效 Flash 地址：${value}`);
+  return address;
+}
+
+function catalogLabel(entry) {
+  const name = entry.name || entry.id || '未命名固件';
+  return entry.version ? `${name} · ${entry.version}` : name;
+}
+
+function catalogSource(entry, kind) {
+  return {
+    kind: 'remote',
+    catalog: entry,
+    type: kind === 'bootloader' ? 'bootloader' : (entry.type || 'application'),
+    format: String(entry.format || '').toLowerCase() === 'hex' || /\.hex$/i.test(entry.file || '') ? 'hex' : 'bin',
+    name: catalogLabel(entry),
+    url: manifestFileUrl(entry.file),
+    flashAddress: entry.flashAddress,
+  };
+}
+
+function localSource(file, kind) {
+  if (!file) return undefined;
+  const lowerName = file.name.toLowerCase();
+  return {
+    kind: 'local',
+    file,
+    type: kind === 'bootloader' ? 'bootloader' : (lowerName.endsWith('.hex') ? 'application' : 'combo'),
+    format: lowerName.endsWith('.hex') ? 'hex' : 'bin',
+    name: file.name,
+    flashAddress: kind === 'bootloader' ? STM32_FLASH_START : undefined,
+  };
+}
+
+function updateFirmwareSourceUi() {
+  const combo = selectedFirmware?.type === 'combo';
+  bootloaderCatalogSelect.disabled = combo;
+  bootloaderFile.disabled = combo;
+  bootloaderCatalogSelect.closest('.firmware-source-row')?.classList.toggle('is-disabled', combo);
+  const bootName = selectedBootloader?.name || '未使用 Bootloader';
+  const appName = selectedFirmware?.name || '未选择固件';
+  firmwareName.textContent = combo
+    ? `${appName} · Combo`
+    : `${bootName} + ${appName}`;
+  updateFlashButton();
+}
+
+function renderFirmwareCatalog() {
+  bootloaderCatalogSelect.replaceChildren(new Option('不使用 Bootloader', ''));
+  firmwareCatalogSelect.replaceChildren(new Option('选择在线固件…', ''));
+  firmwareCatalog.bootloaders.forEach((entry, index) => {
+    bootloaderCatalogSelect.append(new Option(catalogLabel(entry), String(index)));
+  });
+  firmwareCatalog.firmwares.forEach((entry, index) => {
+    firmwareCatalogSelect.append(new Option(catalogLabel(entry), String(index)));
+  });
+  const defaultIndex = firmwareCatalog.bootloaders.findIndex((entry) => entry.default);
+  if (defaultIndex >= 0) {
+    bootloaderCatalogSelect.value = String(defaultIndex);
+    selectedBootloader = catalogSource(firmwareCatalog.bootloaders[defaultIndex], 'bootloader');
+  }
+  firmwareCatalogStatus.textContent = `${firmwareCatalog.firmwares.length} 个在线固件`;
+  updateFirmwareSourceUi();
+}
+
+async function loadFirmwareCatalog() {
+  try {
+    const response = await fetch(`${FIRMWARE_MANIFEST_URL}?t=${Date.now()}`, { cache: 'no-store' });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const manifest = await response.json();
+    firmwareCatalog = {
+      bootloaders: Array.isArray(manifest.bootloaders) ? manifest.bootloaders : [],
+      firmwares: Array.isArray(manifest.firmwares) ? manifest.firmwares : [],
+    };
+    renderFirmwareCatalog();
+  } catch (error) {
+    firmwareCatalogStatus.textContent = '在线列表不可用';
+    firmwareCatalogSelect.replaceChildren(new Option('在线列表不可用', ''));
+    firmwareCatalogSelect.disabled = true;
+    bootloaderCatalogSelect.replaceChildren(new Option('在线 Bootloader 不可用', ''));
+    bootloaderCatalogSelect.disabled = true;
+    dfuStatus.textContent = `在线固件列表：${error.message || error}；仍可使用本地文件`;
+  }
+}
+
+bootloaderCatalogSelect.addEventListener('change', () => {
+  const entry = firmwareCatalog.bootloaders[Number(bootloaderCatalogSelect.value)];
+  selectedBootloader = entry ? catalogSource(entry, 'bootloader') : undefined;
+  updateFirmwareSourceUi();
+});
+
+firmwareCatalogSelect.addEventListener('change', () => {
+  const entry = firmwareCatalog.firmwares[Number(firmwareCatalogSelect.value)];
+  selectedFirmware = entry ? catalogSource(entry, 'firmware') : undefined;
+  if (selectedFirmware?.type === 'combo') {
+    selectedBootloader = undefined;
+  } else if (selectedFirmware && !selectedBootloader) {
+    const defaultEntry = firmwareCatalog.bootloaders.find((bootloader) => bootloader.default) || firmwareCatalog.bootloaders[0];
+    selectedBootloader = defaultEntry ? catalogSource(defaultEntry, 'bootloader') : undefined;
+    if (defaultEntry) bootloaderCatalogSelect.value = String(firmwareCatalog.bootloaders.indexOf(defaultEntry));
+  }
+  dfuStatus.textContent = selectedFirmware ? `已选择：${selectedFirmware.name}` : '等待固件';
+  updateFirmwareSourceUi();
+});
+
 function refreshLog() {
   if (!receivedChunks.length) {
     serialLog.textContent = '等待串口数据…';
@@ -257,6 +379,7 @@ async function refreshSerialDevices() {
 
 firmwareFile.addEventListener('change', () => {
   const file = firmwareFile.files?.[0];
+  firmwareFile.value = '';
   const lowerName = file?.name.toLowerCase() || '';
   if (file && !lowerName.endsWith('.bin') && !lowerName.endsWith('.hex')) {
     selectedFirmware = undefined;
@@ -265,13 +388,30 @@ firmwareFile.addEventListener('change', () => {
     updateFlashButton();
     return;
   }
-  selectedFirmware = file;
-  firmwareName.textContent = selectedFirmware
-    ? `${selectedFirmware.name} · ${formatBytes(selectedFirmware.size)}`
-    : '尚未选择文件';
-  dfuStatus.textContent = selectedFirmware ? '固件已选择，等待 DFU 设备' : '等待设备和固件';
-  updateFlashButton();
+  if (!file) return;
+  selectedFirmware = localSource(file, 'firmware');
+  if (selectedFirmware.type === 'combo') selectedBootloader = undefined;
+  firmwareCatalogSelect.value = '';
+  dfuStatus.textContent = `已选择：${file.name}`;
+  updateFirmwareSourceUi();
 });
+
+bootloaderFile.addEventListener('change', () => {
+  const file = bootloaderFile.files?.[0];
+  bootloaderFile.value = '';
+  const lowerName = file?.name.toLowerCase() || '';
+  if (file && !lowerName.endsWith('.bin') && !lowerName.endsWith('.hex')) {
+    dfuStatus.textContent = 'Bootloader 只支持 .bin 或 .hex';
+    return;
+  }
+  if (!file) return;
+  selectedBootloader = localSource(file, 'bootloader');
+  bootloaderCatalogSelect.value = '';
+  dfuStatus.textContent = `已选择 Bootloader：${file.name}`;
+  updateFirmwareSourceUi();
+});
+
+void loadFirmwareCatalog();
 
 
 dfuButton.addEventListener('click', async () => {
@@ -313,12 +453,42 @@ function parseIntelHex(text) {
   return { data: image, address: start };
 }
 
-async function loadFirmwareImage(file) {
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  if (file.name.toLowerCase().endsWith('.hex')) {
+async function loadFirmwareImage(source) {
+  const file = source?.file || source;
+  const name = source?.name || file?.name || '';
+  const bytes = new Uint8Array(source?.bytes || await file.arrayBuffer());
+  if (String(source?.format || name).toLowerCase().endsWith('hex')) {
     return parseIntelHex(new TextDecoder().decode(bytes));
   }
-  return { data: bytes, address: STM32_FLASH_START };
+  const defaultAddress = source?.type === 'application'
+    ? undefined
+    : STM32_FLASH_START;
+  const address = parseFlashAddress(source?.flashAddress, defaultAddress);
+  if (address === undefined) {
+    throw new Error(`${name} 是 application BIN，但没有 flashAddress；请使用 HEX 或在固件清单中填写地址`);
+  }
+  return { data: bytes, address };
+}
+
+async function resolveFirmwareSource(source) {
+  if (!source?.url) {
+    if (source?.kind === 'remote') throw new Error(`${source.name} 没有 file 路径`);
+    return source;
+  }
+  const response = await fetch(source.url, { cache: 'no-store' });
+  if (!response.ok) throw new Error(`${source.name} 下载失败：HTTP ${response.status}`);
+  return { ...source, bytes: new Uint8Array(await response.arrayBuffer()) };
+}
+
+async function loadDfuImages() {
+  if (!selectedFirmware) throw new Error('请先选择固件');
+  const sources = selectedFirmware.type === 'combo'
+    ? [selectedFirmware]
+    : [selectedBootloader, selectedFirmware].filter(Boolean);
+  return Promise.all(sources.map(async (source) => ({
+    source,
+    ...(await loadFirmwareImage(await resolveFirmwareSource(source))),
+  })));
 }
 
 function findDfuInterface(device) {
@@ -488,7 +658,7 @@ async function flashDfu() {
   flashProgress.value = 0;
   let deviceOpened = false;
   try {
-    const image = await loadFirmwareImage(selectedFirmware);
+    const images = await loadDfuImages();
     const settings = await openDfuDevice(selectedUsbDevice);
     deviceOpened = true;
     const intfNumber = settings.intf.interfaceNumber;
@@ -498,51 +668,51 @@ async function flashDfu() {
     if (descriptor && !descriptor.canDownload) throw new Error('DFU 设备不支持下载');
     const manifestationTolerant = descriptor?.manifestationTolerant ?? true;
     const protocol = settings.alternate.interfaceProtocol;
-    dfuStatus.textContent = `已连接 DFU 接口：${settings.alternate.interfaceName || '未命名'}，传输块 ${transferSize} 字节`;
-    if (protocol === 0x02) {
-      await eraseDfuMemory(selectedUsbDevice, intfNumber, image.address, image.data.length, settings.alternate.interfaceName);
-      dfuStatus.textContent = '擦除完成，开始写入固件';
-      let sent = 0;
-      while (sent < image.data.length) {
-        const chunk = image.data.slice(sent, sent + transferSize);
-        dfuStatus.textContent = `正在写入固件：${Math.round((sent / image.data.length) * 100)}%（第 ${Math.floor(sent / transferSize) + 1} 块）`;
-        await dfuseCommand(selectedUsbDevice, intfNumber, DFU.SET_ADDRESS, image.address + sent);
-        await dfuOut(selectedUsbDevice, intfNumber, DFU.DNLOAD, 2, chunk);
-        await pollDfu(selectedUsbDevice, intfNumber, (state) => state === DFU.STATE_DNLOAD_IDLE);
-        sent += chunk.length;
-        flashProgress.value = 20 + Math.round((sent / image.data.length) * 75);
-        dfuStatus.textContent = `正在写入固件：${Math.round((sent / image.data.length) * 100)}%`;
-      }
-      await dfuseCommand(selectedUsbDevice, intfNumber, DFU.SET_ADDRESS, image.address);
-      await dfuOut(selectedUsbDevice, intfNumber, DFU.DNLOAD, 0, new Uint8Array());
-      if (manifestationTolerant) {
-        try {
-          await pollDfu(selectedUsbDevice, intfNumber, (state) => state === DFU.STATE_MANIFEST || state === DFU.STATE_MANIFEST_WAIT_RESET || state === DFU.STATE_IDLE);
-        } catch (error) {
-          if (!String(error).match(/NotFound|unavailable|disconnected/i)) throw error;
+    if (images.length > 1 && protocol !== 0x02) {
+      throw new Error('当前 DFU 接口不支持按地址写入 Bootloader + Application；请使用 HEX 或 Combo 固件');
+    }
+    const totalBytes = images.reduce((sum, image) => sum + image.data.length, 0);
+    let completedBytes = 0;
+    dfuStatus.textContent = `DFU 已连接 · ${images.map((image) => image.source.name).join(' + ')}`;
+    for (const image of images) {
+      if (protocol === 0x02) {
+        await eraseDfuMemory(selectedUsbDevice, intfNumber, image.address, image.data.length, settings.alternate.interfaceName);
+        let sent = 0;
+        while (sent < image.data.length) {
+          const chunk = image.data.slice(sent, sent + transferSize);
+          await dfuseCommand(selectedUsbDevice, intfNumber, DFU.SET_ADDRESS, image.address + sent);
+          await dfuOut(selectedUsbDevice, intfNumber, DFU.DNLOAD, 2, chunk);
+          await pollDfu(selectedUsbDevice, intfNumber, (state) => state === DFU.STATE_DNLOAD_IDLE);
+          sent += chunk.length;
+          const overall = completedBytes + sent;
+          flashProgress.value = 20 + Math.round((overall / totalBytes) * 75);
+          dfuStatus.textContent = `正在写入 ${image.source.name}：${Math.round((sent / image.data.length) * 100)}%`;
         }
       } else {
-        dfuStatus.textContent = '等待设备重启';
-      }
-    } else {
-      let sent = 0;
-      let block = 0;
-      while (sent < image.data.length) {
-        const chunk = image.data.slice(sent, sent + transferSize);
-        dfuStatus.textContent = `正在写入固件：${Math.round((sent / image.data.length) * 100)}%（第 ${block + 1} 块）`;
-        await dfuOut(selectedUsbDevice, intfNumber, DFU.DNLOAD, block++, chunk);
-        await pollDfu(selectedUsbDevice, intfNumber, (state) => state === DFU.STATE_DNLOAD_IDLE);
-        sent += chunk.length;
-        flashProgress.value = Math.round((sent / image.data.length) * 95);
-        dfuStatus.textContent = `正在写入固件：${Math.round((sent / image.data.length) * 100)}%`;
-      }
-      await dfuOut(selectedUsbDevice, intfNumber, DFU.DNLOAD, block, new Uint8Array());
-      if (manifestationTolerant) {
-        try {
-          await pollDfu(selectedUsbDevice, intfNumber, (state) => state === DFU.STATE_MANIFEST || state === DFU.STATE_MANIFEST_WAIT_RESET || state === DFU.STATE_IDLE);
-        } catch (error) {
-          if (!String(error).match(/NotFound|unavailable|disconnected/i)) throw error;
+        let sent = 0;
+        let block = 0;
+        while (sent < image.data.length) {
+          const chunk = image.data.slice(sent, sent + transferSize);
+          await dfuOut(selectedUsbDevice, intfNumber, DFU.DNLOAD, block++, chunk);
+          await pollDfu(selectedUsbDevice, intfNumber, (state) => state === DFU.STATE_DNLOAD_IDLE);
+          sent += chunk.length;
+          flashProgress.value = Math.round(((completedBytes + sent) / totalBytes) * 95);
+          dfuStatus.textContent = `正在写入 ${image.source.name}：${Math.round((sent / image.data.length) * 100)}%`;
         }
+        await dfuOut(selectedUsbDevice, intfNumber, DFU.DNLOAD, block, new Uint8Array());
+      }
+      completedBytes += image.data.length;
+    }
+    if (protocol === 0x02) {
+      const last = images[images.length - 1];
+      await dfuseCommand(selectedUsbDevice, intfNumber, DFU.SET_ADDRESS, last.address);
+      await dfuOut(selectedUsbDevice, intfNumber, DFU.DNLOAD, 0, new Uint8Array());
+    }
+    if (manifestationTolerant) {
+      try {
+        await pollDfu(selectedUsbDevice, intfNumber, (state) => state === DFU.STATE_MANIFEST || state === DFU.STATE_MANIFEST_WAIT_RESET || state === DFU.STATE_IDLE);
+      } catch (error) {
+        if (!String(error).match(/NotFound|unavailable|disconnected/i)) throw error;
       }
     }
     flashProgress.value = 100;
@@ -2344,6 +2514,10 @@ enterVirtualDiskButton.addEventListener('click', async () => {
   enterVirtualDiskButton.disabled = true;
   setVirtualDiskStatus('正在自动寻找名称含 GOHO 的 CDC 设备…');
   try {
+    if (serialPort) {
+      setVirtualDiskStatus('正在断开网页 CDC…');
+      await closeCurrentSerialPort();
+    }
     await connectGohoSerialAutomatically();
     await sendVirtualDiskCommand();
   } catch (error) {

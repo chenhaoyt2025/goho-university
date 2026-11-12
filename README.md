@@ -28,3 +28,11 @@ python3 -m http.server 4173
 ```
 
 然后打开 <http://localhost:4173>。Web Serial/WebUSB 需要 HTTPS 或 localhost，并且主要支持 Chromium 系浏览器。
+
+## Public firmware catalog
+
+The DFU panel reads the public catalog from:
+
+`https://github.com/chenhaoyt2025/go-home-firmware`
+
+Add fixed bootloaders under `bootloaders/`, firmware images under `firmware/`, and update `firmware-manifest.json`. The web page displays the friendly `name`/`version`, not the raw download URL. The DFU panel supports an online Bootloader or firmware entry, plus local file selection. Combo images skip the separate Bootloader.

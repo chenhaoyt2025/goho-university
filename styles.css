@@ -836,3 +836,62 @@ body {
 @media (max-width: 460px) {
   .ble-midi-console .esp-wifi-row { grid-template-columns: 1fr; }
 }
+
+/* Firmware catalog and compact USB deck additions. */
+.firmware-sources {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+}
+.firmware-source-row {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) auto;
+  gap: 6px;
+  align-items: center;
+}
+.firmware-source-row.is-disabled { opacity: .42; }
+.firmware-source-label {
+  color: var(--faint);
+  font: 8px var(--mono);
+  letter-spacing: .1em;
+}
+.firmware-source-row select {
+  width: 100%;
+  min-width: 0;
+  height: 29px;
+  padding: 0 24px 0 8px;
+  border: 1px solid rgba(202, 211, 255, .16);
+  border-radius: 8px;
+  color: var(--text);
+  background: rgba(5, 7, 17, .58);
+  font: 9px var(--mono);
+}
+.firmware-source-row .button { min-height: 29px; }
+.catalog-status {
+  color: var(--faint);
+  font: 8px var(--mono);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.command-rail .rail-heading > p:last-child,
+.command-rail .section-heading > p,
+.command-rail .world-panel > p,
+.command-rail .audio-copy > p,
+.command-rail .serial-routing-note { display: none; }
+.control-deck .world-panel-audio { order: -1; }
+.control-deck .monitor pre {
+  height: 8.2em;
+  min-height: 8.2em;
+  max-height: 8.2em;
+  overflow-y: auto;
+}
+@media (max-width: 520px) {
+  .firmware-source-row { grid-template-columns: 32px minmax(0, 1fr) auto; }
+  .firmware-source-row select { font-size: 8px; }
+  .control-deck .monitor pre {
+    height: 8.2em;
+    min-height: 8.2em;
+    max-height: 8.2em;
+  }
+}
