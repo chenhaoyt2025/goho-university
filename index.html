@@ -52,12 +52,22 @@
                 <article class="world-panel world-panel-dfu" aria-labelledby="dfu-title">
                   <div class="panel-signal"><span></span> DFU FLASH</div>
                   <div class="panel-icon">↥</div>
-                  <h3 id="dfu-title">在线 DFU 烧录</h3>
-                  <p>选择固件与 DFU 设备，然后直接写入 Flash。</p>
-                  <div class="firmware-picker">
-                    <input id="firmwareFile" type="file" accept=".bin,.hex,.BIN,.HEX" hidden />
-                    <label class="button button-secondary" for="firmwareFile">选择 BIN / HEX</label>
-                    <span id="firmwareName">尚未选择文件</span>
+                  <h3 id="dfu-title">DFU</h3>
+                  <div class="firmware-picker firmware-sources">
+                    <div class="firmware-source-row">
+                      <span class="firmware-source-label">BOOT</span>
+                      <select id="bootloaderCatalogSelect" aria-label="在线 Bootloader"><option value="">不使用 Bootloader</option></select>
+                      <input id="bootloaderFile" type="file" accept=".bin,.hex,.BIN,.HEX" hidden />
+                      <label class="button button-ghost" for="bootloaderFile">本地</label>
+                    </div>
+                    <div class="firmware-source-row">
+                      <span class="firmware-source-label">APP</span>
+                      <select id="firmwareCatalogSelect" aria-label="在线固件"><option value="">加载固件列表…</option></select>
+                      <input id="firmwareFile" type="file" accept=".bin,.hex,.BIN,.HEX" hidden />
+                      <label class="button button-secondary" for="firmwareFile">本地</label>
+                    </div>
+                    <span id="firmwareName">未选择固件</span>
+                    <span class="catalog-status" id="firmwareCatalogStatus">在线列表连接中</span>
                   </div>
                   <div class="panel-actions">
                     <button class="button button-primary" id="dfuButton" type="button">选择 DFU 设备</button>
@@ -72,7 +82,7 @@
                     <div class="panel-signal"><span></span> VIRTUAL DISK</div>
                     <div class="panel-icon">▱</div>
                     <h3 id="virtual-disk-title">虚拟磁盘烧录</h3>
-                    <p>自动连接 CDC，发送 XXX，等待 GOHO UPDATE 出现。</p>
+
                   </div>
                   <div class="disk-actions">
                     <button class="button button-primary" id="enterVirtualDiskButton" type="button">一键进入 GOHO UPDATE</button>
@@ -93,7 +103,6 @@
             <section class="tab-panel" id="usbPanel" data-tab-panel="usb" aria-labelledby="usb-tab-title" hidden>
               <div class="section-heading compact-heading">
                 <div><p class="eyebrow">USB WORLD</p><h2 id="usb-tab-title">CDC / 声卡</h2></div>
-                <p>串口与 USB Audio 共用一个设备舱。</p>
               </div>
 
               <div class="control-deck" id="cdc-audio-deck">
@@ -101,13 +110,11 @@
                   <div class="panel-signal"><span></span> CDC SERIAL</div>
                   <div class="panel-icon">⌁</div>
                   <h3 id="serial-title">Serial Monitor</h3>
-                  <p>选择 CDC 设备，查看输出并发送 TXT / HEX 指令。</p>
                   <div class="serial-controls">
                     <label>Baud rate <select id="baudRate"><option>115200</option><option>57600</option><option>38400</option><option>9600</option></select></label>
                     <button class="button button-secondary" id="serialButton" type="button">选择 CDC 设备</button>
                   </div>
                   <span class="card-status" id="serialStatus">尚未连接</span>
-                  <span class="serial-routing-note">USB MODE 和 REV 会复用此 CDC；未连接时会自动连接。</span>
 
                   <div class="monitor" id="monitorPanel" hidden>
                     <div class="monitor-header">
@@ -134,7 +141,6 @@
                     <div class="panel-signal"><span></span> USB AUDIO</div>
                     <div class="panel-icon">◉</div>
                     <h3 id="usb-audio-title">USB 声卡监听</h3>
-                    <p>选择声卡输入、通道和电脑输出设备。</p>
                   </div>
                   <div class="audio-actions">
                     <button class="button button-primary" id="audioRefreshButton" type="button">扫描 USB 声卡</button>
