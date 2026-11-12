@@ -133,8 +133,8 @@ const LINK_BRIDGE_CHARACTERISTIC_UUID = '9c5d3f2a-0d8e-4a0f-9a5d-4f7e9b0c22a1';
 const LINK_BRIDGE_STATUS_MAGIC = 0xa1;
 const LINK_TEMPO_MIN = 30;
 const LINK_TEMPO_MAX = 300;
-const FIRMWARE_MANIFEST_URL = 'https://raw.githubusercontent.com/chenhaoyt2025/go-home-firmware/main/firmware-manifest.json';
-const FIRMWARE_RAW_BASE_URL = 'https://raw.githubusercontent.com/chenhaoyt2025/go-home-firmware/main/';
+const FIRMWARE_MANIFEST_URL = 'https://raw.githubusercontent.com/chenhaoyt2025/GOHO-firmware/main/firmware-manifest.json';
+const FIRMWARE_RAW_BASE_URL = 'https://raw.githubusercontent.com/chenhaoyt2025/GOHO-firmware/main/';
 
 let usbDevices = [];
 let selectedUsbDevice;
