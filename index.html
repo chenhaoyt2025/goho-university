@@ -10,7 +10,7 @@
     <title>GOHO University · Tools for Noise</title>
     <link rel="icon" type="image/png" href="./goho-cat.png" />
     <link rel="apple-touch-icon" href="./goho-cat.png" />
-    <link rel="stylesheet" href="./styles.css?v=0.9.0" />
+    <link rel="stylesheet" href="./styles.css?v=0.9.1" />
     <script type="importmap">
       {
         "imports": {
@@ -74,18 +74,11 @@
                   <div class="firmware-picker firmware-sources">
                     <div class="firmware-source-row">
                       <span class="firmware-source-label">BOOT</span>
-                      <select id="bootloaderCatalogSelect" aria-label="在线 Bootloader"><option value="">不使用 Bootloader</option></select>
-                      <input id="bootloaderFile" type="file" accept=".bin,.hex,.BIN,.HEX" hidden />
-                      <label class="button button-ghost" for="bootloaderFile">本地</label>
+                      <input id="bootloaderFile" type="file" accept=".bin,.hex,.BIN,.HEX" hidden disabled />
+                      <button class="button button-secondary" id="gohoBootloaderButton" type="button" disabled>goho bootloader</button>
+                      <button class="button button-ghost" id="bootloaderLocalButton" type="button" disabled>本地</button>
                     </div>
-                    <div class="firmware-source-row">
-                      <span class="firmware-source-label">APP</span>
-                      <select id="firmwareCatalogSelect" aria-label="在线固件"><option value="">加载固件列表…</option></select>
-                      <input id="firmwareFile" type="file" accept=".bin,.hex,.BIN,.HEX" hidden />
-                      <label class="button button-secondary" for="firmwareFile">本地</label>
-                    </div>
-                    <span id="firmwareName">未选择固件</span>
-                    <span class="catalog-status" id="firmwareCatalogStatus">在线列表连接中</span>
+                    <span id="firmwareName">等待 DFU 模式</span>
                   </div>
                   <div class="panel-actions">
                     <button class="button button-primary" id="dfuButton" type="button">选择 DFU 设备</button>
@@ -105,9 +98,18 @@
                   <div class="disk-actions">
                     <button class="button button-primary" id="enterVirtualDiskButton" type="button">一键进入 GOHO UPDATE</button>
                     <button class="button button-secondary" id="virtualDiskButton" type="button" hidden>绑定 GOHO UPDATE</button>
-                    <input id="virtualDiskFile" type="file" accept=".bin,.BIN" hidden />
+                    <div class="firmware-picker firmware-sources disk-firmware-picker">
+                      <div class="firmware-source-row">
+                        <span class="firmware-source-label">APP</span>
+                        <select id="firmwareCatalogSelect" aria-label="在线程序 APP" disabled><option value="">进入磁盘模式后选择 APP</option></select>
+                        <input id="firmwareFile" type="file" accept=".bin,.BIN" hidden disabled />
+                        <button class="button button-secondary" id="firmwareLocalButton" type="button" disabled>本地</button>
+                      </div>
+                      <span class="catalog-status" id="firmwareCatalogStatus">在线列表连接中</span>
+                    </div>
+                    <input id="virtualDiskFile" type="file" accept=".bin,.BIN" hidden disabled />
                     <div class="disk-drop-zone" id="virtualDiskDropZone" role="button" tabindex="0" aria-disabled="true">
-                      <strong>拖入或选择 BIN 固件</strong>
+                      <strong>拖入 BIN 固件</strong>
                       <small>自动写入 UPDATE.BIN · 只显示 BIN 文件</small>
                     </div>
                     <progress id="virtualDiskProgress" value="0" max="100" hidden></progress>
@@ -246,6 +248,6 @@
       </main>
 
     </div>
-    <script src="./app.js?v=0.9.0" type="module"></script>
+    <script src="./app.js?v=0.9.1" type="module"></script>
   </body>
 </html>

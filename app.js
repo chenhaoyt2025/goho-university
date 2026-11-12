@@ -5,8 +5,10 @@ const dfuStatus = document.querySelector('#dfuStatus');
 const firmwareFile = document.querySelector('#firmwareFile');
 const firmwareName = document.querySelector('#firmwareName');
 const bootloaderFile = document.querySelector('#bootloaderFile');
-const bootloaderCatalogSelect = document.querySelector('#bootloaderCatalogSelect');
+const gohoBootloaderButton = document.querySelector('#gohoBootloaderButton');
+const bootloaderLocalButton = document.querySelector('#bootloaderLocalButton');
 const firmwareCatalogSelect = document.querySelector('#firmwareCatalogSelect');
+const firmwareLocalButton = document.querySelector('#firmwareLocalButton');
 const firmwareCatalogStatus = document.querySelector('#firmwareCatalogStatus');
 const serialButton = document.querySelector('#serialButton');
 const serialStatus = document.querySelector('#serialStatus');
@@ -138,9 +140,10 @@ const FIRMWARE_RAW_BASE_URL = 'https://raw.githubusercontent.com/chenhaoyt2025/G
 
 let usbDevices = [];
 let selectedUsbDevice;
-let selectedFirmware;
 let selectedBootloader;
+let dfuModeReady = false;
 let firmwareCatalog = { bootloaders: [], firmwares: [] };
+let diskFirmwareEntries = [];
 let serialPort;
 let serialWriter;
 let serialReader;
@@ -149,9 +152,9 @@ let receivedChunks = [];
 let flashing = false;
 let virtualDiskHandle;
 let virtualDiskBusy = false;
+let virtualDiskSourceLoading = false;
 let virtualDiskPollToken = 0;
 let virtualDiskReady = false;
-let pendingVirtualDiskFile;
 let audioInputDevices = [];
 let audioOutputDevices = [];
 let audioChannelInfo = new Map();
@@ -219,7 +222,7 @@ function portName(port) {
 }
 
 function updateFlashButton() {
-  flashButton.disabled = flashing || !(selectedUsbDevice && selectedFirmware);
+  flashButton.disabled = flashing || !(dfuModeReady && selectedUsbDevice && selectedBootloader);
 }
 
 function manifestFileUrl(file) {
@@ -274,62 +277,37 @@ function localSource(file, kind) {
   };
 }
 
-function manifestId(value) {
-  if (value === undefined || value === null || value === '') return undefined;
-  const text = String(value).trim();
-  return /^0x/i.test(text) ? Number.parseInt(text, 16) : Number(text);
-}
-
-function suggestFirmwareForDevice(device) {
-  if (selectedFirmware || !device || !firmwareCatalog.firmwares.length) return;
-  const info = `${device.manufacturerName || ''} ${device.productName || ''}`.trim().toLowerCase();
-  const matches = firmwareCatalog.firmwares.filter((entry) => {
-    const vendorMatches = entry.vendorId === undefined || manifestId(entry.vendorId) === device.vendorId;
-    const productMatches = entry.productId === undefined || manifestId(entry.productId) === device.productId;
-    const nameRule = entry.nameContains || entry.productNameContains || entry.device;
-    const nameMatches = !nameRule || info.includes(String(nameRule).toLowerCase());
-    return vendorMatches && productMatches && nameMatches;
-  });
-  if (matches.length === 1) {
-    const index = firmwareCatalog.firmwares.indexOf(matches[0]);
-    firmwareCatalogSelect.value = String(index);
-    selectedFirmware = catalogSource(matches[0], 'firmware');
-    if (selectedFirmware.type === 'combo') selectedBootloader = undefined;
-    dfuStatus.textContent = `已匹配：${selectedFirmware.name}`;
-    updateFirmwareSourceUi();
-  } else if (matches.length > 1) {
-    dfuStatus.textContent = `检测到 ${matches.length} 个匹配固件，请从列表选择`;
-  }
-}
-
 function updateFirmwareSourceUi() {
-  const combo = selectedFirmware?.type === 'combo';
-  bootloaderCatalogSelect.disabled = combo;
-  bootloaderFile.disabled = combo;
-  bootloaderCatalogSelect.closest('.firmware-source-row')?.classList.toggle('is-disabled', combo);
-  const bootName = selectedBootloader?.name || '未使用 Bootloader';
-  const appName = selectedFirmware?.name || '未选择固件';
-  firmwareName.textContent = combo
-    ? `${appName} · Combo`
-    : `${bootName} + ${appName}`;
+  const diskSourceBusy = virtualDiskBusy || virtualDiskSourceLoading;
+  const dfuLocked = !dfuModeReady || flashing;
+  gohoBootloaderButton.disabled = dfuLocked || firmwareCatalog.bootloaders.length === 0;
+  bootloaderLocalButton.disabled = dfuLocked;
+  bootloaderFile.disabled = dfuLocked;
+  gohoBootloaderButton.closest('.firmware-source-row')?.classList.toggle('is-disabled', dfuLocked);
+  firmwareCatalogSelect.disabled = !virtualDiskReady || diskSourceBusy || diskFirmwareEntries.length === 0;
+  firmwareLocalButton.disabled = !virtualDiskReady || diskSourceBusy;
+  firmwareFile.disabled = !virtualDiskReady || diskSourceBusy;
+  virtualDiskFile.disabled = !virtualDiskReady || diskSourceBusy;
+  firmwareCatalogSelect.closest('.firmware-source-row')?.classList.toggle('is-disabled', !virtualDiskReady || diskSourceBusy);
+  virtualDiskDropZone.classList.toggle('is-ready', virtualDiskReady && !diskSourceBusy);
+  virtualDiskDropZone.setAttribute('aria-disabled', String(!virtualDiskReady || diskSourceBusy));
+  firmwareName.textContent = selectedBootloader?.name || (dfuModeReady ? '选择 goho bootloader 或本地文件' : '等待 DFU 模式');
   updateFlashButton();
 }
 
 function renderFirmwareCatalog() {
-  bootloaderCatalogSelect.replaceChildren(new Option('不使用 Bootloader', ''));
-  firmwareCatalogSelect.replaceChildren(new Option('选择在线固件…', ''));
-  firmwareCatalog.bootloaders.forEach((entry, index) => {
-    bootloaderCatalogSelect.append(new Option(catalogLabel(entry), String(index)));
+  diskFirmwareEntries = firmwareCatalog.firmwares.filter((entry) => {
+    const source = catalogSource(entry, 'firmware');
+    return source.type === 'application' && source.format === 'bin';
   });
-  firmwareCatalog.firmwares.forEach((entry, index) => {
+  firmwareCatalogSelect.replaceChildren(new Option(
+    diskFirmwareEntries.length ? '选择在线 APP…' : '没有在线 BIN APP',
+    '',
+  ));
+  diskFirmwareEntries.forEach((entry, index) => {
     firmwareCatalogSelect.append(new Option(catalogLabel(entry), String(index)));
   });
-  const defaultIndex = firmwareCatalog.bootloaders.findIndex((entry) => entry.default);
-  if (defaultIndex >= 0) {
-    bootloaderCatalogSelect.value = String(defaultIndex);
-    selectedBootloader = catalogSource(firmwareCatalog.bootloaders[defaultIndex], 'bootloader');
-  }
-  firmwareCatalogStatus.textContent = `${firmwareCatalog.firmwares.length} 个在线固件`;
+  firmwareCatalogStatus.textContent = `${diskFirmwareEntries.length} 个在线 APP`;
   updateFirmwareSourceUi();
 }
 
@@ -346,31 +324,60 @@ async function loadFirmwareCatalog() {
   } catch (error) {
     firmwareCatalogStatus.textContent = '在线列表不可用';
     firmwareCatalogSelect.replaceChildren(new Option('在线列表不可用', ''));
-    firmwareCatalogSelect.disabled = true;
-    bootloaderCatalogSelect.replaceChildren(new Option('在线 Bootloader 不可用', ''));
-    bootloaderCatalogSelect.disabled = true;
+    diskFirmwareEntries = [];
+    updateFirmwareSourceUi();
     dfuStatus.textContent = `在线固件列表：${error.message || error}；仍可使用本地文件`;
   }
 }
 
-bootloaderCatalogSelect.addEventListener('change', () => {
-  const entry = firmwareCatalog.bootloaders[Number(bootloaderCatalogSelect.value)];
-  selectedBootloader = entry ? catalogSource(entry, 'bootloader') : undefined;
+gohoBootloaderButton.addEventListener('click', () => {
+  if (!dfuModeReady) return;
+  const entry = firmwareCatalog.bootloaders.find((bootloader) => bootloader.default)
+    || firmwareCatalog.bootloaders[0];
+  if (!entry) {
+    dfuStatus.textContent = '在线 goho bootloader 不可用，请选择本地文件';
+    return;
+  }
+  selectedBootloader = catalogSource(entry, 'bootloader');
+  dfuStatus.textContent = `已选择：${selectedBootloader.name}`;
   updateFirmwareSourceUi();
 });
 
-firmwareCatalogSelect.addEventListener('change', () => {
-  const entry = firmwareCatalog.firmwares[Number(firmwareCatalogSelect.value)];
-  selectedFirmware = entry ? catalogSource(entry, 'firmware') : undefined;
-  if (selectedFirmware?.type === 'combo') {
-    selectedBootloader = undefined;
-  } else if (selectedFirmware && !selectedBootloader) {
-    const defaultEntry = firmwareCatalog.bootloaders.find((bootloader) => bootloader.default) || firmwareCatalog.bootloaders[0];
-    selectedBootloader = defaultEntry ? catalogSource(defaultEntry, 'bootloader') : undefined;
-    if (defaultEntry) bootloaderCatalogSelect.value = String(firmwareCatalog.bootloaders.indexOf(defaultEntry));
-  }
-  dfuStatus.textContent = selectedFirmware ? `已选择：${selectedFirmware.name}` : '等待固件';
+bootloaderLocalButton.addEventListener('click', () => {
+  if (dfuModeReady) bootloaderFile.click();
+});
+
+firmwareLocalButton.addEventListener('click', () => {
+  if (virtualDiskReady && !virtualDiskBusy && !virtualDiskSourceLoading) firmwareFile.click();
+});
+
+async function writeOnlineDiskFirmware() {
+  const entry = diskFirmwareEntries[Number(firmwareCatalogSelect.value)];
+  if (!entry || !virtualDiskReady || virtualDiskBusy || virtualDiskSourceLoading) return;
+  virtualDiskSourceLoading = true;
   updateFirmwareSourceUi();
+  setVirtualDiskStatus(`正在下载 ${catalogLabel(entry)}…`);
+  try {
+    const source = catalogSource(entry, 'firmware');
+    const resolved = await resolveFirmwareSource(source);
+    if (!virtualDiskReady || !virtualDiskHandle) throw new Error('GOHO UPDATE 已断开，请重新进入磁盘模式');
+    const fileName = decodeURIComponent(new URL(source.url).pathname.split('/').pop() || `${entry.id || 'application'}.bin`);
+    if (!fileName.toLowerCase().endsWith('.bin')) throw new Error('虚拟磁盘只支持 application BIN');
+    const file = new File([resolved.bytes], fileName, { type: 'application/octet-stream' });
+    virtualDiskSourceLoading = false;
+    updateFirmwareSourceUi();
+    await loadVirtualDiskFile(file);
+  } catch (error) {
+    setVirtualDiskStatus(`在线 APP 失败：${error.message || error}`);
+  } finally {
+    firmwareCatalogSelect.value = '';
+    virtualDiskSourceLoading = false;
+    updateFirmwareSourceUi();
+  }
+}
+
+firmwareCatalogSelect.addEventListener('change', () => {
+  void writeOnlineDiskFirmware();
 });
 
 function refreshLog() {
@@ -405,8 +412,12 @@ function addBytes(direction, bytes) {
 async function refreshUsbDevices() {
   if (!('usb' in navigator)) return;
   usbDevices = await navigator.usb.getDevices();
-  if (selectedUsbDevice && !usbDevices.includes(selectedUsbDevice)) selectedUsbDevice = undefined;
-  updateFlashButton();
+  if (selectedUsbDevice && !usbDevices.includes(selectedUsbDevice)) {
+    selectedUsbDevice = undefined;
+    selectedBootloader = undefined;
+    dfuModeReady = false;
+  }
+  updateFirmwareSourceUi();
 }
 
 async function refreshSerialDevices() {
@@ -414,23 +425,21 @@ async function refreshSerialDevices() {
   await navigator.serial.getPorts();
 }
 
-firmwareFile.addEventListener('change', () => {
+firmwareFile.addEventListener('change', async () => {
   const file = firmwareFile.files?.[0];
   firmwareFile.value = '';
-  const lowerName = file?.name.toLowerCase() || '';
-  if (file && !lowerName.endsWith('.bin') && !lowerName.endsWith('.hex')) {
-    selectedFirmware = undefined;
-    firmwareName.textContent = '只支持 BIN 或 HEX 文件';
-    dfuStatus.textContent = '请选择 .bin 或 .hex 固件';
-    updateFlashButton();
+  if (!file) return;
+  if (!virtualDiskReady || !virtualDiskHandle) {
+    setVirtualDiskStatus('GOHO UPDATE 未连接；请先进入磁盘模式再选择 APP');
+    updateFirmwareSourceUi();
     return;
   }
-  if (!file) return;
-  selectedFirmware = localSource(file, 'firmware');
-  if (selectedFirmware.type === 'combo') selectedBootloader = undefined;
+  if (!file.name.toLowerCase().endsWith('.bin')) {
+    setVirtualDiskStatus('虚拟磁盘 APP 只支持 .BIN 文件');
+    return;
+  }
   firmwareCatalogSelect.value = '';
-  dfuStatus.textContent = `已选择：${file.name}`;
-  updateFirmwareSourceUi();
+  await loadVirtualDiskFile(file);
 });
 
 bootloaderFile.addEventListener('change', () => {
@@ -442,8 +451,12 @@ bootloaderFile.addEventListener('change', () => {
     return;
   }
   if (!file) return;
+  if (!dfuModeReady) {
+    dfuStatus.textContent = '请先确认设备已进入 DFU 模式';
+    updateFirmwareSourceUi();
+    return;
+  }
   selectedBootloader = localSource(file, 'bootloader');
-  bootloaderCatalogSelect.value = '';
   dfuStatus.textContent = `已选择 Bootloader：${file.name}`;
   updateFirmwareSourceUi();
 });
@@ -457,13 +470,22 @@ dfuButton.addEventListener('click', async () => {
     return;
   }
   try {
-    selectedUsbDevice = await navigator.usb.requestDevice({ filters: [] });
+    const candidate = await navigator.usb.requestDevice({ filters: [] });
+    findDfuInterface(candidate);
     await refreshUsbDevices();
-    suggestFirmwareForDevice(selectedUsbDevice);
-    if (!selectedFirmware) dfuStatus.textContent = `已选择：${deviceName(selectedUsbDevice)}，请从列表或本地选择`;
-    updateFlashButton();
+    selectedUsbDevice = candidate;
+    selectedBootloader = undefined;
+    dfuModeReady = true;
+    dfuStatus.textContent = `已确认 DFU：${deviceName(selectedUsbDevice)}；请选择 goho bootloader 或本地文件`;
+    updateFirmwareSourceUi();
   } catch (error) {
-    if (error.name !== 'NotFoundError') dfuStatus.textContent = `连接失败：${error.message}`;
+    if (error.name !== 'NotFoundError') {
+      selectedUsbDevice = undefined;
+      selectedBootloader = undefined;
+      dfuModeReady = false;
+      updateFirmwareSourceUi();
+      dfuStatus.textContent = `未确认 DFU 模式：${error.message || error}`;
+    }
   }
 });
 
@@ -519,10 +541,8 @@ async function resolveFirmwareSource(source) {
 }
 
 async function loadDfuImages() {
-  if (!selectedFirmware) throw new Error('请先选择固件');
-  const sources = selectedFirmware.type === 'combo'
-    ? [selectedFirmware]
-    : [selectedBootloader, selectedFirmware].filter(Boolean);
+  if (!dfuModeReady || !selectedBootloader) throw new Error('请先确认 DFU 模式并选择 goho bootloader');
+  const sources = [selectedBootloader];
   return Promise.all(sources.map(async (source) => ({
     source,
     ...(await loadFirmwareImage(await resolveFirmwareSource(source))),
@@ -689,9 +709,9 @@ async function eraseDfuMemory(device, intfNumber, address, length, descriptor) {
 }
 
 async function flashDfu() {
-  if (!selectedUsbDevice || !selectedFirmware || flashing) return;
+  if (!dfuModeReady || !selectedUsbDevice || !selectedBootloader || flashing) return;
   flashing = true;
-  updateFlashButton();
+  updateFirmwareSourceUi();
   flashProgress.hidden = false;
   flashProgress.value = 0;
   let deviceOpened = false;
@@ -763,7 +783,7 @@ async function flashDfu() {
       try { await selectedUsbDevice.close(); } catch { /* device may reboot after manifestation */ }
     }
     flashing = false;
-    updateFlashButton();
+    updateFirmwareSourceUi();
   }
 }
 
@@ -780,9 +800,9 @@ function setVirtualDiskBindingPrompt(visible, label = '绑定 GOHO UPDATE') {
 
 function setVirtualDiskReady(ready) {
   virtualDiskReady = ready;
-  virtualDiskDropZone.classList.toggle('is-ready', !virtualDiskBusy);
+  if (!ready) firmwareCatalogSelect.value = '';
   virtualDiskDropZone.classList.toggle('is-mounted', ready);
-  virtualDiskDropZone.setAttribute('aria-disabled', String(Boolean(virtualDiskBusy)));
+  updateFirmwareSourceUi();
 }
 
 function normalizeVolumeName(name) {
@@ -928,11 +948,6 @@ function updateVirtualDiskMount(info) {
   setVirtualDiskStatus(binNames.length
     ? 'GOHO UPDATE 已连接；如不是 UPDATE.BIN，请先移除旧 BIN'
     : 'GOHO UPDATE 已连接，等待固件');
-  if (pendingVirtualDiskFile) {
-    const file = pendingVirtualDiskFile;
-    pendingVirtualDiskFile = undefined;
-    void loadVirtualDiskFile(file);
-  }
 }
 
 async function chooseVirtualDisk() {
@@ -1020,26 +1035,10 @@ async function waitForVirtualDiskMount() {
   return false;
 }
 
-function queueVirtualDiskFile(file) {
-  if (!file) return;
-  const lowerName = file.name.toLowerCase();
-  if (!lowerName.endsWith('.bin')) {
-    setVirtualDiskStatus('虚拟磁盘模式只支持 .BIN 文件');
-    return;
-  }
-  if (!file.size || file.size > VIRTUAL_DISK_MAX_FIRMWARE_BYTES) {
-    setVirtualDiskStatus(`BIN 太大，当前虚拟磁盘可用上限约 ${formatBytes(VIRTUAL_DISK_MAX_FIRMWARE_BYTES)}`);
-    return;
-  }
-  pendingVirtualDiskFile = file;
-  virtualDiskFileName.textContent = `${file.name} · 等待 ${VIRTUAL_DISK_VOLUME_NAME}`;
-  setVirtualDiskStatus(`已选择 ${file.name}，进入 ${VIRTUAL_DISK_VOLUME_NAME} 后自动写入`);
-}
-
 async function loadVirtualDiskFile(file) {
   if (!file || virtualDiskBusy) return;
   if (!virtualDiskHandle || !virtualDiskReady) {
-    queueVirtualDiskFile(file);
+    setVirtualDiskStatus(`请先确认 ${VIRTUAL_DISK_VOLUME_NAME} 已进入磁盘模式，再选择 APP`);
     return;
   }
   const lowerName = file.name.toLowerCase();
@@ -1058,6 +1057,7 @@ async function loadVirtualDiskFile(file) {
   virtualDiskProgress.value = 0;
   virtualDiskFileName.textContent = `${file.name} → ${VIRTUAL_DISK_FIRMWARE_NAME} · ${formatBytes(file.size)}`;
   setVirtualDiskStatus('正在读取并检查应用 BIN…');
+  updateFirmwareSourceUi();
 
   let writable;
   try {
@@ -1164,7 +1164,11 @@ async function sendVirtualDiskCommand() {
 }
 
 async function chooseVirtualDiskFirmwareFile() {
-  if (virtualDiskBusy) return;
+  if (!virtualDiskReady || !virtualDiskHandle) {
+    setVirtualDiskStatus(`请先确认 ${VIRTUAL_DISK_VOLUME_NAME} 已进入磁盘模式`);
+    return;
+  }
+  if (virtualDiskBusy || virtualDiskSourceLoading) return;
   if (typeof window.showOpenFilePicker === 'function') {
     try {
       const [fileHandle] = await window.showOpenFilePicker({
@@ -1194,10 +1198,10 @@ virtualDiskFile.addEventListener('change', () => {
   void loadVirtualDiskFile(file);
 });
 virtualDiskDropZone.addEventListener('click', () => {
-  if (!virtualDiskBusy) void chooseVirtualDiskFirmwareFile();
+  if (virtualDiskReady && !virtualDiskBusy && !virtualDiskSourceLoading) void chooseVirtualDiskFirmwareFile();
 });
 virtualDiskDropZone.addEventListener('keydown', (event) => {
-  if ((event.key === 'Enter' || event.key === ' ') && !virtualDiskBusy) {
+  if ((event.key === 'Enter' || event.key === ' ') && virtualDiskReady && !virtualDiskBusy && !virtualDiskSourceLoading) {
     event.preventDefault();
     void chooseVirtualDiskFirmwareFile();
   }
@@ -1205,14 +1209,17 @@ virtualDiskDropZone.addEventListener('keydown', (event) => {
 ['dragenter', 'dragover'].forEach((eventName) => {
   virtualDiskDropZone.addEventListener(eventName, (event) => {
     event.preventDefault();
-    if (!virtualDiskBusy) virtualDiskDropZone.classList.add('is-over');
+    if (virtualDiskReady && !virtualDiskBusy && !virtualDiskSourceLoading) virtualDiskDropZone.classList.add('is-over');
   });
 });
 virtualDiskDropZone.addEventListener('dragleave', () => virtualDiskDropZone.classList.remove('is-over'));
 virtualDiskDropZone.addEventListener('drop', (event) => {
   event.preventDefault();
   virtualDiskDropZone.classList.remove('is-over');
-  if (virtualDiskBusy) return;
+  if (!virtualDiskReady || virtualDiskBusy || virtualDiskSourceLoading) {
+    setVirtualDiskStatus(`请先确认 ${VIRTUAL_DISK_VOLUME_NAME} 已进入磁盘模式`);
+    return;
+  }
   void loadVirtualDiskFile(event.dataTransfer?.files?.[0]);
 });
 void restoreRememberedVirtualDisk();

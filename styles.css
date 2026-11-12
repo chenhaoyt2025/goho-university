@@ -678,6 +678,7 @@ body {
   align-content: start;
 }
 .disk-actions > .button:first-child { grid-column: 1 / -1; }
+.disk-firmware-picker { grid-column: 1 / -1; margin-top: 0; }
 .disk-drop-zone {
   min-height: 55px;
   padding: 9px 10px;
