@@ -737,7 +737,7 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
   const worldGroups = [primary, euro, fx, vst, max, mac, neutron];
   const productWorlds = [...worldGroups, moon];
   const clouds = worldGroups.map((body) => body.object.userData.cloudLayer).filter(Boolean);
-  const worldModeToggle = document.querySelector('#worldModeToggle');
+  const worldModeButtons = Array.from(document.querySelectorAll('[data-world-mode]'));
   const worldLabelLayer = document.querySelector('#worldLabels');
   const starWash = document.querySelector('.star-wash');
   const themeBodyMeshes = [];
@@ -747,13 +747,7 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
   const quantumRoots = [];
   const quantumOrbits = [];
   const labelEntries = [];
-  const worldModeNames = ['Galaxy', 'Microbiology', 'Quantum'];
   const worldModeKeys = ['galaxy', 'microbiology', 'quantum'];
-  const worldModeIcons = [
-    '<path d="M14 3.4 16 9l5.6 2-5.6 2-2 5.6-2-5.6-5.6-2 5.6-2 2-5.6Z"/><path d="m21 17 1.2 3.1 3.1 1.2-3.1 1.1L21 25.5l-1.1-3.1-3.1-1.1 3.1-1.2L21 17Z"/><circle cx="6" cy="21" r="1"/>',
-    '<circle cx="14" cy="14" r="9"/><circle cx="14" cy="14" r="3.3"/><circle cx="9" cy="10" r="1"/><circle cx="19" cy="17" r="1.2"/><path d="M4 7c1.1-2 2.7-3 5-3"/>',
-    '<circle cx="14" cy="14" r="2.3"/><ellipse cx="14" cy="14" rx="10" ry="4.2"/><ellipse cx="14" cy="14" rx="10" ry="4.2" transform="rotate(60 14 14)"/><ellipse cx="14" cy="14" rx="10" ry="4.2" transform="rotate(120 14 14)"/><circle cx="23.2" cy="14" r="1.1"/>',
-  ];
 
   const biologicalPalette = {
     tools: [0x47bdf1, 0x8ce5f5], eurorack: [0xff9b5d, 0xffd08b],
@@ -958,15 +952,11 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
   const spaceVisuals = [stars, midStarsLayer, dust, ...distantGalaxies, nebula, ...productWorlds.map((body) => body.object), moonOrbit, belt, station, blackHole.group, ...ships.map((ship) => ship.group)];
   let worldMode = 'galaxy';
   function updateModeControl() {
-    if (!worldModeToggle) return;
-    const index = worldModeKeys.indexOf(worldMode);
-    const nextIndex = (index + 1) % worldModeKeys.length;
-    const name = worldModeNames[index];
-    const nextName = worldModeNames[nextIndex];
-    worldModeToggle.title = name;
-    worldModeToggle.setAttribute('aria-label', `World mode: ${name}. Click to switch to ${nextName}.`);
-    worldModeToggle.dataset.worldMode = worldMode;
-    worldModeToggle.innerHTML = `<svg viewBox="0 0 28 28" aria-hidden="true">${worldModeIcons[index]}</svg><span class="mode-pips" aria-hidden="true">${worldModeKeys.map((mode) => `<i${mode === worldMode ? ' class="is-active"' : ''}></i>`).join('')}</span>`;
+    worldModeButtons.forEach((button) => {
+      const active = button.dataset.worldMode === worldMode;
+      button.classList.toggle('is-active', active);
+      button.setAttribute('aria-pressed', String(active));
+    });
   }
   function setWorldMode(mode) {
     worldMode = worldModeKeys.includes(mode) ? mode : 'galaxy';
@@ -991,9 +981,8 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     });
     updateModeControl();
   }
-  worldModeToggle?.addEventListener('click', () => {
-    const index = worldModeKeys.indexOf(worldMode);
-    setWorldMode(worldModeKeys[(index + 1) % worldModeKeys.length]);
+  worldModeButtons.forEach((button) => {
+    button.addEventListener('click', () => setWorldMode(button.dataset.worldMode));
   });
   setWorldMode('galaxy');
 
