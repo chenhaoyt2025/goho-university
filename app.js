@@ -2559,9 +2559,12 @@ enterVirtualDiskButton.addEventListener('click', async () => {
     await connectGohoSerialAutomatically();
     await sendVirtualDiskCommand();
   } catch (error) {
+    const message = String(error.message || error);
     setVirtualDiskStatus(error.name === 'NotFoundError'
       ? '未找到 GOHO CDC 设备；首次使用请在浏览器授权窗口中选择它'
-      : `一键进入失败：${error.message || error}`);
+      : /busy|already in use|invalidstate|networkerror|access/i.test(message)
+        ? 'CDC 被其他程序占用；网页不能替 VSCode 等程序强制断开'
+        : `一键进入失败：${message}`);
   } finally {
     enterVirtualDiskButton.disabled = false;
   }
