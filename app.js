@@ -212,6 +212,8 @@ const LINK_BRIDGE_CHARACTERISTIC_UUID = '9c5d3f2a-0d8e-4a0f-9a5d-4f7e9b0c22a1';
 const LINK_BRIDGE_STATUS_MAGIC = 0xa1;
 const LINK_TEMPO_MIN = 30;
 const LINK_TEMPO_MAX = 300;
+const SERIAL_LOG_MAX_ENTRIES = 256;
+const SERIAL_LOG_REFRESH_INTERVAL_MS = 50;
 const FIRMWARE_MANIFEST_URL = 'https://raw.githubusercontent.com/chenhaoyt2025/GOHO-firmware/main/firmware-manifest.json';
 const FIRMWARE_RAW_BASE_URL = 'https://raw.githubusercontent.com/chenhaoyt2025/GOHO-firmware/main/';
 
@@ -226,6 +228,9 @@ let serialWriter;
 let serialReader;
 let monitorRunning = false;
 let receivedChunks = [];
+let serialLogRefreshTimer;
+let serialLogTimestampSecond = -1;
+let serialLogTimestamp = '';
 let flashing = false;
 let virtualDiskHandle;
 let virtualDiskBusy = false;
@@ -458,6 +463,10 @@ firmwareCatalogSelect.addEventListener('change', () => {
 });
 
 function refreshLog() {
+  if (serialLogRefreshTimer !== undefined) {
+    window.clearTimeout(serialLogRefreshTimer);
+    serialLogRefreshTimer = undefined;
+  }
   if (!receivedChunks.length) {
     serialLog.textContent = '等待串口数据…';
     return;
@@ -472,18 +481,41 @@ function refreshLog() {
   serialLog.scrollTop = serialLog.scrollHeight;
 }
 
+function getSerialLogTimestamp() {
+  const second = Math.floor(Date.now() / 1000);
+  if (second !== serialLogTimestampSecond) {
+    serialLogTimestampSecond = second;
+    serialLogTimestamp = new Date(second * 1000).toLocaleTimeString();
+  }
+  return serialLogTimestamp;
+}
+
+function scheduleLogRefresh() {
+  if (serialLogRefreshTimer !== undefined) return;
+  serialLogRefreshTimer = window.setTimeout(() => {
+    serialLogRefreshTimer = undefined;
+    refreshLog();
+  }, SERIAL_LOG_REFRESH_INTERVAL_MS);
+}
+
+function appendSerialLogEntry(entry) {
+  receivedChunks.push(entry);
+  if (receivedChunks.length > SERIAL_LOG_MAX_ENTRIES) {
+    receivedChunks.splice(0, receivedChunks.length - SERIAL_LOG_MAX_ENTRIES);
+  }
+  scheduleLogRefresh();
+}
+
 function addMessage(message) {
-  receivedChunks.push({ time: new Date().toLocaleTimeString(), message });
-  refreshLog();
+  appendSerialLogEntry({ time: getSerialLogTimestamp(), message });
 }
 
 function addBytes(direction, bytes) {
-  receivedChunks.push({
-    time: new Date().toLocaleTimeString(),
+  appendSerialLogEntry({
+    time: getSerialLogTimestamp(),
     direction,
     bytes: new Uint8Array(bytes),
   });
-  refreshLog();
 }
 
 async function refreshUsbDevices() {
@@ -2747,7 +2779,7 @@ if ('serial' in navigator) {
 }
 
 
-import('./space-scene.js?v=0.10.1').then(({ initSpaceScene }) => {
+import('./space-scene.js?v=0.10.2').then(({ initSpaceScene }) => {
   initSpaceScene({ worldTabs, activateTab });
 }).catch((error) => {
   console.error('3D scene failed to start:', error);
