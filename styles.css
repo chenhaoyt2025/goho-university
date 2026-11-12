@@ -39,6 +39,73 @@ button, select, input { color: inherit; }
 .world-label::before { position: absolute; content: ''; left: -4px; top: 50%; width: 7px; height: 7px; border: 1px solid var(--world-color, var(--cyan)); border-radius: 50%; background: #070917; transform: translateY(-50%); box-shadow: 0 0 12px var(--world-color, var(--cyan)); }
 .space-app.no-webgl #spaceCanvas { display: none; }
 
+.scene-audio-control {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 134px;
+  height: 39px;
+  padding: 5px 11px 5px 7px;
+  border: 1px solid rgba(172, 207, 255, .25);
+  border-radius: 999px;
+  background: rgba(6, 10, 24, .68);
+  box-shadow: inset 0 0 14px rgba(89, 140, 255, .06), 0 8px 30px rgba(0, 0, 0, .2);
+  backdrop-filter: blur(12px);
+  pointer-events: auto;
+}
+.scene-sound-toggle {
+  display: grid;
+  flex: 0 0 27px;
+  place-items: center;
+  width: 27px;
+  height: 27px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: rgba(205, 222, 255, .62);
+  background: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: color .2s ease, filter .2s ease;
+}
+.scene-sound-toggle svg { width: 19px; height: 19px; overflow: visible; }
+.scene-sound-toggle path { fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; }
+.scene-sound-toggle:hover { color: #e8f6ff; }
+.scene-sound-toggle.is-on { color: #9cecff; filter: drop-shadow(0 0 6px rgba(87, 184, 255, .62)); }
+.scene-sound-volume {
+  width: 78px;
+  height: 20px;
+  margin: 0;
+  padding: 0;
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+.scene-sound-volume::-webkit-slider-runnable-track {
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, rgba(119, 231, 255, .78) 0 var(--sound-level, 33%), rgba(168, 139, 255, .32) var(--sound-level, 33%) 100%);
+}
+.scene-sound-volume::-webkit-slider-thumb {
+  width: 8px;
+  height: 8px;
+  margin-top: -3px;
+  border: 1px solid rgba(218, 246, 255, .8);
+  border-radius: 50%;
+  background: #a6edff;
+  box-shadow: 0 0 9px rgba(119, 231, 255, .65);
+  appearance: none;
+  -webkit-appearance: none;
+}
+.scene-sound-volume::-moz-range-track { height: 2px; border-radius: 2px; background: linear-gradient(90deg, rgba(119, 231, 255, .78) 0 var(--sound-level, 33%), rgba(168, 139, 255, .32) var(--sound-level, 33%) 100%); }
+.scene-sound-volume::-moz-range-thumb { width: 7px; height: 7px; border: 1px solid rgba(218, 246, 255, .8); border-radius: 50%; background: #a6edff; box-shadow: 0 0 9px rgba(119, 231, 255, .65); }
+.scene-sound-volume:focus-visible { outline: 1px solid rgba(119, 231, 255, .72); outline-offset: 4px; border-radius: 8px; }
+
 .topbar { position: relative; z-index: 4; pointer-events: auto; display: flex; align-items: center; gap: 32px; width: min(1280px, calc(100% - 56px)); margin: 0 auto; padding: 20px 0; border-bottom: 1px solid rgba(191, 200, 255, .14); user-select: none; }
 .brand { display: inline-flex; align-items: center; gap: 12px; min-width: max-content; }
 .brand-mark { display: grid; place-items: center; width: 38px; height: 38px; background: transparent; }
@@ -808,6 +875,8 @@ body {
   .disk-actions > .button:first-child,
   .audio-actions .button { grid-column: auto; }
   .stage-hud { right: 10px; left: 10px; font-size: 7px; }
+  .scene-audio-control { right: 14px; bottom: 14px; width: 126px; height: 36px; }
+  .scene-sound-volume { width: 70px; }
 }
 
 /* BLE / Link split mirrors the compact two-panel ESP32 screen. */
