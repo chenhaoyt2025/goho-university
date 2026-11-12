@@ -66,6 +66,9 @@ const linkBeatGrid = document.querySelector('#linkBeatGrid');
 const bleLinkStatus = document.querySelector('#bleLinkStatus');
 const tabButtons = Array.from(document.querySelectorAll('[data-tab-target]'));
 const tabPanels = Array.from(document.querySelectorAll('[data-tab-panel]'));
+const controlSystem = document.querySelector('#controlSystem');
+let dockPointerInside = false;
+let dockCollapseTimer;
 const worldTabs = Object.freeze({
   tools: 'update',
   eurorack: 'update',
@@ -90,12 +93,86 @@ function activateTab(name) {
     panel.hidden = !active;
   });
   document.body.dataset.activeTab = target;
+  controlSystem?.setAttribute('data-expanded', 'true');
 }
 
 tabButtons.forEach((button) => {
-  button.addEventListener('click', () => activateTab(button.dataset.tabTarget));
+  button.addEventListener('pointerenter', (event) => {
+    if (event.pointerType === 'touch') return;
+    activateTab(button.dataset.tabTarget);
+    controlSystem?.setAttribute('data-expanded', 'true');
+    button.classList.add('is-magnified');
+    button.previousElementSibling?.classList.add('is-near');
+    button.nextElementSibling?.classList.add('is-near');
+  });
+  button.addEventListener('pointerleave', () => {
+    button.classList.remove('is-magnified');
+    button.previousElementSibling?.classList.remove('is-near');
+    button.nextElementSibling?.classList.remove('is-near');
+  });
+  button.addEventListener('focus', () => {
+    activateTab(button.dataset.tabTarget);
+    controlSystem?.setAttribute('data-expanded', 'true');
+  });
+  button.addEventListener('click', () => {
+    const touchMode = window.matchMedia('(hover: none)').matches;
+    const isSameTab = button.classList.contains('is-active');
+    if (touchMode && isSameTab && controlSystem?.dataset.expanded === 'true' && !hasDockActivity()) {
+      controlSystem.dataset.expanded = 'false';
+      return;
+    }
+    activateTab(button.dataset.tabTarget);
+    controlSystem?.setAttribute('data-expanded', 'true');
+  });
 });
 activateTab('update');
+controlSystem?.setAttribute('data-expanded', 'false');
+
+function hasDockActivity() {
+  const statusText = [dfuStatus, virtualDiskStatus, serialStatus, audioStatus, bleLinkStatus, espWifiStatus, bleMidiDeviceName]
+    .map((node) => node?.textContent || '')
+    .join(' ');
+  return Boolean(
+    (monitorPanel && !monitorPanel.hidden)
+    || (audioMuteButton && !audioMuteButton.disabled)
+    || (virtualDiskDropZone && (virtualDiskDropZone.classList.contains('is-mounted') || virtualDiskDropZone.classList.contains('is-ready')))
+    || (bleMidiDisconnectButton && !bleMidiDisconnectButton.disabled)
+    || (linkEnableButton && /LINK ON/i.test(linkEnableButton.textContent))
+    || /已确认 DFU|已选择[:：]?|DFU 已连接|已自动连接|已连接：|正在擦除|正在写入|正在监听|正在进入|磁盘模式已就绪|虚拟磁盘已连接|BLE MIDI 已连接|WiFi 已连接/i.test(statusText),
+  );
+}
+
+function scheduleDockCollapse() {
+  window.clearTimeout(dockCollapseTimer);
+  if (!controlSystem || dockPointerInside || window.matchMedia('(hover: none)').matches) return;
+  if (hasDockActivity()) {
+    controlSystem.dataset.expanded = 'true';
+    return;
+  }
+  dockCollapseTimer = window.setTimeout(() => {
+    if (!dockPointerInside && !hasDockActivity()) controlSystem.dataset.expanded = 'false';
+  }, 1150);
+}
+
+controlSystem?.addEventListener('pointerenter', (event) => {
+  if (event.pointerType === 'touch') return;
+  dockPointerInside = true;
+  window.clearTimeout(dockCollapseTimer);
+  controlSystem.dataset.expanded = 'true';
+});
+controlSystem?.addEventListener('pointerleave', (event) => {
+  if (event.pointerType === 'touch') return;
+  dockPointerInside = false;
+  scheduleDockCollapse();
+});
+
+const dockActivityObserver = new MutationObserver(() => {
+  if (hasDockActivity()) controlSystem?.setAttribute('data-expanded', 'true');
+  else scheduleDockCollapse();
+});
+[dfuStatus, virtualDiskStatus, virtualDiskDropZone, serialStatus, audioStatus, audioMuteButton, bleLinkStatus, espWifiStatus, bleMidiDeviceName, linkEnableButton, monitorPanel]
+  .filter(Boolean)
+  .forEach((node) => dockActivityObserver.observe(node, { childList: true, subtree: true, characterData: true, attributes: true }));
 
 const DFU = {
   DNLOAD: 0x01,
@@ -2670,7 +2747,7 @@ if ('serial' in navigator) {
 }
 
 
-import('./space-scene.js?v=0.9.2').then(({ initSpaceScene }) => {
+import('./space-scene.js?v=0.10.0').then(({ initSpaceScene }) => {
   initSpaceScene({ worldTabs, activateTab });
 }).catch((error) => {
   console.error('3D scene failed to start:', error);

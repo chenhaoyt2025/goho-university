@@ -735,7 +735,289 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
   }
 
   const worldGroups = [primary, euro, fx, vst, max, mac, neutron];
+  const productWorlds = [...worldGroups, moon];
   const clouds = worldGroups.map((body) => body.object.userData.cloudLayer).filter(Boolean);
+  const worldModeToggle = document.querySelector('#worldModeToggle');
+  const worldLabelLayer = document.querySelector('#worldLabels');
+  const starWash = document.querySelector('.star-wash');
+  const themeBodyMeshes = [];
+  const biologicalBodyMeshes = [];
+  const quantumBodyMeshes = [];
+  const biologicalRoots = [];
+  const quantumRoots = [];
+  const quantumOrbits = [];
+  const labelEntries = [];
+  const worldModeNames = ['Galaxy', 'Microbiology', 'Quantum'];
+  const worldModeKeys = ['galaxy', 'microbiology', 'quantum'];
+  const worldModeIcons = [
+    '<path d="M14 3.4 16 9l5.6 2-5.6 2-2 5.6-2-5.6-5.6-2 5.6-2 2-5.6Z"/><path d="m21 17 1.2 3.1 3.1 1.2-3.1 1.1L21 25.5l-1.1-3.1-3.1-1.1 3.1-1.2L21 17Z"/><circle cx="6" cy="21" r="1"/>',
+    '<circle cx="14" cy="14" r="9"/><circle cx="14" cy="14" r="3.3"/><circle cx="9" cy="10" r="1"/><circle cx="19" cy="17" r="1.2"/><path d="M4 7c1.1-2 2.7-3 5-3"/>',
+    '<circle cx="14" cy="14" r="2.3"/><ellipse cx="14" cy="14" rx="10" ry="4.2"/><ellipse cx="14" cy="14" rx="10" ry="4.2" transform="rotate(60 14 14)"/><ellipse cx="14" cy="14" rx="10" ry="4.2" transform="rotate(120 14 14)"/><circle cx="23.2" cy="14" r="1.1"/>',
+  ];
+
+  const biologicalPalette = {
+    tools: [0x47bdf1, 0x8ce5f5], eurorack: [0xff9b5d, 0xffd08b],
+    fx: [0xf45f9d, 0xffa5d1], vst: [0xa28aff, 0xd2b9ff],
+    max: [0x5de4c6, 0xb4fff0], macos: [0x72b8ff, 0xc3e6ff],
+    neutron: [0xff67cb, 0xffb8e6], satellite: [0xa2ceff, 0xd6efff],
+  };
+  const productNames = {
+    tools: 'GOHO TOOLS', eurorack: 'EURORACK', fx: 'FX PEDAL', vst: 'VST',
+    max: 'MAX / MSP', macos: 'macOS APP', neutron: 'SMALL SOFTWARE', satellite: 'BLE MIDI',
+  };
+  const formatColor = (value) => `#${value.toString(16).padStart(6, '0')}`;
+
+  function makeBiologicalWorld(body, index) {
+    const focusData = body.object.userData.focusData;
+    const root = new THREE.Group();
+    root.position.copy(body.object.getWorldPosition(vec3()));
+    root.userData.focusData = focusData;
+    const [colorValue, highlightValue] = biologicalPalette[body.key] || biologicalPalette.tools;
+    const color = new THREE.Color(colorValue);
+    const highlight = new THREE.Color(highlightValue);
+    const cellRadius = clamp(Math.cbrt(body.radius) * 4.15, 3.3, 19);
+    root.userData.labelLift = cellRadius * 1.45;
+    root.userData.focusDistance = Math.max(15, cellRadius * 3.2);
+
+    const membrane = new THREE.Mesh(
+      new THREE.SphereGeometry(cellRadius, 48, 32),
+      new THREE.MeshPhysicalMaterial({
+        color: highlight,
+        emissive: color,
+        emissiveIntensity: .13,
+        roughness: .28,
+        metalness: .02,
+        clearcoat: .82,
+        clearcoatRoughness: .18,
+        transparent: true,
+        opacity: .24,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      }),
+    );
+    root.add(membrane);
+
+    const cytoplasm = new THREE.Mesh(
+      new THREE.SphereGeometry(cellRadius * .78, 40, 28),
+      new THREE.MeshStandardMaterial({ color: color.clone().multiplyScalar(.72), emissive: color, emissiveIntensity: .1, roughness: .55, metalness: .02 }),
+    );
+    root.add(cytoplasm);
+
+    const nucleus = new THREE.Mesh(
+      new THREE.SphereGeometry(cellRadius * .28, 32, 24),
+      new THREE.MeshPhysicalMaterial({ color: highlight, emissive: color, emissiveIntensity: .32, roughness: .32, metalness: .05, clearcoat: .65 }),
+    );
+    nucleus.position.set(cellRadius * -.08, cellRadius * .05, cellRadius * .08);
+    root.add(nucleus);
+    const nucleolus = new THREE.Mesh(
+      new THREE.SphereGeometry(cellRadius * .105, 20, 16),
+      new THREE.MeshBasicMaterial({ color: 0xf4fbff }),
+    );
+    nucleolus.position.copy(nucleus.position).add(vec3(cellRadius * .08, cellRadius * .035, cellRadius * .22));
+    root.add(nucleolus);
+
+    const mitochondrionGeometry = new THREE.CapsuleGeometry(.085, .36, 4, 12);
+    const mitochondrionMaterial = new THREE.MeshStandardMaterial({ color: 0xffab6a, emissive: 0x8c3c28, emissiveIntensity: .26, roughness: .43 });
+    for (let organelle = 0; organelle < 4; organelle += 1) {
+      const angle = organelle * TAU / 4 + index * .31;
+      const direction = vec3(Math.cos(angle), Math.sin(angle) * .72, Math.sin(angle * 1.7) * .65).normalize();
+      const mitochondrion = new THREE.Mesh(mitochondrionGeometry, mitochondrionMaterial);
+      mitochondrion.scale.setScalar(cellRadius * (.7 + (organelle % 2) * .12));
+      mitochondrion.position.copy(direction).multiplyScalar(cellRadius * .49);
+      mitochondrion.quaternion.setFromUnitVectors(vec3(0, 1, 0), direction);
+      root.add(mitochondrion);
+    }
+
+    const vesicleGeometry = new THREE.SphereGeometry(.075, 14, 10);
+    const vesicleMaterial = new THREE.MeshBasicMaterial({ color: highlight });
+    for (let vesicle = 0; vesicle < 9; vesicle += 1) {
+      const angle = vesicle * TAU / 9 + index * .22;
+      const bead = new THREE.Mesh(vesicleGeometry, vesicleMaterial);
+      bead.position.set(Math.cos(angle) * cellRadius * .65, Math.sin(angle * 1.31) * cellRadius * .56, Math.sin(angle) * cellRadius * .54);
+      bead.scale.setScalar(.65 + (vesicle % 3) * .18);
+      root.add(bead);
+    }
+
+    const ciliumMaterial = new THREE.MeshBasicMaterial({ color: highlight, transparent: true, opacity: .75 });
+    for (let cilium = 0; cilium < 3; cilium += 1) {
+      const startAngle = cilium * TAU / 3 + index * .4;
+      const start = vec3(Math.cos(startAngle) * cellRadius * .82, Math.sin(startAngle) * cellRadius * .72, Math.sin(startAngle * 1.4) * cellRadius * .35);
+      const points = [start];
+      for (let segment = 1; segment <= 5; segment += 1) {
+        const t = segment / 5;
+        points.push(start.clone().add(vec3(t * cellRadius * .24, Math.sin(t * 4 + cilium) * cellRadius * .18, t * cellRadius * .62)));
+      }
+      const curve = new THREE.CatmullRomCurve3(points);
+      root.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 28, cellRadius * .012, 6, false), ciliumMaterial));
+    }
+
+    root.userData.spinSpeed = (index % 2 ? -1 : 1) * (.018 + index * .0015);
+    root.traverse((child) => {
+      if (!child.isMesh) return;
+      child.userData.focusData = focusData;
+      themeBodyMeshes.push(child);
+      biologicalBodyMeshes.push(child);
+    });
+    scene.add(root);
+    biologicalRoots.push(root);
+    return root;
+  }
+
+  function makeQuantumWorld(body, index) {
+    const focusData = body.object.userData.focusData;
+    const root = new THREE.Group();
+    root.position.copy(body.object.getWorldPosition(vec3()));
+    root.userData.focusData = focusData;
+    const [colorValue, highlightValue] = biologicalPalette[body.key] || biologicalPalette.tools;
+    const color = new THREE.Color(colorValue);
+    const highlight = new THREE.Color(highlightValue);
+    const atomRadius = clamp(Math.cbrt(body.radius) * 3.5, 4.2, 17);
+    root.userData.labelLift = atomRadius * 1.55;
+    root.userData.focusDistance = Math.max(16, atomRadius * 3.4);
+    const core = new THREE.Mesh(
+      new THREE.SphereGeometry(atomRadius * .16, 32, 24),
+      new THREE.MeshBasicMaterial({ color: 0xf1fbff }),
+    );
+    root.add(core);
+    for (let proton = 0; proton < 5; proton += 1) {
+      const particle = new THREE.Mesh(
+        new THREE.SphereGeometry(atomRadius * .075, 18, 14),
+        new THREE.MeshBasicMaterial({ color: proton % 2 ? highlight : color }),
+      );
+      const angle = proton * TAU / 5;
+      particle.position.set(Math.cos(angle) * atomRadius * .12, Math.sin(angle * 1.7) * atomRadius * .1, Math.sin(angle) * atomRadius * .12);
+      root.add(particle);
+    }
+
+    const orbitalPalette = [color, highlight, new THREE.Color(0xdcecff)];
+    for (let orbitIndex = 0; orbitIndex < 3; orbitIndex += 1) {
+      const orbitRadius = atomRadius * (.64 + orbitIndex * .18);
+      const orbit = new THREE.Group();
+      orbit.rotation.set(.58 + orbitIndex * .47, orbitIndex * 1.17, .35 + orbitIndex * .62);
+      const orbitMaterial = new THREE.MeshBasicMaterial({ color: orbitalPalette[orbitIndex], transparent: true, opacity: .36, blending: THREE.AdditiveBlending, depthWrite: false });
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(orbitRadius, atomRadius * .012, 8, 96), orbitMaterial);
+      orbit.add(ring);
+      const electron = new THREE.Mesh(
+        new THREE.SphereGeometry(atomRadius * .065, 18, 14),
+        new THREE.MeshBasicMaterial({ color: orbitalPalette[orbitIndex] }),
+      );
+      electron.position.set(orbitRadius, 0, 0);
+      orbit.add(electron);
+      orbit.userData.spinSpeed = (orbitIndex % 2 ? -1 : 1) * (.27 + index * .016 + orbitIndex * .08);
+      root.add(orbit);
+      quantumOrbits.push(orbit);
+    }
+
+    root.traverse((child) => {
+      if (!child.isMesh) return;
+      child.userData.focusData = focusData;
+      themeBodyMeshes.push(child);
+      quantumBodyMeshes.push(child);
+    });
+    scene.add(root);
+    quantumRoots.push(root);
+    return root;
+  }
+
+  const alternateWorlds = new Map();
+  productWorlds.forEach((body, index) => {
+    const biological = makeBiologicalWorld(body, index);
+    const quantum = makeQuantumWorld(body, index);
+    alternateWorlds.set(body.key, { body, biological, quantum });
+  });
+
+  const labelColors = {
+    tools: 0x76dcff, eurorack: 0xffb17a, fx: 0xff83be, vst: 0xc0a5ff,
+    max: 0x78f2d2, macos: 0x9bcaff, neutron: 0xff8ee1, satellite: 0xbad9ff,
+  };
+  function addWorldLabel({ text, focusData, root, key, color, cosmicOnly = false, lift = 1 }) {
+    if (!worldLabelLayer) return;
+    const element = document.createElement('div');
+    element.className = 'world-label';
+    element.textContent = text;
+    element.style.setProperty('--world-color', formatColor(color));
+    worldLabelLayer.append(element);
+    labelEntries.push({ element, focusData, root, key, cosmicOnly, lift });
+  }
+  productWorlds.forEach((body) => {
+    const focusData = body.object.userData.focusData;
+    addWorldLabel({
+      text: productNames[body.key] || body.key.toUpperCase(),
+      focusData,
+      root: body.object,
+      key: body.key,
+      color: labelColors[body.key] || 0x90dfff,
+      lift: body.radius,
+    });
+  });
+  addWorldLabel({ text: 'STATION', focusData: station.userData.focusData, root: station, key: 'station', color: 0x92d9ff, cosmicOnly: true, lift: 7 });
+  addWorldLabel({ text: 'BLACK HOLE', focusData: blackHole.group.userData.focusData, root: blackHole.group, key: 'blackhole', color: 0xffaa76, cosmicOnly: true, lift: 25 });
+  ships.forEach((ship) => addWorldLabel({ text: ship.name.toUpperCase(), focusData: ship.data, root: ship.group, key: ship.name, color: 0x9bcfff, cosmicOnly: true, lift: 3 }));
+
+  const baseBodyMeshes = bodyMeshes.slice();
+  const spaceVisuals = [stars, midStarsLayer, dust, ...distantGalaxies, nebula, ...productWorlds.map((body) => body.object), moonOrbit, belt, station, blackHole.group, ...ships.map((ship) => ship.group)];
+  let worldMode = 'galaxy';
+  function updateModeControl() {
+    if (!worldModeToggle) return;
+    const index = worldModeKeys.indexOf(worldMode);
+    const nextIndex = (index + 1) % worldModeKeys.length;
+    const name = worldModeNames[index];
+    const nextName = worldModeNames[nextIndex];
+    worldModeToggle.title = name;
+    worldModeToggle.setAttribute('aria-label', `World mode: ${name}. Click to switch to ${nextName}.`);
+    worldModeToggle.dataset.worldMode = worldMode;
+    worldModeToggle.innerHTML = `<svg viewBox="0 0 28 28" aria-hidden="true">${worldModeIcons[index]}</svg><span class="mode-pips" aria-hidden="true">${worldModeKeys.map((mode) => `<i${mode === worldMode ? ' class="is-active"' : ''}></i>`).join('')}</span>`;
+  }
+  function setWorldMode(mode) {
+    worldMode = worldModeKeys.includes(mode) ? mode : 'galaxy';
+    const isGalaxy = worldMode === 'galaxy';
+    spaceVisuals.forEach((object) => { object.visible = isGalaxy; });
+    biologicalRoots.forEach((object) => { object.visible = worldMode === 'microbiology'; });
+    quantumRoots.forEach((object) => { object.visible = worldMode === 'quantum'; });
+    const activeMeshes = isGalaxy ? baseBodyMeshes : worldMode === 'microbiology' ? biologicalBodyMeshes : quantumBodyMeshes;
+    bodyMeshes.splice(0, bodyMeshes.length, ...activeMeshes);
+    scene.background.set(worldMode === 'microbiology' ? 0x06121a : worldMode === 'quantum' ? 0x0b071c : 0x02040b);
+    scene.fog = isGalaxy ? new THREE.FogExp2(0x030612, 0.00012) : new THREE.FogExp2(worldMode === 'microbiology' ? 0x06121a : 0x0b071c, 0.00046);
+    if (starWash) {
+      starWash.style.background = worldMode === 'microbiology'
+        ? 'radial-gradient(ellipse at 22% 48%, rgba(45, 210, 179, .09), transparent 38%), radial-gradient(ellipse at 82% 20%, rgba(82, 198, 255, .08), transparent 34%)'
+        : worldMode === 'quantum'
+          ? 'radial-gradient(ellipse at 24% 42%, rgba(155, 106, 255, .11), transparent 38%), radial-gradient(ellipse at 80% 25%, rgba(238, 100, 224, .075), transparent 35%)'
+          : '';
+    }
+    document.body.dataset.worldMode = worldMode;
+    labelEntries.forEach((entry) => {
+      entry.element.hidden = entry.cosmicOnly && !isGalaxy;
+    });
+    updateModeControl();
+  }
+  worldModeToggle?.addEventListener('click', () => {
+    const index = worldModeKeys.indexOf(worldMode);
+    setWorldMode(worldModeKeys[(index + 1) % worldModeKeys.length]);
+  });
+  setWorldMode('galaxy');
+
+  function updateWorldLabels() {
+    if (!worldLabelLayer) return;
+    camera.updateMatrixWorld();
+    for (const entry of labelEntries) {
+      if (entry.cosmicOnly && worldMode !== 'galaxy') continue;
+      const root = entry.cosmicOnly ? entry.root : (worldMode === 'microbiology' ? alternateWorlds.get(entry.key)?.biological : worldMode === 'quantum' ? alternateWorlds.get(entry.key)?.quantum : entry.root);
+      if (!root) continue;
+      const labelPosition = root.getWorldPosition(vec3());
+      const offset = root.userData.labelLift || clamp(entry.lift * .18, 2.6, 18);
+      labelPosition.y += offset;
+      labelPosition.project(camera);
+      const onScreen = labelPosition.z > -1 && labelPosition.z < 1 && Math.abs(labelPosition.x) < 1.12 && Math.abs(labelPosition.y) < 1.12;
+      entry.element.hidden = !onScreen || (entry.cosmicOnly && worldMode !== 'galaxy');
+      if (!onScreen) continue;
+      const x = (labelPosition.x * .5 + .5) * window.innerWidth;
+      const y = (-labelPosition.y * .5 + .5) * window.innerHeight;
+      entry.element.style.left = `${x.toFixed(1)}px`;
+      entry.element.style.top = `${y.toFixed(1)}px`;
+      entry.element.classList.toggle('is-selected', Boolean(focused && entry.focusData && focused.key === entry.focusData.key));
+    }
+  }
 
   const raycaster = new THREE.Raycaster();
   raycaster.params.Points.threshold = .8;
@@ -985,7 +1267,10 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     const initialDirection = camera.position.clone().sub(center).normalize();
     yaw = Math.atan2(initialDirection.x, initialDirection.z);
     pitch = Math.asin(clamp(initialDirection.y, -.98, .98));
-    focusDistance = data.focusDistance || Math.max(12, (data.radius || 3) * 3.6 + 4);
+    const alternate = worldMode === 'microbiology'
+      ? alternateWorlds.get(data.key)?.biological
+      : worldMode === 'quantum' ? alternateWorlds.get(data.key)?.quantum : undefined;
+    focusDistance = alternate?.userData.focusDistance || data.focusDistance || Math.max(12, (data.radius || 3) * 3.6 + 4);
     yawVelocity = .0085;
     pitchVelocity = 0;
     if (data.key && worldTabs[data.key]) activateTab(worldTabs[data.key]);
@@ -1115,6 +1400,14 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     stars.rotation.y += dt * .00011;
     midStarsLayer.rotation.y -= dt * .00017;
     distantGalaxies.forEach((galaxy, index) => { galaxy.rotation.y += dt * (.00008 / (index + 1)); });
+    biologicalRoots.forEach((cell) => {
+      cell.rotation.y += cell.userData.spinSpeed * dt;
+      cell.rotation.x = Math.sin(elapsed * .22 + cell.position.x) * .07;
+    });
+    quantumOrbits.forEach((orbit) => { orbit.rotation.z += orbit.userData.spinSpeed * dt; });
+    const satellitePosition = moon.object.getWorldPosition(vec3());
+    alternateWorlds.get('satellite')?.biological.position.copy(satellitePosition);
+    alternateWorlds.get('satellite')?.quantum.position.copy(satellitePosition);
 
     let flyby = false;
     ships.forEach((ship, index) => {
@@ -1131,6 +1424,7 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     warpMaterial.opacity = warpFlash * .34;
     warpFlash *= Math.exp(-dt * 2.8);
     targetForCamera(dt, elapsed);
+    updateWorldLabels();
     composer.render(dt);
     requestAnimationFrame(animate);
   }
