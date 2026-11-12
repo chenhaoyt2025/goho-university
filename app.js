@@ -2915,7 +2915,10 @@ function initSpaceScene() {
   let height = 0;
   let yaw = 0;
   let pitch = 0;
-  const pitchLimit = Math.PI / 6;
+  // The visible vertical arc is 300°: the normal horizon view hides 30° at each pole,
+  // while a deliberate drag can still look over the top and bottom of the scene.
+  const pitchLimit = Math.PI * 5 / 6;
+  const cruiseYawVelocity = 0.00014;
   let yawVelocity = 0;
   let pitchVelocity = 0;
   let selectedBody = null;
@@ -2997,22 +3000,23 @@ function initSpaceScene() {
     backgroundContext.fillStyle = nebula;
     backgroundContext.fillRect(0, 0, width, height);
 
+    // Keep the 2D layer intentionally quiet. The stars and bodies below are rendered in WebGL,
+    // so the depth/parallax comes from the actual 3D scene instead of a flat star image.
     const idleDriftX = Math.sin(time * 0.00008) * width * .012 + time * 0.00012;
     const idleDriftY = Math.cos(time * 0.00006) * height * .006;
     const driftX = yaw * width * .012 + idleDriftX;
     const driftY = pitch * height * .012 + idleDriftY;
-    for (let index = 0; index < 900; index += 1) {
+    for (let index = 0; index < 90; index += 1) {
       const x = ((index * 83.17 + driftX) % (width + 40) + width + 40) % (width + 40) - 20;
       const y = ((index * 47.91 + driftY) % (height + 40) + height + 40) % (height + 40) - 20;
-      const size = 0.35 + ((index * 17) % 100) / 150;
-      const alpha = .18 + ((index * 29) % 100) / 170;
-      const color = index % 19 === 0 ? `rgba(119, 231, 255, ${alpha})` : index % 23 === 0 ? `rgba(251, 141, 202, ${alpha})` : `rgba(220, 226, 255, ${alpha})`;
-      backgroundContext.fillStyle = color;
+      const size = 0.2 + ((index * 17) % 100) / 240;
+      const alpha = .035 + ((index * 29) % 100) / 700;
+      backgroundContext.fillStyle = `rgba(220, 226, 255, ${alpha})`;
       backgroundContext.beginPath();
       backgroundContext.arc(x, y, size, 0, Math.PI * 2);
       backgroundContext.fill();
     }
-    backgroundContext.fillStyle = 'rgba(255, 255, 255, .055)';
+    backgroundContext.fillStyle = 'rgba(255, 255, 255, .025)';
     backgroundContext.fillRect(0, height * .5, width, 1);
   }
 
@@ -3036,12 +3040,9 @@ function initSpaceScene() {
     if (dragging) return;
     yaw += yawVelocity;
     pitch = Math.max(-pitchLimit, Math.min(pitchLimit, pitch + pitchVelocity));
-    yawVelocity *= .92;
-    pitchVelocity *= .88;
-    if (Math.abs(yawVelocity) < .00001) {
-      yawVelocity = 0;
-      yaw += .00012;
-    }
+    // Preserve the release inertia, then ease back into the default left-to-right cruise.
+    yawVelocity += (cruiseYawVelocity - yawVelocity) * .012;
+    pitchVelocity *= .92;
     if (Math.abs(pitchVelocity) < .00001) pitchVelocity = 0;
     if (Math.abs(pitchVelocity) < .00001) {
       pitch += Math.sin(time * .00015) * .00003;
@@ -3055,6 +3056,27 @@ function initSpaceScene() {
     updateCamera();
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+    // Real 3D starfield: depth, perspective and camera rotation are all handled by WebGL.
+    // The old 2D star wash remains only as a very faint color bed behind this layer.
+    gl.disable(gl.CULL_FACE);
+    gl.disable(gl.DEPTH_TEST);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+    gl.useProgram(starProgram);
+    gl.bindBuffer(gl.ARRAY_BUFFER, starPosition);
+    gl.enableVertexAttribArray(starAttributes.position);
+    gl.vertexAttribPointer(starAttributes.position, 3, gl.FLOAT, false, 7 * 4, 0);
+    gl.enableVertexAttribArray(starAttributes.size);
+    gl.vertexAttribPointer(starAttributes.size, 1, gl.FLOAT, false, 7 * 4, 3 * 4);
+    gl.enableVertexAttribArray(starAttributes.color);
+    gl.vertexAttribPointer(starAttributes.color, 3, gl.FLOAT, false, 7 * 4, 4 * 4);
+    gl.uniformMatrix4fv(starUniforms.projection, false, projection);
+    gl.uniformMatrix4fv(starUniforms.view, false, view);
+    gl.drawArrays(gl.POINTS, 0, stars.length / 7);
+    gl.disableVertexAttribArray(starAttributes.size);
+    gl.disableVertexAttribArray(starAttributes.color);
+    gl.disable(gl.BLEND);
 
     gl.useProgram(bodyProgram);
     gl.enable(gl.DEPTH_TEST);
@@ -3108,9 +3130,20 @@ function initSpaceScene() {
     return Boolean(target?.closest('a, button, input, select, textarea, label, form'));
   }
 
+  function pickBody(clientX, clientY) {
+    updateCamera();
+    return bodies
+      .map((body) => ({ body, position: screenPosition(body) }))
+      .filter((item) => item.position)
+      .sort((a, b) => b.position.radius - a.position.radius)
+      .find(({ position }) => Math.hypot(clientX - position.x, clientY - position.y) < position.radius + 18)?.body;
+  }
+
   canvas.style.touchAction = 'none';
   canvas.addEventListener('pointerdown', (event) => {
     if (event.button !== 0) return;
+    // A planet click is reserved for selecting that world. Only empty space starts a camera drag.
+    if (pickBody(event.clientX, event.clientY)) return;
     event.preventDefault();
     dragging = true;
     moved = false;
@@ -3130,8 +3163,8 @@ function initSpaceScene() {
     if (Math.abs(dx) + Math.abs(dy) > 2) moved = true;
     dragDistance += Math.abs(dx) + Math.abs(dy);
     const sensitivity = .00235;
-    const yawDelta = -dx * sensitivity;
-    const pitchDelta = -dy * sensitivity;
+    const yawDelta = dx * sensitivity;
+    const pitchDelta = dy * sensitivity;
     yaw += yawDelta;
     pitch = Math.max(-pitchLimit, Math.min(pitchLimit, pitch + pitchDelta));
     yawVelocity = yawDelta;
@@ -3160,9 +3193,8 @@ function initSpaceScene() {
       suppressClick = false;
       return;
     }
-    updateCamera();
-    const hit = bodies.map((body) => ({ body, position: screenPosition(body) })).filter((item) => item.position).sort((a, b) => a.position.radius - b.position.radius).find(({ position }) => Math.hypot(event.clientX - position.x, event.clientY - position.y) < position.radius + 18);
-    if (hit) focusWorld(hit.body.key);
+    const hit = pickBody(event.clientX, event.clientY);
+    if (hit) focusWorld(hit.key);
   });
   document.querySelectorAll('[data-world]').forEach((tag) => {
     tag.addEventListener('click', () => focusWorld(tag.dataset.world));
