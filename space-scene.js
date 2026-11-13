@@ -39,7 +39,7 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
   scene.add(camera);
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
-  const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.24, 0.34, 0.88);
+  const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.17, 0.3, 0.91);
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
 
@@ -244,9 +244,9 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
   };
   // The deep background spans roughly ten times the previous radius (about
   // 1,000 times its 3D volume); interactive product systems stay close by.
-  addSphericalStars(starCount(15000, 8500), 4200, 4300, farStars, farStarColors);
-  addSphericalStars(starCount(7000, 3400), 900, 2800, midStars, midStarColors);
-  addSphericalStars(starCount(900, 420), 48, 260, nearDust, dustColors);
+  addSphericalStars(starCount(28000, 15000), 5200, 5800, farStars, farStarColors);
+  addSphericalStars(starCount(14000, 7200), 1250, 4200, midStars, midStarColors);
+  addSphericalStars(starCount(1800, 900), 64, 380, nearDust, dustColors);
   const starGlow = makeGlowSprite();
   function addPointLayer(positions, colors, size, opacity, parent = scene) {
     const geometry = new THREE.BufferGeometry();
@@ -269,9 +269,9 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     parent.add(points);
     return points;
   }
-  const stars = addPointLayer(farStars, farStarColors, 7.6, .98);
-  const midStarsLayer = addPointLayer(midStars, midStarColors, 3.1, .76);
-  const dust = addPointLayer(nearDust, dustColors, .9, .46);
+  const stars = addPointLayer(farStars, farStarColors, 7.2, .9);
+  const midStarsLayer = addPointLayer(midStars, midStarColors, 2.8, .72);
+  const dust = addPointLayer(nearDust, dustColors, .8, .38);
 
   function makeSpiralGalaxy({ position, radius, count, arms, size, opacity, rotation }) {
     const group = new THREE.Group();
@@ -302,19 +302,29 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
   }
   const distantGalaxies = [
     makeSpiralGalaxy({
-      position: worldPoint(31, 5200, 520), radius: 1550,
-      count: starCount(9500, 5200), arms: 4, size: 7.2, opacity: .84,
+      position: worldPoint(31, 7400, 760), radius: 1900,
+      count: starCount(14500, 7600), arms: 4, size: 6.8, opacity: .8,
       rotation: [.42, -.18, .15],
     }),
     makeSpiralGalaxy({
-      position: worldPoint(-146, 7900, -750), radius: 1350,
-      count: starCount(1900, 850), arms: 3, size: 6, opacity: .72,
+      position: worldPoint(-146, 10500, -950), radius: 1650,
+      count: starCount(3200, 1500), arms: 3, size: 5.8, opacity: .68,
       rotation: [-.34, .28, -.4],
     }),
     makeSpiralGalaxy({
-      position: worldPoint(151, 10800, 850), radius: 1050,
-      count: starCount(1400, 650), arms: 4, size: 5.6, opacity: .7,
+      position: worldPoint(151, 14200, 1050), radius: 1250,
+      count: starCount(2400, 1100), arms: 4, size: 5.2, opacity: .66,
       rotation: [.58, .62, .24],
+    }),
+    makeSpiralGalaxy({
+      position: worldPoint(-72, 18800, 1750), radius: 980,
+      count: starCount(1800, 850), arms: 3, size: 4.8, opacity: .62,
+      rotation: [.28, -.72, .42],
+    }),
+    makeSpiralGalaxy({
+      position: worldPoint(212, 22500, -1450), radius: 1180,
+      count: starCount(2100, 950), arms: 4, size: 4.7, opacity: .58,
+      rotation: [-.64, .36, -.24],
     }),
   ];
 
@@ -322,12 +332,12 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
   const nebula = new THREE.Group();
   const nebulaPlane = new THREE.PlaneGeometry(1, 1);
   const nebulaLayers = [
-    { direction: 128, distance: 620, height: 78, size: [320, 160], color: 0x8fa9ff, opacity: .22, rotation: [0, 0, -.13] },
-    { direction: -122, distance: 650, height: -68, size: [280, 132], color: 0xd07db2, opacity: .14, rotation: [.08, .12, .36] },
-    { direction: 72, distance: 1650, height: -120, size: [920, 470], color: 0x5e8eff, opacity: .12, rotation: [.32, -.2, -.68] },
-    { direction: -34, distance: 3100, height: 280, size: [1650, 810], color: 0xff82c6, opacity: .095, rotation: [-.22, .45, .12] },
-    { direction: 146, distance: 4950, height: -450, size: [2200, 980], color: 0x8b75ff, opacity: .11, rotation: [.4, -.55, .3] },
-    { direction: -145, distance: 7200, height: 850, size: [2600, 1200], color: 0x5fbaff, opacity: .085, rotation: [-.48, .3, -.25] },
+    { direction: 128, distance: 920, height: 120, size: [470, 240], color: 0x8fa9ff, opacity: .18, rotation: [0, 0, -.13] },
+    { direction: -122, distance: 1120, height: -95, size: [410, 198], color: 0xd07db2, opacity: .12, rotation: [.08, .12, .36] },
+    { direction: 72, distance: 2600, height: -180, size: [1320, 680], color: 0x5e8eff, opacity: .1, rotation: [.32, -.2, -.68] },
+    { direction: -34, distance: 4800, height: 410, size: [2250, 1120], color: 0xff82c6, opacity: .08, rotation: [-.22, .45, .12] },
+    { direction: 146, distance: 7200, height: -650, size: [3000, 1380], color: 0x8b75ff, opacity: .09, rotation: [.4, -.55, .3] },
+    { direction: -145, distance: 9700, height: 1150, size: [3600, 1660], color: 0x5fbaff, opacity: .07, rotation: [-.48, .3, -.25] },
   ];
   for (const layer of nebulaLayers) {
     const material = new THREE.MeshBasicMaterial({
@@ -450,13 +460,13 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     return data;
   }
 
-  const primary = makePlanet({ key: 'tools', position: worldPoint(0, 155), radius: 20, palette: 'blue', atmosphere: 0x4caeff, spin: .0035 });
-  const euro = makePlanet({ key: 'eurorack', position: worldPoint(-48, 280, -22), radius: 7, palette: 'copper', atmosphere: 0xff9c62, spin: -.0045 });
-  const fx = makePlanet({ key: 'fx', position: worldPoint(52, 340, -12), radius: 3.5, palette: 'moon', atmosphere: 0xff64b8, spin: .006 });
-  const vst = makePlanet({ key: 'vst', position: worldPoint(135, 455, 42), radius: 84, palette: 'gas', atmosphere: 0xaa8fff, rings: true, gas: true, spin: .0018 });
-  const max = makePlanet({ key: 'max', position: worldPoint(-137, 330, 32), radius: 2.2, palette: 'ice', atmosphere: 0x79ffcf, spin: -.007 });
-  const mac = makePlanet({ key: 'macos', position: worldPoint(96, 405, -34), radius: 9.5, palette: 'ice', atmosphere: 0x75baff, rings: true, spin: .003 });
-  const neutron = makePlanet({ key: 'neutron', position: worldPoint(-95, 480, -40), radius: 1.35, palette: 'copper', atmosphere: 0xff71d4, spin: .008 });
+  const primary = makePlanet({ key: 'tools', position: worldPoint(0, 235), radius: 20, palette: 'blue', atmosphere: 0x4caeff, spin: .0035 });
+  const euro = makePlanet({ key: 'eurorack', position: worldPoint(-48, 485, -22), radius: 7, palette: 'copper', atmosphere: 0xff9c62, spin: -.0045 });
+  const fx = makePlanet({ key: 'fx', position: worldPoint(52, 620, -12), radius: 3.5, palette: 'moon', atmosphere: 0xff64b8, spin: .006 });
+  const vst = makePlanet({ key: 'vst', position: worldPoint(135, 850, 42), radius: 84, palette: 'gas', atmosphere: 0xaa8fff, rings: true, gas: true, spin: .0018 });
+  const max = makePlanet({ key: 'max', position: worldPoint(-137, 565, 32), radius: 2.2, palette: 'ice', atmosphere: 0x79ffcf, spin: -.007 });
+  const mac = makePlanet({ key: 'macos', position: worldPoint(96, 735, -34), radius: 9.5, palette: 'ice', atmosphere: 0x75baff, rings: true, spin: .003 });
+  const neutron = makePlanet({ key: 'neutron', position: worldPoint(-95, 940, -40), radius: 1.35, palette: 'copper', atmosphere: 0xff71d4, spin: .008 });
 
   // A compact, tilted moon orbit makes the nearby system feel inhabited without
   // turning the opening view into a wall of objects.
@@ -467,7 +477,7 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
   const moon = makePlanet({ key: 'satellite', position: vec3(0, 0, 0), radius: 1.9, palette: 'moon', atmosphere: 0x91baff, spin: .007 });
   scene.remove(moon.object);
   moonOrbit.add(moon.object);
-  moon.object.position.set(49, 0, 0);
+  moon.object.position.set(72, 0, 0);
   moonOrbit.userData.orbitSpeed = .016;
 
   function makeAsteroidGeometry(seedOffset = 0) {
@@ -488,13 +498,13 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
   belt.position.copy(primary.position);
   belt.rotation.set(.18, .02, .28);
   scene.add(belt);
-  const beltCount = 48;
+  const beltCount = 112;
   const asteroidInstances = new THREE.InstancedMesh(asteroidGeometry, asteroidMaterial, beltCount);
   asteroidInstances.instanceMatrix.setUsage(THREE.StaticDrawUsage);
   const dummy = new THREE.Object3D();
   for (let i = 0; i < beltCount; i += 1) {
     const angle = (i / beltCount) * TAU + (random() - .5) * .16;
-    const radius = 55 + (random() - .5) * 13;
+    const radius = 78 + (random() - .5) * 19;
     dummy.position.set(Math.cos(angle) * radius, (random() - .5) * 5.4, Math.sin(angle) * radius);
     const size = .16 + random() * .42;
     dummy.scale.set(size * (1 + random() * .6), size * (.5 + random() * .5), size * (1 + random() * .45));
@@ -508,7 +518,7 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
 
   function makeStation() {
     const station = new THREE.Group();
-    station.position.copy(worldPoint(-78, 290, 16));
+    station.position.copy(worldPoint(-78, 510, 16));
     station.scale.setScalar(1.25);
     const metal = new THREE.MeshStandardMaterial({ color: 0x75859a, metalness: .8, roughness: .42 });
     const darkMetal = new THREE.MeshStandardMaterial({ color: 0x202b3d, metalness: .65, roughness: .63 });
@@ -546,7 +556,7 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
 
   function makeBlackHole() {
     const group = new THREE.Group();
-    group.position.copy(worldPoint(183, 430, 10));
+    group.position.copy(worldPoint(183, 820, 10));
     const hole = new THREE.Mesh(new THREE.SphereGeometry(6.4, 112, 80), new THREE.MeshBasicMaterial({ color: 0x010106 }));
     group.add(hole);
     const diskGeometry = new THREE.RingGeometry(6.8, 24, 320, 6);
@@ -595,9 +605,6 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     outerHalo.rotation.x = 1.34;
     outerHalo.rotation.z = .16;
     group.add(outerHalo);
-    const lensGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: makeGlowSprite(), color: 0xffa562, transparent: true, opacity: .28, blending: THREE.AdditiveBlending, depthWrite: false }));
-    lensGlow.scale.set(30, 30, 1);
-    group.add(lensGlow);
     scene.add(group);
     addFocusable(group, { key: 'blackhole', type: 'blackhole', object: group, radius: 25, focusDistance: 68 });
     return { group, diskMaterial };
@@ -747,7 +754,7 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
   const quantumRoots = [];
   const quantumOrbits = [];
   const labelEntries = [];
-  const worldModeKeys = ['galaxy', 'microbiology', 'quantum'];
+  const worldModeKeys = ['galaxy', 'microbiology', 'quantum', 'matrix', 'wildlife', 'desk', 'synth', 'toybox', 'workshop', 'prehistoric', 'cinematic'];
 
   const biologicalPalette = {
     tools: [0x47bdf1, 0x8ce5f5], eurorack: [0xff9b5d, 0xffd08b],
@@ -760,6 +767,7 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     max: 'MAX / MSP', macos: 'macOS APP', neutron: 'SMALL SOFTWARE', satellite: 'BLE MIDI',
   };
   const formatColor = (value) => `#${value.toString(16).padStart(6, '0')}`;
+  const wrapAngle = (angle) => THREE.MathUtils.euclideanModulo(angle + Math.PI, TAU) - Math.PI;
 
   function makeBiologicalWorld(body, index) {
     const focusData = body.object.userData.focusData;
@@ -920,6 +928,179 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     alternateWorlds.set(body.key, { body, biological, quantum });
   });
 
+  const themedWorlds = new Map();
+  const themedRootByMode = new Map();
+  const modeAccents = {
+    matrix: [0x25e575, 0xb6ffd2], wildlife: [0x477e4c, 0xb8d98c], desk: [0x72b8d8, 0xe4c68c],
+    synth: [0xe773b7, 0x68d9e5], toybox: [0xff8b4d, 0xffd266], workshop: [0x36c5a2, 0x9eb5c6],
+    prehistoric: [0x8ba842, 0xd3b56e],
+  };
+  const themeModes = ['matrix', 'wildlife', 'desk', 'synth', 'toybox', 'workshop', 'prehistoric'];
+  function makeCodeTexture() {
+    const source = document.createElement('canvas');
+    source.width = 96; source.height = 256;
+    const context = source.getContext('2d');
+    context.clearRect(0, 0, source.width, source.height);
+    context.font = '16px monospace';
+    context.textAlign = 'center';
+    for (let column = 0; column < 5; column += 1) {
+      for (let row = 0; row < 13; row += 1) {
+        context.fillStyle = row === 0 ? '#dcffe8' : `rgba(45,255,120,${.18 + random() * .68})`;
+        context.fillText(String.fromCharCode(0x30a0 + Math.floor(random() * 96)), 10 + column * 19, 18 + row * 19);
+      }
+    }
+    const texture = new THREE.CanvasTexture(source);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    return texture;
+  }
+  const matrixTexture = makeCodeTexture();
+  const themeSharedGeometry = {
+    sphere: new THREE.SphereGeometry(1, 24, 16),
+    cone: new THREE.ConeGeometry(1, 1, 20),
+    cylinder: new THREE.CylinderGeometry(1, 1, 1, 18),
+    box: new RoundedBoxGeometry(1, 1, 1, 2, .16),
+    flatBox: new THREE.BoxGeometry(1, 1, 1),
+  };
+  function buildThemedWorld(mode, body, index, parent, focusMeshes) {
+    const [accentValue, highlightValue] = modeAccents[mode];
+    const accent = new THREE.MeshStandardMaterial({ color: accentValue, emissive: accentValue, emissiveIntensity: .2, metalness: .24, roughness: .48 });
+    const highlight = new THREE.MeshStandardMaterial({ color: highlightValue, emissive: highlightValue, emissiveIntensity: .08, metalness: .12, roughness: .4 });
+    const dark = new THREE.MeshStandardMaterial({ color: 0x101823, metalness: .64, roughness: .38 });
+    const warm = new THREE.MeshStandardMaterial({ color: 0xb98a5d, metalness: .38, roughness: .52 });
+    const root = new THREE.Group();
+    root.position.copy(body.object.getWorldPosition(vec3()));
+    root.userData.focusData = body.object.userData.focusData;
+    root.userData.labelLift = 28;
+    root.userData.focusDistance = 78;
+    root.userData.spinSpeed = (index % 2 ? -1 : 1) * (.006 + index * .0006);
+    parent.add(root);
+    const add = (geometry, material, position, scale = [1, 1, 1], rotation = [0, 0, 0]) => {
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.position.set(...position);
+      mesh.scale.set(...scale);
+      mesh.rotation.set(...rotation);
+      mesh.userData.focusData = root.userData.focusData;
+      root.add(mesh);
+      focusMeshes.push(mesh);
+      return mesh;
+    };
+    const box = (material, p, s, r) => add(themeSharedGeometry.box, material, p, s, r);
+    const sphere = (material, p, s) => add(themeSharedGeometry.sphere, material, p, s);
+    const cylinder = (material, p, s, r = [0, 0, 0]) => add(themeSharedGeometry.cylinder, material, p, s, r);
+    const cone = (material, p, s) => add(themeSharedGeometry.cone, material, p, s);
+
+    if (mode === 'matrix') {
+      const core = new THREE.Mesh(new THREE.IcosahedronGeometry(8 + index % 3 * 2, 1), accent);
+      core.userData.focusData = root.userData.focusData; root.add(core); focusMeshes.push(core);
+      const halo = new THREE.Mesh(new THREE.TorusGeometry(15 + index % 3 * 2, .18, 8, 90), highlight);
+      halo.rotation.set(.5 + index * .3, .2, .8); halo.userData.focusData = root.userData.focusData; root.add(halo); focusMeshes.push(halo);
+      for (let column = 0; column < 4; column += 1) {
+        const rain = new THREE.Mesh(new THREE.PlaneGeometry(7, 33 + (column % 2) * 12), new THREE.MeshBasicMaterial({ map: matrixTexture, color: 0x8affb6, transparent: true, opacity: .52, side: THREE.DoubleSide, depthWrite: false }));
+        rain.position.set((column - 1.5) * 12, (column % 2 ? 0 : 8), -12 - column * 2);
+        rain.userData.focusData = root.userData.focusData; rain.userData.rainPhase = index + column; rain.userData.rainBaseY = rain.position.y;
+        root.add(rain); focusMeshes.push(rain);
+      }
+    } else if (mode === 'wildlife') {
+      const ground = new THREE.Mesh(new THREE.CylinderGeometry(36, 39, 3, 48), new THREE.MeshStandardMaterial({ color: 0x293e2d, roughness: .88 }));
+      ground.position.y = -16; ground.userData.focusData = root.userData.focusData; root.add(ground); focusMeshes.push(ground);
+      for (let tree = 0; tree < 5; tree += 1) {
+        const x = Math.cos(tree * 1.26 + index) * (16 + tree % 2 * 6);
+        const z = Math.sin(tree * 1.26 + index) * (13 + tree % 2 * 5);
+        cylinder(warm, [x, -2, z], [1.8, 17 + tree % 3 * 3, 1.8]);
+        cone(accent, [x, 11 + tree % 3 * 3, z], [8 + tree % 2 * 2, 21, 8 + tree % 2 * 2]);
+      }
+      const animal = new THREE.Group(); root.add(animal);
+      const torso = new THREE.Mesh(new THREE.CapsuleGeometry(3.6, 12, 5, 12), warm); torso.rotation.z = Math.PI / 2; animal.add(torso);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(4.2, 20, 16), highlight); head.position.set(9, 3, 0); animal.add(head);
+      const muzzle = new THREE.Mesh(new THREE.ConeGeometry(2, 6, 16), warm); muzzle.rotation.z = -Math.PI / 2; muzzle.position.set(13, 1, 0); animal.add(muzzle);
+      for (const x of [-5, 5]) for (const z of [-2.2, 2.2]) {
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(.8, .62, 8, 10), dark); leg.position.set(x, -6, z); animal.add(leg);
+      }
+      animal.position.set(0, -3, 2);
+      animal.traverse((node) => { if (node.isMesh) { node.userData.focusData = root.userData.focusData; focusMeshes.push(node); } });
+      for (let bird = 0; bird < 3; bird += 1) {
+        const wing = new THREE.Mesh(new THREE.ConeGeometry(1.2, 8, 8), highlight);
+        wing.scale.set(1, .18, 1); wing.position.set(-15 + bird * 15, 28 + Math.sin(bird * 2) * 5, -18 - bird * 3); wing.rotation.z = Math.PI / 2; wing.userData.focusData = root.userData.focusData; root.add(wing); focusMeshes.push(wing);
+      }
+    } else if (mode === 'desk') {
+      box(warm, [0, -12, 2], [59, 3, 34]);
+      for (const x of [-24, 24]) for (const z of [-10, 12]) box(dark, [x, -22, z], [3, 18, 3]);
+      box(dark, [0, 5, -11], [34, 23, 2]);
+      box(accent, [0, 5, -9.7], [29, 18, .35]);
+      cylinder(dark, [0, -5, -10], [2, 10, 2]);
+      box(dark, [1, -9.5, 4], [31, 1.2, 9]);
+      for (let key = 0; key < 24; key += 1) box(highlight, [-12 + key % 12 * 2.2, -8.4, 1 + Math.floor(key / 12) * 3], [1.6, .6, 1.5]);
+      box(accent, [-19, -8.4, -2], [6, .7, 6]);
+      sphere(highlight, [20, -8, -2], [3.4, 4.5, 3.4]);
+    } else if (mode === 'synth') {
+      box(dark, [0, -9, 0], [59, 4, 31]);
+      box(accent, [0, -6.5, -2], [54, .7, 24]);
+      for (let knob = 0; knob < 15; knob += 1) {
+        const x = -23 + (knob % 5) * 11.5;
+        const z = -10 + Math.floor(knob / 5) * 7;
+        cylinder(highlight, [x, -4.8, z], [1.6, 2.6, 1.6]);
+        sphere(accent, [x, -3.2, z], [1.9, .5, 1.9]);
+      }
+      for (let key = 0; key < 14; key += 1) box(key % 3 ? highlight : warm, [-23 + key * 3.5, -12.7, 12], [2.9, 1.2, 9]);
+      for (let cable = 0; cable < 3; cable += 1) {
+        const curve = new THREE.CatmullRomCurve3([vec3(-23 + cable * 20, -4, -10), vec3(-23 + cable * 20, 4, -12), vec3(-15 + cable * 20, 8, -9), vec3(-10 + cable * 20, -2, -8)]);
+        const wire = new THREE.Mesh(new THREE.TubeGeometry(curve, 24, .36, 7, false), cable % 2 ? accent : highlight);
+        wire.userData.focusData = root.userData.focusData; root.add(wire); focusMeshes.push(wire);
+      }
+    } else if (mode === 'toybox') {
+      box(accent, [0, -15, 0], [54, 3, 42]);
+      for (let block = 0; block < 7; block += 1) {
+        const angle = block * TAU / 7;
+        box(block % 2 ? highlight : warm, [Math.cos(angle) * 20, -7 + block % 3 * 4, Math.sin(angle) * 15], [10 + block % 3 * 3, 10 + block % 2 * 5, 10]);
+      }
+      box(dark, [0, 4, 0], [14, 13, 10]);
+      sphere(highlight, [0, 14, 0], [9, 9, 9]);
+      sphere(dark, [-3, 15, 7], [1.3, 1.5, .8]); sphere(dark, [3, 15, 7], [1.3, 1.5, .8]);
+      box(accent, [0, -9, 0], [18, 7, 12]);
+      for (const x of [-5, 5]) cylinder(warm, [x, -15, 0], [2.2, 6, 2.2]);
+    } else if (mode === 'workshop') {
+      box(dark, [0, -14, 0], [58, 3, 37]);
+      box(accent, [0, -11.8, 0], [51, .6, 31]);
+      for (let chip = 0; chip < 9; chip += 1) {
+        const x = -19 + chip % 3 * 19;
+        const z = -10 + Math.floor(chip / 3) * 10;
+        box(dark, [x, -8.7, z], [8, 4, 7]);
+        for (const side of [-1, 1]) box(warm, [x + side * 5, -9.5, z], [1, 1, 5]);
+      }
+      for (let trace = 0; trace < 5; trace += 1) box(highlight, [-13 + trace * 6.5, -11.25, 14], [4.8, .25, 1]);
+      cylinder(warm, [22, 0, -8], [1.8, 29, 1.8], [0, 0, -.64]);
+      sphere(highlight, [30, 10, -8], [2.7, 2.7, 2.7]);
+    } else if (mode === 'prehistoric') {
+      const ground = new THREE.Mesh(new THREE.CylinderGeometry(42, 47, 5, 40), new THREE.MeshStandardMaterial({ color: 0x3a4328, roughness: .96 }));
+      ground.position.y = -18; ground.userData.focusData = root.userData.focusData; root.add(ground); focusMeshes.push(ground);
+      for (let tree = 0; tree < 7; tree += 1) {
+        const x = Math.cos(tree * .9 + index) * (19 + tree % 3 * 5);
+        const z = Math.sin(tree * .9 + index) * (17 + tree % 2 * 5);
+        cylinder(warm, [x, -3, z], [2, 24, 2]);
+        cone(accent, [x, 14, z], [11 + tree % 2 * 2, 25, 11 + tree % 2 * 2]);
+      }
+      const bodyShape = new THREE.Mesh(new THREE.CapsuleGeometry(5, 17, 5, 16), accent); bodyShape.rotation.z = Math.PI / 2; bodyShape.position.set(1, -4, 0); root.add(bodyShape);
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(2.3, 3.5, 13, 16), accent); neck.rotation.z = -.72; neck.position.set(10, 2, 0); root.add(neck);
+      sphere(highlight, [15, 7, 0], [5.4, 4, 4.6]);
+      const tail = new THREE.Mesh(new THREE.ConeGeometry(3.4, 15, 14), accent); tail.rotation.z = Math.PI / 2; tail.position.set(-14, -1, 0); root.add(tail);
+      for (const x of [-7, 6]) cylinder(dark, [x, -12, 0], [2.5, 12, 2.5]);
+      for (const x of [13.4, 15.8, 18.2]) cone(highlight, [x, 9.2, 0], [.8, 2.2, .8]);
+      root.traverse((node) => { if (node.isMesh && !focusMeshes.includes(node)) { node.userData.focusData = root.userData.focusData; focusMeshes.push(node); } });
+    }
+    root.userData.spinSpeed = mode === 'wildlife' || mode === 'prehistoric' ? root.userData.spinSpeed * .32 : root.userData.spinSpeed;
+    return root;
+  }
+  themeModes.forEach((mode) => {
+    const parent = new THREE.Group();
+    parent.visible = false;
+    scene.add(parent);
+    const roots = new Map();
+    const meshes = [];
+    productWorlds.forEach((body, index) => roots.set(body.key, buildThemedWorld(mode, body, index, parent, meshes)));
+    themedWorlds.set(mode, { parent, roots, meshes });
+    themedRootByMode.set(mode, roots);
+  });
+
   const labelColors = {
     tools: 0x76dcff, eurorack: 0xffb17a, fx: 0xff83be, vst: 0xc0a5ff,
     max: 0x78f2d2, macos: 0x9bcaff, neutron: 0xff8ee1, satellite: 0xbad9ff,
@@ -951,6 +1132,14 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
   const baseBodyMeshes = bodyMeshes.slice();
   const spaceVisuals = [stars, midStarsLayer, dust, ...distantGalaxies, nebula, ...productWorlds.map((body) => body.object), moonOrbit, belt, station, blackHole.group, ...ships.map((ship) => ship.group)];
   let worldMode = 'galaxy';
+  let audioContext;
+  let audioMaster;
+  let ambientNodes = [];
+  let audioEnabled = false;
+  const soundButton = document.querySelector('#sceneSoundToggle');
+  const soundVolumeSlider = document.querySelector('#sceneSoundVolume');
+  let soundLevel = Number(soundVolumeSlider?.value ?? 58) / 100;
+  soundVolumeSlider?.style.setProperty('--sound-level', `${soundLevel * 100}%`);
   function updateModeControl() {
     worldModeButtons.forEach((button) => {
       const active = button.dataset.worldMode === worldMode;
@@ -960,24 +1149,54 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
   }
   function setWorldMode(mode) {
     worldMode = worldModeKeys.includes(mode) ? mode : 'galaxy';
-    const isGalaxy = worldMode === 'galaxy';
-    spaceVisuals.forEach((object) => { object.visible = isGalaxy; });
+    const isCosmic = worldMode === 'galaxy' || worldMode === 'cinematic';
+    spaceVisuals.forEach((object) => { object.visible = isCosmic; });
     biologicalRoots.forEach((object) => { object.visible = worldMode === 'microbiology'; });
     quantumRoots.forEach((object) => { object.visible = worldMode === 'quantum'; });
-    const activeMeshes = isGalaxy ? baseBodyMeshes : worldMode === 'microbiology' ? biologicalBodyMeshes : quantumBodyMeshes;
+    themeModes.forEach((mode) => {
+      const themed = themedWorlds.get(mode);
+      if (themed) themed.parent.visible = worldMode === mode;
+    });
+    const activeMeshes = isCosmic ? baseBodyMeshes
+      : worldMode === 'microbiology' ? biologicalBodyMeshes
+        : worldMode === 'quantum' ? quantumBodyMeshes
+          : themedWorlds.get(worldMode)?.meshes || baseBodyMeshes;
     bodyMeshes.splice(0, bodyMeshes.length, ...activeMeshes);
-    scene.background.set(worldMode === 'microbiology' ? 0x06121a : worldMode === 'quantum' ? 0x0b071c : 0x02040b);
-    scene.fog = isGalaxy ? new THREE.FogExp2(0x030612, 0.00012) : new THREE.FogExp2(worldMode === 'microbiology' ? 0x06121a : 0x0b071c, 0.00046);
+    const backgrounds = {
+      galaxy: [0x02040b, 0x030612, .00012], cinematic: [0x010207, 0x02040b, .0001],
+      microbiology: [0x06121a, 0x06121a, .00046], quantum: [0x0b071c, 0x0b071c, .00046],
+      matrix: [0x010807, 0x03110a, .00022], wildlife: [0x08130d, 0x122015, .0002],
+      desk: [0x080d14, 0x101723, .00025], synth: [0x0e0712, 0x140b1a, .00024],
+      toybox: [0x130c08, 0x1a100b, .00024], workshop: [0x08110f, 0x0e1a18, .00026],
+      prehistoric: [0x101109, 0x17190d, .00022],
+    };
+    const [backgroundColor, fogColor, fogDensity] = backgrounds[worldMode] || backgrounds.galaxy;
+    scene.background.set(backgroundColor);
+    scene.fog = new THREE.FogExp2(fogColor, fogDensity);
+    renderer.toneMappingExposure = worldMode === 'cinematic' ? 1.02 : worldMode === 'matrix' ? 1.08 : 1.18;
+    bloom.strength = worldMode === 'cinematic' ? .2 : worldMode === 'matrix' ? .22 : .17;
+    if (audioContext?.__padFilter) {
+      const cutoff = { galaxy: 390, cinematic: 300, microbiology: 480, quantum: 610, matrix: 320, wildlife: 520, desk: 430, synth: 560, toybox: 630, workshop: 370, prehistoric: 340 }[worldMode] || 390;
+      audioContext.__padFilter.frequency.setTargetAtTime(cutoff, audioContext.currentTime, 1.8);
+    }
     if (starWash) {
       starWash.style.background = worldMode === 'microbiology'
         ? 'radial-gradient(ellipse at 22% 48%, rgba(45, 210, 179, .09), transparent 38%), radial-gradient(ellipse at 82% 20%, rgba(82, 198, 255, .08), transparent 34%)'
         : worldMode === 'quantum'
           ? 'radial-gradient(ellipse at 24% 42%, rgba(155, 106, 255, .11), transparent 38%), radial-gradient(ellipse at 80% 25%, rgba(238, 100, 224, .075), transparent 35%)'
+          : worldMode === 'matrix'
+            ? 'radial-gradient(ellipse at 50% 50%, rgba(29, 173, 71, .1), transparent 48%)'
+            : worldMode === 'wildlife' || worldMode === 'prehistoric'
+              ? 'radial-gradient(ellipse at 50% 45%, rgba(85, 139, 62, .11), transparent 52%)'
+              : worldMode === 'synth' || worldMode === 'toybox'
+                ? 'radial-gradient(ellipse at 50% 50%, rgba(176, 71, 157, .1), transparent 52%)'
+                : worldMode === 'cinematic'
+                  ? 'radial-gradient(ellipse at 50% 46%, rgba(52, 86, 156, .08), transparent 50%)'
           : '';
     }
     document.body.dataset.worldMode = worldMode;
     labelEntries.forEach((entry) => {
-      entry.element.hidden = entry.cosmicOnly && !isGalaxy;
+      entry.element.hidden = entry.cosmicOnly && !isCosmic;
     });
     updateModeControl();
   }
@@ -990,15 +1209,19 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     if (!worldLabelLayer) return;
     camera.updateMatrixWorld();
     for (const entry of labelEntries) {
-      if (entry.cosmicOnly && worldMode !== 'galaxy') continue;
-      const root = entry.cosmicOnly ? entry.root : (worldMode === 'microbiology' ? alternateWorlds.get(entry.key)?.biological : worldMode === 'quantum' ? alternateWorlds.get(entry.key)?.quantum : entry.root);
+      const isCosmic = worldMode === 'galaxy' || worldMode === 'cinematic';
+      if (entry.cosmicOnly && !isCosmic) continue;
+      const root = entry.cosmicOnly ? entry.root
+        : worldMode === 'microbiology' ? alternateWorlds.get(entry.key)?.biological
+          : worldMode === 'quantum' ? alternateWorlds.get(entry.key)?.quantum
+            : themedRootByMode.get(worldMode)?.get(entry.key) || entry.root;
       if (!root) continue;
       const labelPosition = root.getWorldPosition(vec3());
       const offset = root.userData.labelLift || clamp(entry.lift * .18, 2.6, 18);
       labelPosition.y += offset;
       labelPosition.project(camera);
       const onScreen = labelPosition.z > -1 && labelPosition.z < 1 && Math.abs(labelPosition.x) < 1.12 && Math.abs(labelPosition.y) < 1.12;
-      entry.element.hidden = !onScreen || (entry.cosmicOnly && worldMode !== 'galaxy');
+      entry.element.hidden = !onScreen || (entry.cosmicOnly && !isCosmic);
       if (!onScreen) continue;
       const x = (labelPosition.x * .5 + .5) * window.innerWidth;
       const y = (-labelPosition.y * .5 + .5) * window.innerHeight;
@@ -1016,7 +1239,7 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
   let focusDistance = 18;
   let yaw = .22;
   let pitch = -.02;
-  let yawVelocity = .0085;
+  let yawVelocity = -.0085;
   let pitchVelocity = 0;
   let dragging = false;
   let downOnObject = false;
@@ -1025,59 +1248,14 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
   let lastX = 0, lastY = 0, lastMoveTime = 0;
   let accumulated = 0;
   let renderAccumulator = 0;
-  let lastFlybyCycle = -1;
   let resizedWidth = 0, resizedHeight = 0;
   const cameraDesired = vec3();
   const targetDesired = vec3();
   const basePosition = sceneAnchor.clone();
-  let warpFlash = 0;
-  const warpPositions = [];
-  const warpColors = [];
-  for (let i = 0; i < 54; i += 1) {
-    const angle = random() * TAU;
-    const radius = 1.5 + random() * 13;
-    const length = .8 + random() * 5.4;
-    const aspectY = .62;
-    warpPositions.push(Math.cos(angle) * radius, Math.sin(angle) * radius * aspectY, -18);
-    warpPositions.push(Math.cos(angle) * (radius + length), Math.sin(angle) * (radius + length) * aspectY, -18);
-    const color = random() > .7 ? [1, .64, .38] : [.52, .78, 1];
-    warpColors.push(...color, ...color);
-  }
-  const warpGeometry = new THREE.BufferGeometry();
-  warpGeometry.setAttribute('position', new THREE.Float32BufferAttribute(warpPositions, 3));
-  warpGeometry.setAttribute('color', new THREE.Float32BufferAttribute(warpColors, 3));
-  const warpMaterial = new THREE.LineBasicMaterial({
-    vertexColors: true,
-    transparent: true,
-    opacity: 0,
-    blending: THREE.AdditiveBlending,
-    depthTest: false,
-    depthWrite: false,
-  });
-  const warpLines = new THREE.LineSegments(warpGeometry, warpMaterial);
-  warpLines.frustumCulled = false;
-  camera.add(warpLines);
-
-  let audioContext;
-  let audioMaster;
-  let ambientNodes = [];
-  let audioEnabled = false;
-  const soundButton = document.querySelector('#sceneSoundToggle');
-  const soundVolumeSlider = document.querySelector('#sceneSoundVolume');
-  let soundLevel = Number(soundVolumeSlider?.value ?? 33) / 100;
-  soundVolumeSlider?.style.setProperty('--sound-level', `${soundLevel * 100}%`);
-
-  function createImpulse(context, duration = 1.9) {
-    const buffer = context.createBuffer(2, Math.floor(context.sampleRate * duration), context.sampleRate);
-    for (let channel = 0; channel < buffer.numberOfChannels; channel += 1) {
-      const values = buffer.getChannelData(channel);
-      for (let i = 0; i < values.length; i += 1) {
-        const fade = Math.pow(1 - i / values.length, 3.2);
-        values[i] = (Math.random() * 2 - 1) * fade * .12;
-      }
-    }
-    return buffer;
-  }
+  let externalViewActive = false;
+  const externalCorner = vec3();
+  const externalViewHalfExtent = 1050;
+  let externalViewDistance = Math.sqrt(3) * externalViewHalfExtent;
 
   function startAmbient() {
     if (!audioContext) {
@@ -1089,7 +1267,9 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
       audioMaster.connect(audioContext.destination);
 
       const padFilter = audioContext.createBiquadFilter();
-      padFilter.type = 'lowpass'; padFilter.frequency.value = 390; padFilter.Q.value = .45;
+      const modeCutoff = { galaxy: 390, cinematic: 300, microbiology: 480, quantum: 610, matrix: 320, wildlife: 520, desk: 430, synth: 560, toybox: 630, workshop: 370, prehistoric: 340 }[worldMode] || 390;
+      padFilter.type = 'lowpass'; padFilter.frequency.value = modeCutoff; padFilter.Q.value = .45;
+      audioContext.__padFilter = padFilter;
       const padGain = audioContext.createGain(); padGain.gain.value = .05;
       padFilter.connect(padGain); padGain.connect(audioMaster);
       for (const [frequency, type, volume] of [[55, 'sine', .46], [82.41, 'sine', .22], [110, 'triangle', .1], [164.81, 'sine', .055], [220, 'sine', .025]]) {
@@ -1106,19 +1286,20 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
       const lfoGain = audioContext.createGain();
       lfo.frequency.value = .055; lfoGain.gain.value = 105;
       lfo.connect(lfoGain); lfoGain.connect(padFilter.frequency); lfo.start();
-      ambientNodes.push(lfo, lfoGain, padFilter, padGain);
-      audioContext.__whooshReverb = audioContext.createConvolver();
-      audioContext.__whooshReverb.buffer = createImpulse(audioContext);
-      const reverbGain = audioContext.createGain();
-      reverbGain.gain.value = .32;
-      audioContext.__whooshReverb.connect(reverbGain);
-      reverbGain.connect(audioMaster);
-      audioContext.__reverbGain = reverbGain;
+      const swell = audioContext.createOscillator();
+      const swellGain = audioContext.createGain();
+      swell.frequency.value = .013; swellGain.gain.value = .011;
+      swell.connect(swellGain); swellGain.connect(padGain.gain); swell.start();
+      const tension = audioContext.createOscillator();
+      const tensionGain = audioContext.createGain();
+      tension.frequency.value = .0047; tensionGain.gain.value = .004;
+      tension.connect(tensionGain); tensionGain.connect(padGain.gain); tension.start();
+      ambientNodes.push(lfo, lfoGain, swell, swellGain, tension, tensionGain, padFilter, padGain);
     }
     audioContext.resume();
     const now = audioContext.currentTime;
     audioMaster.gain.cancelScheduledValues(now);
-    audioMaster.gain.setTargetAtTime(.82 * soundLevel, now, .65);
+    audioMaster.gain.setTargetAtTime(.96 * soundLevel, now, .65);
     return true;
   }
 
@@ -1134,47 +1315,6 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
       context.close().catch(() => {});
       audioContext = undefined; audioMaster = undefined; ambientNodes = [];
     }, 900);
-  }
-
-  function playWhoosh(screenX = .5, isFlyby = false) {
-    if (!audioEnabled || !audioContext || audioContext.state !== 'running') return;
-    const context = audioContext;
-    const now = context.currentTime;
-    const duration = isFlyby ? 2.05 : 1.18;
-    const pan = clamp((screenX - .5) * 1.7, -1, 1);
-    const panner = context.createStereoPanner();
-    panner.pan.setValueAtTime(isFlyby ? -1 : pan, now);
-    if (isFlyby) panner.pan.linearRampToValueAtTime(1, now + duration);
-    const envelope = context.createGain();
-    envelope.gain.setValueAtTime(.0001, now);
-    envelope.gain.exponentialRampToValueAtTime(isFlyby ? .038 : .058, now + .13);
-    envelope.gain.exponentialRampToValueAtTime(.0001, now + duration);
-    const noise = context.createBufferSource();
-    const noiseBuffer = context.createBuffer(1, Math.floor(context.sampleRate * duration), context.sampleRate);
-    const noiseData = noiseBuffer.getChannelData(0);
-    for (let i = 0; i < noiseData.length; i += 1) {
-      const fade = Math.sin(Math.PI * i / noiseData.length) ** (isFlyby ? .9 : 1.5);
-      noiseData[i] = (Math.random() * 2 - 1) * fade;
-    }
-    noise.buffer = noiseBuffer;
-    const filter = context.createBiquadFilter();
-    filter.type = 'bandpass'; filter.Q.value = isFlyby ? .72 : .82;
-    filter.frequency.setValueAtTime(isFlyby ? 350 : 980, now);
-    filter.frequency.exponentialRampToValueAtTime(isFlyby ? 1900 : 145, now + duration * .42);
-    filter.frequency.exponentialRampToValueAtTime(isFlyby ? 270 : 440, now + duration);
-    noise.connect(filter); filter.connect(envelope); envelope.connect(panner); panner.connect(audioMaster);
-    if (audioContext.__whooshReverb) envelope.connect(audioContext.__whooshReverb);
-    noise.start(now); noise.stop(now + duration + .03);
-
-    const tone = context.createOscillator();
-    const toneGain = context.createGain();
-    tone.type = 'sine';
-    tone.frequency.setValueAtTime(isFlyby ? 104 : 270, now);
-    tone.frequency.exponentialRampToValueAtTime(isFlyby ? 58 : 74, now + duration);
-    toneGain.gain.setValueAtTime(.0001, now);
-    toneGain.gain.exponentialRampToValueAtTime(isFlyby ? .022 : .031, now + .09);
-    toneGain.gain.exponentialRampToValueAtTime(.0001, now + duration);
-    tone.connect(toneGain); toneGain.connect(panner); tone.start(now); tone.stop(now + duration + .04);
   }
 
   function setSoundEnabled(enabled) {
@@ -1203,7 +1343,7 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     if (!audioContext || !audioMaster) return;
     const now = audioContext.currentTime;
     audioMaster.gain.cancelScheduledValues(now);
-    audioMaster.gain.setTargetAtTime(audioEnabled ? .82 * soundLevel : 0, now, .12);
+    audioMaster.gain.setTargetAtTime(audioEnabled ? .96 * soundLevel : 0, now, .12);
   });
 
   function resize() {
@@ -1243,14 +1383,21 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     return null;
   }
 
-  function focusObject(data, screenX = .5) {
+  function focusObject(data) {
     if (!data) {
       focused = null;
-      warpFlash = .38;
-      yawVelocity = .0085;
+      externalViewActive = true;
+      const corner = [random() < .5 ? -1 : 1, random() < .5 ? -1 : 1, random() < .5 ? -1 : 1];
+      externalCorner.set(corner[0] * externalViewHalfExtent, corner[1] * externalViewHalfExtent, corner[2] * externalViewHalfExtent).add(sceneAnchor);
+      const offset = externalCorner.clone().sub(sceneAnchor).normalize();
+      externalViewDistance = externalCorner.distanceTo(sceneAnchor);
+      yaw = Math.atan2(offset.x, offset.z);
+      pitch = Math.asin(clamp(offset.y, -1, 1));
+      yawVelocity = -.003;
+      pitchVelocity = 0;
       return;
     }
-    warpFlash = 1;
+    externalViewActive = false;
     focused = data;
     const center = data.object.getWorldPosition(vec3());
     const initialDirection = camera.position.clone().sub(center).normalize();
@@ -1259,33 +1406,37 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     const alternate = worldMode === 'microbiology'
       ? alternateWorlds.get(data.key)?.biological
       : worldMode === 'quantum' ? alternateWorlds.get(data.key)?.quantum : undefined;
-    focusDistance = alternate?.userData.focusDistance || data.focusDistance || Math.max(12, (data.radius || 3) * 3.6 + 4);
-    yawVelocity = .0085;
+    const themed = themedRootByMode.get(worldMode)?.get(data.key);
+    focusDistance = alternate?.userData.focusDistance || themed?.userData.focusDistance || data.focusDistance || Math.max(12, (data.radius || 3) * 3.6 + 4);
+    yawVelocity = -.0085;
     pitchVelocity = 0;
     if (data.key && worldTabs[data.key]) activateTab(worldTabs[data.key]);
-    playWhoosh(screenX);
   }
 
   function targetForCamera(dt, elapsed) {
     if (!dragging) {
       yaw += yawVelocity * dt;
-      pitch += pitchVelocity * dt;
+      yaw = wrapAngle(yaw);
+      pitch = wrapAngle(pitch + pitchVelocity * dt);
       pitchVelocity *= Math.exp(-dt * 3.2);
       if (Math.abs(pitchVelocity) < .0001) pitchVelocity = 0;
     }
-    if (focused) {
-      focused.object.getWorldPosition(focusLookAt);
+    if (focused || externalViewActive) {
+      if (focused) focused.object.getWorldPosition(focusLookAt);
+      else focusLookAt.copy(sceneAnchor);
       const cp = Math.cos(pitch);
+      const orbitDistance = focused ? focusDistance : externalViewDistance;
       cameraDesired.set(
-        Math.sin(yaw) * cp * focusDistance,
-        Math.sin(pitch) * focusDistance,
-        Math.cos(yaw) * cp * focusDistance,
+        Math.sin(yaw) * cp * orbitDistance,
+        Math.sin(pitch) * orbitDistance,
+        Math.cos(yaw) * cp * orbitDistance,
       ).add(focusLookAt);
       targetDesired.copy(focusLookAt);
       const follow = 1 - Math.exp(-dt * 4.8);
       camera.position.lerp(cameraDesired, follow);
       const lookTarget = camera.userData.lookTarget || (camera.userData.lookTarget = targetDesired.clone());
       lookTarget.lerp(targetDesired, follow);
+      camera.up.set(-Math.sin(yaw) * Math.sin(pitch), Math.cos(pitch), -Math.cos(yaw) * Math.sin(pitch)).normalize();
       camera.lookAt(lookTarget);
       return;
     }
@@ -1294,7 +1445,7 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     camera.position.lerp(cameraDesired, 1 - Math.exp(-dt * 1.1));
     camera.rotation.order = 'YXZ';
     camera.rotation.y = yaw;
-    camera.rotation.x = clamp(pitch, -Math.PI * .83, Math.PI * .83);
+    camera.rotation.x = pitch;
     camera.rotation.z = 0;
   }
 
@@ -1326,15 +1477,12 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     const dt = Math.max(.008, (now - lastMoveTime) / 1000);
     const dx = event.clientX - lastX;
     const dy = event.clientY - lastY;
-    const yawDelta = dx * .0031;
+    const yawDelta = -dx * .0031;
     const pitchDelta = dy * .0031;
-    yaw += yawDelta;
-    const pitchLimit = focused ? 1.28 : Math.PI * .83;
-    const nextPitch = clamp(pitch + pitchDelta, -pitchLimit, pitchLimit);
-    const appliedPitchDelta = nextPitch - pitch;
-    pitch = nextPitch;
+    yaw = wrapAngle(yaw + yawDelta);
+    pitch = wrapAngle(pitch + pitchDelta);
     yawVelocity = yawDelta / dt;
-    pitchVelocity = appliedPitchDelta / dt;
+    pitchVelocity = pitchDelta / dt;
     dragDistance += Math.abs(dx) + Math.abs(dy);
     lastX = event.clientX; lastY = event.clientY; lastMoveTime = now;
   });
@@ -1351,7 +1499,7 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
   canvas.addEventListener('click', (event) => {
     if (suppressClick) { suppressClick = false; return; }
     const data = pick(event.clientX, event.clientY);
-    if (data) focusObject(data, event.clientX / window.innerWidth);
+    if (data) focusObject(data);
     else if (!downOnObject) focusObject(null);
     downOnObject = false;
   });
@@ -1397,21 +1545,22 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     const satellitePosition = moon.object.getWorldPosition(vec3());
     alternateWorlds.get('satellite')?.biological.position.copy(satellitePosition);
     alternateWorlds.get('satellite')?.quantum.position.copy(satellitePosition);
-
-    let flyby = false;
-    ships.forEach((ship, index) => {
-      const result = updateShip(ship, elapsed);
-      if (index === 0) {
-        const cycle = Math.floor(elapsed / ship.duration + ship.phase);
-        if (cycle !== lastFlybyCycle && result.position.x > -1.4 && result.position.x < 1.4 && audioEnabled) {
-          lastFlybyCycle = cycle;
-          flyby = true;
-        }
+    themedRootByMode.forEach((roots, mode) => {
+      const themed = themedWorlds.get(mode);
+      if (!themed?.parent.visible) return;
+      roots.forEach((root, key) => {
+        if (key === 'satellite') root.position.copy(satellitePosition);
+        root.rotation.y += root.userData.spinSpeed * dt;
+      });
+      if (mode === 'matrix') {
+        themed.parent.traverse((object) => {
+          if (object.userData.rainPhase === undefined) return;
+          object.position.y = object.userData.rainBaseY + Math.sin(elapsed * .7 + object.userData.rainPhase) * 3.5;
+        });
       }
     });
-    if (flyby) playWhoosh(.5, true);
-    warpMaterial.opacity = warpFlash * .34;
-    warpFlash *= Math.exp(-dt * 2.8);
+
+    ships.forEach((ship) => updateShip(ship, elapsed));
     targetForCamera(dt, elapsed);
     updateWorldLabels();
     composer.render(dt);
