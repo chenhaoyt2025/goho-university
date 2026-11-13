@@ -10,7 +10,7 @@
     <title>GOHO University · Tools for Noise</title>
     <link rel="icon" type="image/png" href="./goho-cat.png" />
     <link rel="apple-touch-icon" href="./goho-cat.png" />
-    <link rel="stylesheet" href="./styles.css?v=0.12.0" />
+    <link rel="stylesheet" href="./styles.css?v=0.13.0" />
     <script type="importmap">
       {
         "imports": {
@@ -43,13 +43,14 @@
         <path class="rim-inner" d="M0 56C30 56 45 50 62 40C82 28 99 19 126 19H1474C1501 19 1518 28 1538 40C1555 50 1570 56 1600 56" />
       </svg>
 
-      <button class="mini-map-toggle" id="miniMapToggle" type="button" aria-label="Open 3D star map" aria-pressed="false" title="3D star map">
-        <svg viewBox="0 0 28 28" aria-hidden="true"><path d="m14 3 10 5.5v11L14 25 4 19.5v-11L14 3Z"/><path d="m4.5 8.8 9.5 5.4 9.5-5.4M14 14.2V25M9 5.8l10 5.8"/><circle cx="14" cy="14" r="1.6"/></svg>
+      <button class="fullscreen-toggle" id="fullscreenToggle" type="button" aria-label="进入全屏" aria-pressed="false" title="全屏">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" /></svg>
       </button>
-      <aside class="mini-map-frame" id="miniMapFrame" aria-label="3D star map" hidden>
+      <aside class="mini-map-frame" id="miniMapFrame" aria-label="3D star map">
         <div class="mini-map-heading"><span>3D MAP</span><span id="miniMapReadout">LOCAL SYSTEM</span></div>
-        <button class="mini-map-close" id="miniMapClose" type="button" aria-label="Close star map">×</button>
-        <span class="mini-map-camera-label">YOU</span>
+        <span class="mini-map-player-marker" id="miniMapPlayerMarker" aria-label="当前视角">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 1.5 2.9 6 6.6.9-4.8 4.6 1.1 6.5-5.8-3.1-5.8 3.1 1.1-6.5-4.8-4.6 6.6-.9L12 1.5Z" /></svg>
+        </span>
         <span class="mini-map-footer" id="miniMapModeLabel">GALAXY</span>
       </aside>
 
@@ -257,8 +258,13 @@
                       <button class="button button-ghost audio-mode-button is-active" data-audio-command="OFF" type="button" aria-pressed="true">OFF</button>
                     </div>
                     <label class="audio-reverb" for="audioRevSlider">REV <input id="audioRevSlider" type="range" min="0" max="100" value="0" /><output id="audioRevValue">0</output></label>
-                    <div class="audio-action-row"><button class="button button-ghost audio-mute-button" id="audioMuteButton" type="button" aria-label="静音" aria-pressed="false" disabled>M</button></div>
-                    <label class="audio-volume" for="audioVolume">监听音量 <input id="audioVolume" type="range" min="0" max="100" value="33" /><output id="audioVolumeValue">33%</output></label>
+                    <div class="audio-volume">
+                      <button class="button button-ghost audio-mute-button" id="audioMuteButton" type="button" aria-label="静音" aria-pressed="false" disabled>
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h4l5 4V6l-5 4H4Z"/><path class="audio-wave" d="M16 9c2 1.5 2 4.5 0 6"/><path class="audio-mute-slash" d="m16 8 5 8"/></svg>
+                      </button>
+                      <input id="audioVolume" type="range" min="0" max="100" value="33" aria-label="监听音量" />
+                      <output id="audioVolumeValue">33%</output>
+                    </div>
                     <span class="card-status" id="audioStatus">等待选择 USB Audio 输入 · 选择通道后自动监听</span>
                   </div>
                 </article>
@@ -337,6 +343,6 @@
       </div>
 
     </div>
-    <script src="./app.js?v=0.12.0" type="module"></script>
+    <script src="./app.js?v=0.13.0" type="module"></script>
   </body>
 </html>

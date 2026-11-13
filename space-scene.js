@@ -829,8 +829,8 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     planetGroup.userData.focusData = focusData;
     planetGroup.userData.labelLift = Math.max(5, spec.radius * 1.35);
     planetGroup.userData.orbit = orbit;
-    planetGroup.userData.orbitRate = TAU / (12 * 60 * 60 * spec.period);
-    planetGroup.userData.phase = index * .61 + .17;
+    planetGroup.userData.orbitRate = TAU / (5 * 60 * spec.period);
+    planetGroup.userData.phase = Math.random() * TAU;
     orbit.rotation.y = planetGroup.userData.phase;
     orbit.add(planetGroup);
     const hitRadius = Math.max(12, spec.radius * 1.6);
@@ -1267,16 +1267,15 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
   const baseBodyMeshes = bodyMeshes.slice();
   const spaceBackdrop = [stars, midStarsLayer, dust, ...distantGalaxies, nebula];
   const spaceObjects = [...productWorlds.map((body) => body.object), moonOrbit, belt, station, blackHole.group, ...ships.map((ship) => ship.group)];
-  const miniMapToggle = document.querySelector('#miniMapToggle');
   const miniMapFrame = document.querySelector('#miniMapFrame');
-  const miniMapClose = document.querySelector('#miniMapClose');
+  const miniMapPlayerMarker = document.querySelector('#miniMapPlayerMarker');
   const miniMapScene = new THREE.Scene();
   miniMapScene.background = new THREE.Color(0x030914);
   const miniMapCamera = new THREE.OrthographicCamera(-165, 165, 165, -165, .1, 900);
   miniMapCamera.position.set(0, 195, 265);
   miniMapCamera.lookAt(0, 0, 0);
   const miniMapShell = new THREE.Mesh(
-    new THREE.SphereGeometry(153, 28, 18),
+    new THREE.SphereGeometry(153, 64, 48),
     new THREE.MeshBasicMaterial({ color: 0x7ca4bd, wireframe: true, transparent: true, opacity: .12, depthWrite: false }),
   );
   miniMapScene.add(miniMapShell);
@@ -1317,34 +1316,11 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     miniMapSolarRoot.add(marker);
     miniMapSolarMarkers.set(body.key, { body, marker });
   }
-  const miniMapCameraMarker = new THREE.Mesh(new THREE.SphereGeometry(3.5, 14, 10), new THREE.MeshBasicMaterial({ color: 0x9dffe0 }));
-  miniMapScene.add(miniMapCameraMarker);
-  const miniMapCameraRing = new THREE.Mesh(new THREE.TorusGeometry(6, .65, 6, 24), new THREE.MeshBasicMaterial({ color: 0x79e9ce, transparent: true, opacity: .78 }));
-  miniMapCameraMarker.add(miniMapCameraRing);
-  const miniMapDirectionPositions = new Float32Array(6);
-  const miniMapDirectionGeometry = new THREE.BufferGeometry();
-  miniMapDirectionGeometry.setAttribute('position', new THREE.BufferAttribute(miniMapDirectionPositions, 3));
-  const miniMapDirection = new THREE.Line(miniMapDirectionGeometry, new THREE.LineBasicMaterial({ color: 0x75cfbd, transparent: true, opacity: .42 }));
-  miniMapDirection.frustumCulled = false;
-  miniMapScene.add(miniMapDirection);
+  const miniMapCameraMarker = new THREE.Vector3();
+  const miniMapMarkerProjection = new THREE.Vector3();
   const miniMapScratch = new THREE.Vector3();
-  const miniMapTargetScratch = new THREE.Vector3();
-  miniMapToggle?.addEventListener('click', () => {
-    const opened = miniMapFrame?.hidden;
-    if (!miniMapFrame) return;
-    miniMapFrame.hidden = !opened;
-    miniMapToggle.classList.toggle('is-active', opened);
-    miniMapToggle.setAttribute('aria-pressed', String(opened));
-    miniMapToggle.setAttribute('aria-label', opened ? 'Close 3D star map' : 'Open 3D star map');
-  });
-  miniMapClose?.addEventListener('click', () => {
-    if (miniMapFrame) miniMapFrame.hidden = true;
-    miniMapToggle?.classList.remove('is-active');
-    miniMapToggle?.setAttribute('aria-pressed', 'false');
-    miniMapToggle?.setAttribute('aria-label', 'Open 3D star map');
-  });
   function renderMiniMap() {
-    if (!miniMapFrame || miniMapFrame.hidden) return;
+    if (!miniMapFrame) return;
     const rect = miniMapFrame.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
     const aspect = rect.width / rect.height;
@@ -1354,6 +1330,7 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     miniMapCamera.top = height / 2;
     miniMapCamera.bottom = -height / 2;
     miniMapCamera.updateProjectionMatrix();
+    miniMapCamera.updateMatrixWorld();
     const scale = worldMode === 'solar' ? .024 : .11;
     for (const { body, marker } of miniMapProductMarkers) {
       marker.position.copy(body.object.getWorldPosition(miniMapScratch).sub(sceneAnchor).multiplyScalar(.11));
@@ -1363,12 +1340,12 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     for (const { body, marker } of miniMapSolarMarkers.values()) {
       marker.position.copy(body.object.getWorldPosition(miniMapScratch).sub(sceneAnchor).multiplyScalar(.024));
     }
-    miniMapCameraMarker.position.copy(camera.position).sub(sceneAnchor).multiplyScalar(scale).clampLength(0, 151);
-    const target = miniMapTargetScratch.copy(focusLookAt).sub(sceneAnchor).multiplyScalar(scale).clampLength(0, 151);
-    const positions = miniMapDirectionGeometry.attributes.position;
-    positions.setXYZ(0, miniMapCameraMarker.position.x, miniMapCameraMarker.position.y, miniMapCameraMarker.position.z);
-    positions.setXYZ(1, target.x, target.y, target.z);
-    positions.needsUpdate = true;
+    miniMapCameraMarker.copy(camera.position).sub(sceneAnchor).multiplyScalar(scale).clampLength(0, 151);
+    const markerNdc = miniMapMarkerProjection.copy(miniMapCameraMarker).project(miniMapCamera);
+    if (miniMapPlayerMarker) {
+      miniMapPlayerMarker.style.left = `${((markerNdc.x * .5 + .5) * rect.width).toFixed(1)}px`;
+      miniMapPlayerMarker.style.top = `${((-.5 * markerNdc.y + .5) * rect.height).toFixed(1)}px`;
+    }
     renderer.setRenderTarget(null);
     renderer.setViewport(rect.left, window.innerHeight - rect.bottom, rect.width, rect.height);
     renderer.setScissor(rect.left, window.innerHeight - rect.bottom, rect.width, rect.height);
@@ -1537,7 +1514,6 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
   let yawVelocity = -.0085;
   let pitchVelocity = 0;
   let dragging = false;
-  let downOnObject = false;
   let dragDistance = 0;
   let suppressClick = false;
   let lastX = 0, lastY = 0, lastMoveTime = 0;
@@ -1685,13 +1661,13 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
       setWorldShortcutFocus('');
       if (worldMode === 'solar') {
         externalViewDistance = 7600;
-        yaw = .36;
-        pitch = .23;
+        yaw = Math.random() * TAU - Math.PI;
+        pitch = (Math.random() - .5) * .9;
         yawVelocity = -.0018;
         pitchVelocity = 0;
         return;
       }
-      const corner = [random() < .5 ? -1 : 1, random() < .5 ? -1 : 1, random() < .5 ? -1 : 1];
+      const corner = [Math.random() < .5 ? -1 : 1, Math.random() < .5 ? -1 : 1, Math.random() < .5 ? -1 : 1];
       externalCorner.set(corner[0] * externalViewHalfExtent, corner[1] * externalViewHalfExtent, corner[2] * externalViewHalfExtent).add(sceneAnchor);
       const offset = externalCorner.clone().sub(sceneAnchor).normalize();
       externalViewDistance = externalCorner.distanceTo(sceneAnchor);
@@ -1763,8 +1739,9 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
   canvas.style.touchAction = 'none';
   canvas.addEventListener('pointerdown', (event) => {
     if (event.button !== 0) return;
-    downOnObject = Boolean(pick(event.clientX, event.clientY));
-    if (downOnObject) return;
+    suppressClick = false;
+    const downOnObject = Boolean(pick(event.clientX, event.clientY));
+    if (downOnObject && !focused) return;
     event.preventDefault();
     setDragState(true);
     dragDistance = 0;
@@ -1805,8 +1782,7 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     if (suppressClick) { suppressClick = false; return; }
     const data = pick(event.clientX, event.clientY);
     if (data) focusObject(data);
-    else if (!downOnObject) focusObject(null);
-    downOnObject = false;
+    else focusObject(null);
   });
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && focused) focusObject(null);

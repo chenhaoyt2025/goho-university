@@ -71,10 +71,37 @@ const bleLinkStatus = document.querySelector('#bleLinkStatus');
 const tabButtons = Array.from(document.querySelectorAll('[data-tab-target]'));
 const tabPanels = Array.from(document.querySelectorAll('[data-tab-panel]'));
 const controlSystem = document.querySelector('#controlSystem');
+const fullscreenToggle = document.querySelector('#fullscreenToggle');
 let dockPointerInside = false;
 let dockCollapseTimer;
 let dockHoverTimer;
 let dockHoverTarget;
+
+function syncFullscreenToggle() {
+  const active = Boolean(document.fullscreenElement || document.webkitFullscreenElement || document.webkitIsFullScreen);
+  fullscreenToggle?.setAttribute('aria-pressed', String(active));
+  fullscreenToggle?.setAttribute('aria-label', active ? '退出全屏' : '进入全屏');
+  fullscreenToggle?.setAttribute('title', active ? '退出全屏' : '全屏');
+}
+
+fullscreenToggle?.addEventListener('click', async () => {
+  try {
+    if (document.fullscreenElement || document.webkitFullscreenElement || document.webkitIsFullScreen) {
+      const exitFullscreen = document.exitFullscreen || document.webkitExitFullscreen;
+      if (exitFullscreen) await exitFullscreen.call(document);
+      return;
+    }
+    const root = document.documentElement;
+    const requestFullscreen = root.requestFullscreen || root.webkitRequestFullscreen;
+    if (!requestFullscreen) throw new Error('当前浏览器不支持全屏');
+    await requestFullscreen.call(root);
+  } catch (error) {
+    fullscreenToggle.setAttribute('title', error.message || '无法切换全屏');
+  }
+});
+document.addEventListener('fullscreenchange', syncFullscreenToggle);
+document.addEventListener('webkitfullscreenchange', syncFullscreenToggle);
+syncFullscreenToggle();
 const worldTabs = Object.freeze({
   tools: 'update',
   eurorack: 'update',
@@ -137,7 +164,7 @@ tabButtons.forEach((button) => {
   button.addEventListener('click', () => {
     const touchMode = window.matchMedia('(hover: none)').matches;
     const isSameTab = button.classList.contains('is-active');
-    if (touchMode && isSameTab && controlSystem?.dataset.expanded === 'true' && !hasDockActivity()) {
+    if (touchMode && isSameTab && controlSystem?.dataset.expanded === 'true') {
       controlSystem.dataset.expanded = 'false';
       return;
     }
@@ -148,30 +175,12 @@ tabButtons.forEach((button) => {
 activateTab('update');
 controlSystem?.setAttribute('data-expanded', 'false');
 
-function hasDockActivity() {
-  const statusText = [dfuStatus, virtualDiskStatus, serialStatus, audioStatus, bleLinkStatus, espWifiStatus, bleMidiDeviceName]
-    .map((node) => node?.textContent || '')
-    .join(' ');
-  return Boolean(
-    (monitorPanel && !monitorPanel.hidden)
-    || (audioMuteButton && !audioMuteButton.disabled)
-    || (virtualDiskDropZone && (virtualDiskDropZone.classList.contains('is-mounted') || virtualDiskDropZone.classList.contains('is-ready')))
-    || (bleMidiDisconnectButton && !bleMidiDisconnectButton.disabled)
-    || (linkEnableButton && /LINK ON/i.test(linkEnableButton.textContent))
-    || /已确认 DFU|已选择[:：]?|DFU 已连接|已自动连接|已连接：|正在擦除|正在写入|正在监听|正在进入|磁盘模式已就绪|虚拟磁盘已连接|BLE MIDI 已连接|WiFi 已连接/i.test(statusText),
-  );
-}
-
 function scheduleDockCollapse() {
   window.clearTimeout(dockCollapseTimer);
   if (!controlSystem || dockPointerInside || window.matchMedia('(hover: none)').matches) return;
-  if (hasDockActivity()) {
-    controlSystem.dataset.expanded = 'true';
-    return;
-  }
   dockCollapseTimer = window.setTimeout(() => {
-    if (!dockPointerInside && !hasDockActivity()) controlSystem.dataset.expanded = 'false';
-  }, 1150);
+    if (!dockPointerInside) controlSystem.dataset.expanded = 'false';
+  }, 1250);
 }
 
 controlSystem?.addEventListener('pointerenter', (event) => {
@@ -185,14 +194,6 @@ controlSystem?.addEventListener('pointerleave', (event) => {
   dockPointerInside = false;
   scheduleDockCollapse();
 });
-
-const dockActivityObserver = new MutationObserver(() => {
-  if (hasDockActivity()) controlSystem?.setAttribute('data-expanded', 'true');
-  else scheduleDockCollapse();
-});
-[dfuStatus, virtualDiskStatus, virtualDiskDropZone, serialStatus, audioStatus, audioMuteButton, bleLinkStatus, espWifiStatus, bleMidiDeviceName, linkEnableButton, monitorPanel]
-  .filter(Boolean)
-  .forEach((node) => dockActivityObserver.observe(node, { childList: true, subtree: true, characterData: true, attributes: true }));
 
 const DFU = {
   DNLOAD: 0x01,
@@ -452,7 +453,13 @@ function renderFirmwareCatalog() {
     grouped.get(name).push(entry);
   });
   diskFirmwareGroups = [...grouped.entries()]
-    .map(([name, entries]) => ({ name, entries }))
+    .map(([name, entries]) => ({
+      name,
+      entries: entries.sort((a, b) => (
+        String(b.buildDate || '').localeCompare(String(a.buildDate || ''))
+        || String(b.version || b.id || '').localeCompare(String(a.version || a.id || ''), undefined, { numeric: true, sensitivity: 'base' })
+      )),
+    }))
     .sort((a, b) => a.name.localeCompare(b.name));
   activeFirmwareGroupIndex = -1;
   firmwareModuleList.replaceChildren();
@@ -1627,6 +1634,8 @@ function applyAudioGain() {
 function updateAudioMuteButton() {
   audioMuteButton.classList.toggle('is-muted', audioMuted);
   audioMuteButton.setAttribute('aria-pressed', String(audioMuted));
+  audioMuteButton.setAttribute('aria-label', audioMuted ? '取消静音' : '静音');
+  audioMuteButton.setAttribute('title', audioMuted ? '取消静音' : '静音');
 }
 
 function updateAudioControls() {
@@ -3032,7 +3041,7 @@ if ('serial' in navigator) {
 }
 
 
-import('./space-scene.js?v=0.12.0').then(({ initSpaceScene }) => {
+import('./space-scene.js?v=0.13.0').then(({ initSpaceScene }) => {
   initSpaceScene({ worldTabs, activateTab });
 }).catch((error) => {
   console.error('3D scene failed to start:', error);
