@@ -1038,7 +1038,7 @@ body {
 
 .control-system {
   --dock-size: 48px;
-  --panel-size: min(345px, calc(100vw - 94px));
+  --panel-size: min(250px, calc(100vw - 94px));
   position: fixed;
   top: 50%;
   bottom: auto;
@@ -1287,7 +1287,7 @@ body {
 .horizon-brand span { position: relative; z-index: 1; }
 
 @media (max-width: 700px) {
-  .control-system { --dock-size: 44px; --panel-size: min(345px, calc(100vw - 78px)); top: 50%; bottom: auto; left: 8px; width: calc(var(--dock-size) + 8px + var(--panel-size)); gap: 8px; transform: translateY(-50%); }
+  .control-system { --dock-size: 44px; --panel-size: min(270px, calc(100vw - 78px)); top: 50%; bottom: auto; left: 8px; width: calc(var(--dock-size) + 8px + var(--panel-size)); gap: 8px; transform: translateY(-50%); }
   .command-dock { gap: 8px; width: var(--dock-size); flex-basis: var(--dock-size); padding: 7px 4px; border-radius: 17px; }
   .dock-item { width: 34px; height: 36px; min-height: 36px; }
   .command-rail { max-height: min(78dvh, calc(100dvh - 80px)); padding: 9px; border-radius: 16px; }
@@ -1310,4 +1310,222 @@ body {
 }
 @media (prefers-reduced-motion: reduce) {
   .dock-item, .command-rail, .world-mode-choice, .dock-tip { transition-duration: .01ms !important; }
+}
+
+/* Stable split dock: the three live controls and ten world shortcuts stay anchored. */
+.control-system {
+  height: min(700px, calc(100dvh - 76px));
+  display: block;
+  align-items: initial;
+  gap: 0;
+  transform: translateY(-50%);
+}
+.dock-stack {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  max-height: 100%;
+  overflow-y: auto;
+  overflow-x: visible;
+  scrollbar-width: none;
+  transform: translateY(-50%);
+  pointer-events: auto;
+}
+.dock-stack::-webkit-scrollbar { display: none; }
+.command-dock.command-dock-primary,
+.world-dock {
+  display: grid;
+  grid-template-columns: 1fr;
+  justify-items: center;
+  gap: 5px;
+  width: var(--dock-size);
+  padding: 6px 5px;
+  border: 1px solid rgba(210, 231, 255, .18);
+  border-radius: 19px;
+  background: linear-gradient(150deg, rgba(9, 14, 23, .92), rgba(3, 6, 12, .95));
+  box-shadow: inset 0 1px rgba(198,215,226,.06), 0 10px 26px rgba(0,0,0,.4);
+}
+.command-dock.command-dock-primary { flex: 0 0 auto; }
+.world-dock { gap: 3px; }
+.command-dock-primary .dock-item { width: 34px; height: 34px; min-height: 34px; }
+.world-dock-item { width: 34px; height: 29px; min-height: 29px; border-radius: 10px; }
+.world-dock-item svg { width: 20px; height: 20px; }
+.world-dock-item.is-focused { color: #a5e7ff; background: rgba(77, 171, 225, .16); box-shadow: 0 0 12px rgba(78, 169, 220, .26); }
+.command-rail {
+  position: absolute;
+  top: 50%;
+  left: calc(var(--dock-size) + 12px);
+  flex: none;
+  width: var(--panel-size);
+  max-width: var(--panel-size);
+  transform: translate(-15px, -50%) scale(.985);
+  transform-origin: left center;
+}
+.control-system[data-expanded="true"] .command-rail {
+  transform: translate(0, -50%) scale(1);
+}
+.control-system .update-stack { grid-template-columns: 1fr; gap: 8px; }
+.control-system .world-panel-disk { grid-template-columns: 1fr; gap: 7px; }
+.control-system .world-panel-disk .disk-actions { grid-template-columns: 1fr; }
+.control-system .disk-actions > .button:first-child { grid-column: auto; }
+.control-system .disk-firmware-picker { grid-column: auto; }
+.control-system .control-deck { display: flex; flex-direction: column; gap: 8px; }
+.control-system .control-deck .world-panel-audio { order: -1; grid-template-columns: 1fr; gap: 7px; }
+.control-system .control-deck .world-panel-audio .audio-actions { grid-template-columns: 1fr 1fr; }
+.control-system .world-panel-ble-link { grid-template-columns: 1fr; gap: 8px; }
+.control-system .world-panel { padding: 9px; }
+.control-system .world-panel h3 { font-size: 13px; margin-bottom: 4px; }
+.control-system .panel-signal { margin-bottom: 4px; }
+.control-system .panel-actions { margin-top: 7px !important; }
+.control-system .firmware-picker { margin-top: 7px; }
+
+.firmware-source-row { grid-template-columns: 30px minmax(0, 1fr) auto; }
+.firmware-cascade { position: relative; min-width: 0; }
+.firmware-cascade-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 7px;
+  width: 100%;
+  min-width: 0;
+  height: 29px;
+  padding: 0 8px;
+  border: 1px solid rgba(202, 211, 255, .16);
+  border-radius: 8px;
+  color: var(--text);
+  background: rgba(5, 7, 17, .72);
+  font: 8px var(--mono);
+  text-align: left;
+}
+.firmware-cascade-trigger:disabled { opacity: .55; cursor: not-allowed; }
+.firmware-cascade-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 32;
+  display: grid;
+  grid-template-columns: minmax(0, .92fr) minmax(0, 1.08fr);
+  width: max(100%, 285px);
+  max-height: 188px;
+  overflow: hidden;
+  border: 1px solid rgba(161, 197, 219, .26);
+  border-radius: 10px;
+  background: rgba(3, 8, 16, .97);
+  box-shadow: 0 14px 30px rgba(0,0,0,.58), inset 0 1px rgba(255,255,255,.05);
+  backdrop-filter: blur(14px);
+}
+.firmware-cascade-menu[hidden] { display: none; }
+.firmware-module-list,
+.firmware-version-list { min-width: 0; overflow: auto; padding: 4px; scrollbar-width: thin; }
+.firmware-module-list { border-right: 1px solid rgba(153, 187, 205, .15); }
+.firmware-module-option,
+.firmware-version-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  min-height: 27px;
+  padding: 5px 6px;
+  border: 0;
+  border-radius: 5px;
+  color: rgba(224, 237, 245, .8);
+  background: transparent;
+  font: 8px/1.25 var(--mono);
+  text-align: left;
+  cursor: pointer;
+}
+.firmware-module-option:hover,
+.firmware-module-option.is-active,
+.firmware-version-option:hover { color: #dff8ff; background: rgba(88, 166, 198, .17); }
+.firmware-menu-empty { display: block; padding: 8px 6px; color: var(--faint); font: 8px/1.4 var(--mono); }
+
+.world-label { appearance: none; -webkit-appearance: none; pointer-events: auto; cursor: pointer; }
+.world-label:hover { color: #fff; border-color: var(--world-color); filter: brightness(1.25); }
+.world-mode-selector {
+  display: flex;
+  flex-wrap: nowrap;
+  width: max-content;
+  max-width: calc(100vw - 70px);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.world-mode-selector::-webkit-scrollbar { display: none; }
+.world-mode-choice { flex: 0 0 27px; width: 27px; height: 28px; }
+
+.mini-map-toggle {
+  position: fixed;
+  top: 82px;
+  right: 18px;
+  z-index: 23;
+  display: grid;
+  place-items: center;
+  width: 35px;
+  height: 35px;
+  padding: 0;
+  border: 1px solid rgba(167, 206, 226, .28);
+  border-radius: 10px;
+  color: rgba(193, 229, 242, .78);
+  background: rgba(5, 11, 20, .72);
+  box-shadow: inset 0 1px rgba(255,255,255,.06), 0 8px 20px rgba(0,0,0,.32);
+  backdrop-filter: blur(10px);
+  cursor: pointer;
+}
+.mini-map-toggle svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.35; stroke-linecap: round; stroke-linejoin: round; }
+.mini-map-toggle.is-active { color: #b6efff; border-color: rgba(113, 208, 243, .58); box-shadow: 0 0 18px rgba(95, 202, 237, .2); }
+.mini-map-frame {
+  position: fixed;
+  top: 124px;
+  right: 18px;
+  z-index: 22;
+  width: 226px;
+  height: 214px;
+  overflow: hidden;
+  border: 1px solid rgba(155, 204, 225, .42);
+  border-radius: 14px;
+  background: rgba(3, 9, 18, .12);
+  box-shadow: inset 0 0 25px rgba(104, 193, 226, .1), 0 14px 35px rgba(0,0,0,.4);
+  backdrop-filter: blur(1px);
+  pointer-events: none;
+}
+.mini-map-frame[hidden] { display: none; }
+.mini-map-heading,
+.mini-map-footer,
+.mini-map-camera-label { position: absolute; z-index: 1; color: #c1e5f0; font: 7px var(--mono); letter-spacing: .12em; text-shadow: 0 1px 5px #02050a; }
+.mini-map-heading { top: 8px; left: 9px; right: 9px; display: flex; justify-content: space-between; }
+.mini-map-heading span:last-child { color: rgba(179, 211, 222, .62); }
+.mini-map-close { position: absolute; top: 3px; right: 5px; z-index: 2; width: 20px; height: 20px; padding: 0; border: 0; color: #bfd8e1; background: transparent; font: 16px/1 var(--sans); pointer-events: auto; cursor: pointer; }
+.mini-map-camera-label { right: 50%; bottom: 47%; color: #94ffe1; }
+.mini-map-footer { bottom: 8px; left: 9px; color: rgba(179, 211, 222, .68); }
+
+@media (max-width: 700px) {
+  .control-system { --dock-size: 42px; --panel-size: min(270px, calc(100vw - 68px)); left: 8px; width: calc(var(--dock-size) + 8px + var(--panel-size)); height: min(700px, calc(100dvh - 70px)); }
+  .dock-stack { gap: 8px; }
+  .command-dock.command-dock-primary, .world-dock { width: var(--dock-size); gap: 2px; padding: 5px 3px; border-radius: 15px; }
+  .command-dock-primary .dock-item { width: 32px; height: 31px; min-height: 31px; }
+  .world-dock-item { width: 32px; height: 25px; min-height: 25px; }
+  .world-dock-item svg { width: 18px; height: 18px; }
+  .command-rail { left: calc(var(--dock-size) + 8px); max-height: min(80dvh, calc(100dvh - 70px)); }
+  .scene-control-cluster { right: 8px; bottom: 8px; gap: 4px; max-width: calc(100vw - 16px); }
+  .world-mode-selector { max-width: calc(100vw - 64px); gap: 1px; padding: 3px; }
+  .world-mode-choice { flex-basis: 22px; width: 22px; height: 23px; }
+  .world-mode-choice svg { width: 17px; height: 17px; }
+  .scene-audio-control { width: 38px; height: 72px; }
+  .scene-sound-volume { top: 48px; width: 45px; }
+  .mini-map-toggle { top: 76px; right: 9px; width: 31px; height: 31px; }
+  .mini-map-frame { top: 114px; right: 9px; width: 190px; height: 180px; }
+}
+@media (max-width: 420px) {
+  .world-mode-choice { flex-basis: 19px; width: 19px; height: 21px; }
+  .world-mode-choice svg { width: 15px; height: 15px; }
+  .scene-audio-control { width: 34px; height: 68px; }
+  .scene-control-cluster { gap: 3px; }
+}
+@media (max-width: 700px) {
+  .firmware-cascade-menu { width: min(340px, calc(100vw - 90px)); }
 }

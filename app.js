@@ -7,8 +7,11 @@ const firmwareName = document.querySelector('#firmwareName');
 const bootloaderFile = document.querySelector('#bootloaderFile');
 const gohoBootloaderButton = document.querySelector('#gohoBootloaderButton');
 const bootloaderLocalButton = document.querySelector('#bootloaderLocalButton');
-const firmwareModuleSelect = document.querySelector('#firmwareModuleSelect');
-const firmwareVersionSelect = document.querySelector('#firmwareVersionSelect');
+const firmwareCascade = document.querySelector('#firmwareCascade');
+const firmwareCascadeButton = document.querySelector('#firmwareCascadeButton');
+const firmwareCascadeMenu = document.querySelector('#firmwareCascadeMenu');
+const firmwareModuleList = document.querySelector('#firmwareModuleList');
+const firmwareVersionMenu = document.querySelector('#firmwareVersionMenu');
 const firmwareLocalButton = document.querySelector('#firmwareLocalButton');
 const firmwareCatalogStatus = document.querySelector('#firmwareCatalogStatus');
 const serialButton = document.querySelector('#serialButton');
@@ -75,6 +78,12 @@ let dockHoverTarget;
 const worldTabs = Object.freeze({
   tools: 'update',
   eurorack: 'update',
+  pedal: 'usb',
+  firmware: 'update',
+  'usb-audio': 'usb',
+  'ble-midi': 'ble',
+  'ableton-link': 'ble',
+  software: 'ble',
   satellite: 'update',
   fx: 'usb',
   vst: 'usb',
@@ -205,8 +214,6 @@ const STM32_FLASH_START = 0x08000000;
 const STM32_H7_SECTOR_SIZE = 128 * 1024;
 const VIRTUAL_DISK_VOLUME_NAME = 'GOHO UPDATE';
 const VIRTUAL_DISK_COMMAND = 'XXX';
-const GOHO_USB_VENDOR_ID = 0x0483;
-const GOHO_USB_PRODUCT_ID = 0x4011;
 const VIRTUAL_DISK_FIRMWARE_NAME = 'UPDATE.BIN';
 // bootloader_no_wav: 1024 sectors - 11 FAT/root sectors - 1 README cluster.
 const VIRTUAL_DISK_MAX_FIRMWARE_BYTES = (1024 - 11 - 1) * 512;
@@ -217,6 +224,7 @@ const VIRTUAL_DISK_AUTO_SCAN_INTERVAL_MS = 1600;
 const VIRTUAL_DISK_HANDLE_DB = 'goho-university-device-handles';
 const VIRTUAL_DISK_HANDLE_STORE = 'handles';
 const VIRTUAL_DISK_HANDLE_KEY = 'goho-update-root';
+const GOHO_CDC_BINDING_STORAGE_KEY = 'goho-university-cdc-usb-id';
 const BLE_MIDI_SERVICE_UUID = '03b80e5a-ede8-4b33-a751-6ce34ec4c700';
 const BLE_MIDI_CHARACTERISTIC_UUID = '7772e5db-3868-4112-a1a9-f2669d106bf3';
 const LINK_BRIDGE_SERVICE_UUID = '9c5d3f2a-0d8e-4a0f-9a5d-4f7e9b0c22a0';
@@ -236,10 +244,16 @@ let dfuModeReady = false;
 let firmwareCatalog = { bootloaders: [], firmwares: [] };
 let diskFirmwareEntries = [];
 let diskFirmwareGroups = [];
+let activeFirmwareGroupIndex = -1;
+let firmwareCascadeCloseTimer;
 let serialPort;
 let serialWriter;
 let serialReader;
 let monitorRunning = false;
+let virtualDiskAckResolver;
+let virtualDiskAckTimer;
+let virtualDiskAckBuffer = '';
+const virtualDiskAckDecoder = new TextDecoder();
 let receivedChunks = [];
 let serialLogRefreshTimer;
 let serialLogTimestampSecond = -1;
@@ -319,6 +333,28 @@ function portName(port) {
   return vendor && product ? `CDC ${vendor}:${product}` : '系统串口';
 }
 
+function serialPortUsbIdentity(port) {
+  const info = port.getInfo();
+  return Number.isInteger(info.usbVendorId) && Number.isInteger(info.usbProductId)
+    ? { vendorId: info.usbVendorId, productId: info.usbProductId }
+    : undefined;
+}
+
+function readGohoCdcBinding() {
+  try {
+    const value = JSON.parse(localStorage.getItem(GOHO_CDC_BINDING_STORAGE_KEY) || 'null');
+    return Number.isInteger(value?.vendorId) && Number.isInteger(value?.productId) ? value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function rememberGohoCdcPort(port) {
+  const identity = serialPortUsbIdentity(port);
+  if (!identity) return;
+  try { localStorage.setItem(GOHO_CDC_BINDING_STORAGE_KEY, JSON.stringify(identity)); } catch { /* Optional browser-local shortcut. */ }
+}
+
 function updateFlashButton() {
   flashButton.disabled = flashing || !(dfuModeReady && selectedUsbDevice && selectedBootloader);
 }
@@ -347,7 +383,16 @@ function parseFlashAddress(value, fallback) {
 
 function catalogLabel(entry) {
   const name = entry.name || entry.id || '未命名固件';
-  return entry.version ? `${name} · ${entry.version}` : name;
+  const displayName = formatFirmwareName(name);
+  return entry.version ? `${displayName} · ${formatFirmwareName(entry.version)}` : displayName;
+}
+
+function formatFirmwareName(value) {
+  return String(value || '')
+    .replace(/[_\s-]*plus\b/gi, ' +')
+    .replace(/[_-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 function catalogSource(entry, kind) {
@@ -378,19 +423,17 @@ function localSource(file, kind) {
 function updateFirmwareSourceUi() {
   const diskSourceBusy = virtualDiskBusy || virtualDiskSourceLoading;
   const dfuLocked = !dfuModeReady || flashing;
-  const selectedModule = firmwareModuleSelect.value === ''
-    ? undefined
-    : diskFirmwareGroups[Number(firmwareModuleSelect.value)];
+  const diskLocked = !virtualDiskReady || diskSourceBusy || !diskFirmwareGroups.length;
   gohoBootloaderButton.disabled = dfuLocked || firmwareCatalog.bootloaders.length === 0;
   bootloaderLocalButton.disabled = dfuLocked;
   bootloaderFile.disabled = dfuLocked;
   gohoBootloaderButton.closest('.firmware-source-row')?.classList.toggle('is-disabled', dfuLocked);
-  firmwareModuleSelect.disabled = !virtualDiskReady || diskSourceBusy || diskFirmwareGroups.length === 0;
-  firmwareVersionSelect.disabled = !virtualDiskReady || diskSourceBusy || !selectedModule;
+  firmwareCascadeButton.disabled = diskLocked;
   firmwareLocalButton.disabled = !virtualDiskReady || diskSourceBusy;
   firmwareFile.disabled = !virtualDiskReady || diskSourceBusy;
   virtualDiskFile.disabled = !virtualDiskReady || diskSourceBusy;
-  firmwareModuleSelect.closest('.firmware-source-row')?.classList.toggle('is-disabled', !virtualDiskReady || diskSourceBusy);
+  firmwareCascade.closest('.firmware-source-row')?.classList.toggle('is-disabled', !virtualDiskReady || diskSourceBusy);
+  if (diskLocked) firmwareCascadeMenu.hidden = true;
   virtualDiskDropZone.classList.toggle('is-ready', virtualDiskReady && !diskSourceBusy);
   virtualDiskDropZone.setAttribute('aria-disabled', String(!virtualDiskReady || diskSourceBusy));
   firmwareName.textContent = selectedBootloader?.name || (dfuModeReady ? '选择 goho bootloader 或本地文件' : '等待 DFU 模式');
@@ -411,29 +454,71 @@ function renderFirmwareCatalog() {
   diskFirmwareGroups = [...grouped.entries()]
     .map(([name, entries]) => ({ name, entries }))
     .sort((a, b) => a.name.localeCompare(b.name));
-  firmwareModuleSelect.replaceChildren(new Option(
-    diskFirmwareGroups.length ? '选择模块…' : '没有在线 BIN APP',
-    '',
-  ));
+  activeFirmwareGroupIndex = -1;
+  firmwareModuleList.replaceChildren();
+  if (!diskFirmwareGroups.length) {
+    const empty = document.createElement('span');
+    empty.className = 'firmware-menu-empty';
+    empty.textContent = '没有在线 BIN APP';
+    firmwareModuleList.append(empty);
+  }
   diskFirmwareGroups.forEach((group, index) => {
-    firmwareModuleSelect.append(new Option(group.name, String(index)));
+    const option = document.createElement('button');
+    option.type = 'button';
+    option.className = 'firmware-module-option';
+    option.setAttribute('role', 'option');
+    option.setAttribute('aria-selected', 'false');
+    option.innerHTML = `<span></span><span aria-hidden="true">›</span>`;
+    option.firstElementChild.textContent = formatFirmwareName(group.name);
+    const reveal = () => renderFirmwareVersions(index);
+    option.addEventListener('pointerenter', reveal);
+    option.addEventListener('focus', reveal);
+    option.addEventListener('click', reveal);
+    firmwareModuleList.append(option);
   });
-  firmwareVersionSelect.replaceChildren(new Option('先选模块…', ''));
+  firmwareVersionMenu.replaceChildren();
+  const firstHint = document.createElement('span');
+  firstHint.className = 'firmware-menu-empty';
+  firstHint.textContent = diskFirmwareGroups.length ? '悬停或选择模块' : '没有版本';
+  firmwareVersionMenu.append(firstHint);
   firmwareCatalogStatus.textContent = `${diskFirmwareGroups.length} 个模块 · ${diskFirmwareEntries.length} 个版本`;
   updateFirmwareSourceUi();
 }
 
-function renderFirmwareVersions() {
-  const group = firmwareModuleSelect.value === ''
-    ? undefined
-    : diskFirmwareGroups[Number(firmwareModuleSelect.value)];
-  firmwareVersionSelect.replaceChildren(new Option(group ? '选择版本…' : '先选模块…', ''));
-  group?.entries.forEach((entry, index) => {
-    firmwareVersionSelect.append(new Option(entry.version || entry.id || '未命名版本', String(index)));
+function renderFirmwareVersions(groupIndex) {
+  const group = diskFirmwareGroups[groupIndex];
+  if (!group) return;
+  activeFirmwareGroupIndex = groupIndex;
+  firmwareCascadeMenu.hidden = false;
+  firmwareModuleList.querySelectorAll('.firmware-module-option').forEach((option, index) => {
+    const active = index === groupIndex;
+    option.classList.toggle('is-active', active);
+    option.setAttribute('aria-selected', String(active));
   });
-  firmwareVersionSelect.value = '';
-  updateFirmwareSourceUi();
+  firmwareVersionMenu.replaceChildren();
+  group.entries.forEach((entry) => {
+    const option = document.createElement('button');
+    option.type = 'button';
+    option.className = 'firmware-version-option';
+    option.setAttribute('role', 'menuitem');
+    option.textContent = formatFirmwareName(entry.version || entry.id || entry.file || '未命名版本');
+    option.addEventListener('click', () => {
+      firmwareCascadeMenu.hidden = true;
+      void writeOnlineDiskFirmware(entry);
+    });
+    firmwareVersionMenu.append(option);
+  });
 }
+
+firmwareCascadeButton.addEventListener('click', () => {
+  window.clearTimeout(firmwareCascadeCloseTimer);
+  firmwareCascadeMenu.hidden = !firmwareCascadeMenu.hidden;
+  if (!firmwareCascadeMenu.hidden && activeFirmwareGroupIndex >= 0) renderFirmwareVersions(activeFirmwareGroupIndex);
+});
+firmwareCascade.addEventListener('pointerleave', () => {
+  firmwareCascadeCloseTimer = window.setTimeout(() => { firmwareCascadeMenu.hidden = true; }, 180);
+});
+firmwareCascade.addEventListener('pointerenter', () => window.clearTimeout(firmwareCascadeCloseTimer));
 
 async function loadFirmwareCatalog() {
   try {
@@ -447,8 +532,8 @@ async function loadFirmwareCatalog() {
     renderFirmwareCatalog();
   } catch (error) {
     firmwareCatalogStatus.textContent = '在线列表不可用';
-    firmwareModuleSelect.replaceChildren(new Option('在线列表不可用', ''));
-    firmwareVersionSelect.replaceChildren(new Option('—', ''));
+    firmwareModuleList.replaceChildren(Object.assign(document.createElement('span'), { className: 'firmware-menu-empty', textContent: '在线列表不可用' }));
+    firmwareVersionMenu.replaceChildren(Object.assign(document.createElement('span'), { className: 'firmware-menu-empty', textContent: '—' }));
     diskFirmwareEntries = [];
     diskFirmwareGroups = [];
     updateFirmwareSourceUi();
@@ -477,13 +562,7 @@ firmwareLocalButton.addEventListener('click', () => {
   if (virtualDiskReady && !virtualDiskBusy && !virtualDiskSourceLoading) firmwareFile.click();
 });
 
-async function writeOnlineDiskFirmware() {
-  const group = firmwareModuleSelect.value === ''
-    ? undefined
-    : diskFirmwareGroups[Number(firmwareModuleSelect.value)];
-  const entry = firmwareVersionSelect.value === ''
-    ? undefined
-    : group?.entries[Number(firmwareVersionSelect.value)];
+async function writeOnlineDiskFirmware(entry) {
   if (!entry || !virtualDiskReady || virtualDiskBusy || virtualDiskSourceLoading) return;
   virtualDiskSourceLoading = true;
   updateFirmwareSourceUi();
@@ -501,16 +580,10 @@ async function writeOnlineDiskFirmware() {
   } catch (error) {
     setVirtualDiskStatus(`在线 APP 失败：${error.message || error}`);
   } finally {
-    firmwareVersionSelect.value = '';
     virtualDiskSourceLoading = false;
     updateFirmwareSourceUi();
   }
 }
-
-firmwareModuleSelect.addEventListener('change', renderFirmwareVersions);
-firmwareVersionSelect.addEventListener('change', () => {
-  void writeOnlineDiskFirmware();
-});
 
 function refreshLog() {
   if (serialLogRefreshTimer !== undefined) {
@@ -597,7 +670,8 @@ firmwareFile.addEventListener('change', async () => {
     setVirtualDiskStatus('虚拟磁盘 APP 只支持 .BIN 文件');
     return;
   }
-  firmwareVersionSelect.value = '';
+  activeFirmwareGroupIndex = -1;
+  firmwareCascadeMenu.hidden = true;
   await loadVirtualDiskFile(file);
 });
 
@@ -960,8 +1034,8 @@ function setVirtualDiskBindingPrompt(visible, label = '绑定 GOHO UPDATE') {
 function setVirtualDiskReady(ready) {
   virtualDiskReady = ready;
   if (!ready) {
-    firmwareModuleSelect.value = '';
-    renderFirmwareVersions();
+    activeFirmwareGroupIndex = -1;
+    firmwareCascadeMenu.hidden = true;
   }
   enterVirtualDiskButton.textContent = ready ? 'GOHO UPDATE 已连接' : '一键进入 GOHO UPDATE';
   enterVirtualDiskButton.disabled = ready || virtualDiskEntering;
@@ -1355,11 +1429,22 @@ async function sendVirtualDiskCommand() {
     throw new Error(`没有获得 ${VIRTUAL_DISK_VOLUME_NAME} 的读写权限`);
   }
   const bytes = new TextEncoder().encode(`${VIRTUAL_DISK_COMMAND}\r\n`);
-  await serialWriter.write(bytes);
+  const acknowledgement = waitForVirtualDiskAck();
+  try {
+    await serialWriter.write(bytes);
+  } catch (error) {
+    cancelVirtualDiskAckWait();
+    throw error;
+  }
   addBytes('>', bytes);
-  addMessage(`已发送 XXX，自动寻找 ${VIRTUAL_DISK_VOLUME_NAME}`);
+  const deviceAcceptedCommand = await acknowledgement;
+  addMessage(deviceAcceptedCommand
+    ? `设备确认 XXX，正在进入 ${VIRTUAL_DISK_VOLUME_NAME}`
+    : `已发送 XXX，但未收到设备确认；继续检测 ${VIRTUAL_DISK_VOLUME_NAME}`);
   if (!virtualDiskHandle) {
-    setVirtualDiskStatus(`设备正在进入 ${VIRTUAL_DISK_VOLUME_NAME}；首次使用请绑定一次设备`);
+    setVirtualDiskStatus(deviceAcceptedCommand
+      ? `设备已确认并正在进入 ${VIRTUAL_DISK_VOLUME_NAME}；首次使用请绑定一次设备`
+      : `已发送 XXX，未收到确认；请观察设备是否重启进入 ${VIRTUAL_DISK_VOLUME_NAME}`);
     setVirtualDiskBindingPrompt(true);
     return false;
   }
@@ -2665,7 +2750,25 @@ async function readSerial() {
     while (monitorRunning) {
       const { value, done } = await serialReader.read();
       if (done) break;
-      if (value) addBytes('<', value);
+      if (value) {
+        if (virtualDiskAckResolver) {
+          virtualDiskAckBuffer = `${virtualDiskAckBuffer}${virtualDiskAckDecoder.decode(value)}`.slice(-384);
+          if (/OK entering virtual disk/i.test(virtualDiskAckBuffer)) {
+            const resolve = virtualDiskAckResolver;
+            virtualDiskAckResolver = undefined;
+            window.clearTimeout(virtualDiskAckTimer);
+            virtualDiskAckTimer = undefined;
+            resolve(true);
+          } else if (/\bERR\b/i.test(virtualDiskAckBuffer)) {
+            const resolve = virtualDiskAckResolver;
+            virtualDiskAckResolver = undefined;
+            window.clearTimeout(virtualDiskAckTimer);
+            virtualDiskAckTimer = undefined;
+            resolve(false);
+          }
+        }
+        addBytes('<', value);
+      }
     }
   } catch (error) {
     if (monitorRunning) addMessage(`读取结束：${error.message}`);
@@ -2676,6 +2779,28 @@ async function readSerial() {
     monitorState.textContent = 'STOPPED';
     monitorState.style.color = 'var(--danger)';
   }
+}
+
+function waitForVirtualDiskAck(timeoutMs = 1400) {
+  window.clearTimeout(virtualDiskAckTimer);
+  virtualDiskAckBuffer = '';
+  virtualDiskAckDecoder.decode();
+  return new Promise((resolve) => {
+    virtualDiskAckResolver = resolve;
+    virtualDiskAckTimer = window.setTimeout(() => {
+      if (virtualDiskAckResolver !== resolve) return;
+      virtualDiskAckResolver = undefined;
+      virtualDiskAckTimer = undefined;
+      resolve(false);
+    }, timeoutMs);
+  });
+}
+
+function cancelVirtualDiskAckWait() {
+  window.clearTimeout(virtualDiskAckTimer);
+  virtualDiskAckTimer = undefined;
+  if (virtualDiskAckResolver) virtualDiskAckResolver(false);
+  virtualDiskAckResolver = undefined;
 }
 
 async function stopReading() {
@@ -2697,21 +2822,35 @@ function serialPortUsbId(port) {
 
 async function findAuthorizedGohoSerialPort() {
   const ports = await navigator.serial.getPorts();
+  const binding = readGohoCdcBinding();
+  if (binding) {
+    const boundPort = ports.find((port) => {
+      const identity = serialPortUsbIdentity(port);
+      return identity?.vendorId === binding.vendorId && identity?.productId === binding.productId;
+    });
+    if (boundPort) return boundPort;
+  }
   let usbDevices = [];
   if ('usb' in navigator) {
     try { usbDevices = await navigator.usb.getDevices(); } catch { /* WebUSB permission is optional. */ }
   }
-  const matches = ports.filter((port) => {
+  const namedGohoPort = ports.find((port) => {
     const info = port.getInfo();
     const usbDevice = usbDevices.find((device) => (
       device.vendorId === info.usbVendorId && device.productId === info.usbProductId
     ));
     const usbName = `${usbDevice?.manufacturerName || ''} ${usbDevice?.productName || ''}`;
-    const hasGohoName = /GOHO/i.test(usbName);
-    const hasGohoId = info.usbVendorId === GOHO_USB_VENDOR_ID && info.usbProductId === GOHO_USB_PRODUCT_ID;
-    return hasGohoName || hasGohoId;
+    return /GOHO/i.test(usbName);
   });
-  return matches[0];
+  if (namedGohoPort) {
+    rememberGohoCdcPort(namedGohoPort);
+    return namedGohoPort;
+  }
+  if (ports.length === 1) {
+    rememberGohoCdcPort(ports[0]);
+    return ports[0];
+  }
+  return undefined;
 }
 
 async function closeCurrentSerialPort() {
@@ -2743,17 +2882,20 @@ async function connectGohoSerialAutomatically() {
   if (!('serial' in navigator)) throw new Error(browserMessage('Web Serial'));
   let port = await findAuthorizedGohoSerialPort();
   if (!port) {
-    // The browser requires one user-approved chooser the first time. The
-    // filter keeps the chooser limited to the GOHO CDC VID/PID.
-    port = await navigator.serial.requestPort({
-      filters: [{ usbVendorId: GOHO_USB_VENDOR_ID, usbProductId: GOHO_USB_PRODUCT_ID }],
-    });
+    // Web Serial cannot enumerate or name unapproved devices. The first use
+    // must authorize the right CDC port; later clicks reuse this saved USB ID.
+    port = await navigator.serial.requestPort();
+    rememberGohoCdcPort(port);
   }
-  if (serialPort === port && serialWriter && serialPort.readable) return serialPort;
+  if (serialPort === port && serialWriter && serialPort.readable) {
+    if (!monitorRunning) void readSerial();
+    return serialPort;
+  }
   if (serialPort) await closeCurrentSerialPort();
   serialPort = port;
   if (!serialPort.readable) await serialPort.open({ baudRate: Number(baudRate.value) });
   serialWriter = serialPort.writable.getWriter();
+  rememberGohoCdcPort(serialPort);
   monitorPanel.hidden = false;
   serialButton.textContent = '断开串口';
   const usbId = serialPortUsbId(serialPort);
@@ -2767,14 +2909,17 @@ enterVirtualDiskButton.addEventListener('click', async () => {
   if (virtualDiskReady) return;
   virtualDiskEntering = true;
   enterVirtualDiskButton.disabled = true;
-  setVirtualDiskStatus('正在自动寻找名称含 GOHO 的 CDC 设备…');
+  setVirtualDiskStatus('正在连接已授权的 GOHO CDC…');
   try {
     if (await scanRememberedVirtualDisk() && virtualDiskReady) {
       setVirtualDiskStatus('已检测到手动进入的 GOHO UPDATE；未发送 CDC 命令');
       return;
     }
-    if (serialPort) {
-      setVirtualDiskStatus('正在断开网页 CDC…');
+    const webpageCdcAlreadyOpen = Boolean(serialPort && serialWriter && serialPort.readable);
+    if (webpageCdcAlreadyOpen) {
+      setVirtualDiskStatus('复用当前网页 CDC 连接并发送 XXX…');
+    } else if (serialPort) {
+      setVirtualDiskStatus('正在释放网页 CDC…');
       await closeCurrentSerialPort();
     }
     await connectGohoSerialAutomatically();
@@ -2814,6 +2959,7 @@ serialButton.addEventListener('click', async () => {
     // Always open the browser chooser so the user explicitly selects the device.
     // Do not silently open the first previously-authorized port from the list.
     serialPort = await navigator.serial.requestPort();
+    rememberGohoCdcPort(serialPort);
     await serialPort.open({ baudRate: Number(baudRate.value) });
     serialWriter = serialPort.writable.getWriter();
     monitorPanel.hidden = false;
@@ -2886,7 +3032,7 @@ if ('serial' in navigator) {
 }
 
 
-import('./space-scene.js?v=0.11.0').then(({ initSpaceScene }) => {
+import('./space-scene.js?v=0.12.0').then(({ initSpaceScene }) => {
   initSpaceScene({ worldTabs, activateTab });
 }).catch((error) => {
   console.error('3D scene failed to start:', error);
