@@ -10,7 +10,7 @@
     <title>GOHO University · Tools for Noise</title>
     <link rel="icon" type="image/png" href="./goho-cat.png" />
     <link rel="apple-touch-icon" href="./goho-cat.png" />
-    <link rel="stylesheet" href="./styles.css?v=0.11.0" />
+    <link rel="stylesheet" href="./styles.css?v=0.12.0" />
     <script type="importmap">
       {
         "imports": {
@@ -25,7 +25,7 @@
       <canvas id="backgroundCanvas" aria-hidden="true"></canvas>
       <canvas id="spaceCanvas" aria-hidden="true"></canvas>
       <div class="star-wash" aria-hidden="true"></div>
-      <div class="world-labels" id="worldLabels" aria-hidden="true"></div>
+      <div class="world-labels" id="worldLabels" role="group" aria-label="Celestial body focus targets"></div>
       <svg class="viewport-rim" viewBox="0 0 1600 72" preserveAspectRatio="none" aria-hidden="true">
         <defs>
           <linearGradient id="viewportMetal" x1="0" y1="0" x2="0" y2="1">
@@ -42,6 +42,16 @@
         <path class="viewport-bezel-glint" d="M0 0H1600V6H1474C1501 6 1518 15 1538 29C1555 41 1570 49 1600 50V56C1570 56 1555 50 1538 40C1518 28 1501 19 1474 19H126C99 19 82 28 62 40C45 50 30 56 0 56Z" />
         <path class="rim-inner" d="M0 56C30 56 45 50 62 40C82 28 99 19 126 19H1474C1501 19 1518 28 1538 40C1555 50 1570 56 1600 56" />
       </svg>
+
+      <button class="mini-map-toggle" id="miniMapToggle" type="button" aria-label="Open 3D star map" aria-pressed="false" title="3D star map">
+        <svg viewBox="0 0 28 28" aria-hidden="true"><path d="m14 3 10 5.5v11L14 25 4 19.5v-11L14 3Z"/><path d="m4.5 8.8 9.5 5.4 9.5-5.4M14 14.2V25M9 5.8l10 5.8"/><circle cx="14" cy="14" r="1.6"/></svg>
+      </button>
+      <aside class="mini-map-frame" id="miniMapFrame" aria-label="3D star map" hidden>
+        <div class="mini-map-heading"><span>3D MAP</span><span id="miniMapReadout">LOCAL SYSTEM</span></div>
+        <button class="mini-map-close" id="miniMapClose" type="button" aria-label="Close star map">×</button>
+        <span class="mini-map-camera-label">YOU</span>
+        <span class="mini-map-footer" id="miniMapModeLabel">GALAXY</span>
+      </aside>
 
       <div class="scene-control-cluster">
         <div class="world-mode-selector" id="worldModeSelector" role="group" aria-label="World display">
@@ -78,19 +88,23 @@
           <button class="world-mode-choice" type="button" data-world-mode="cinematic" aria-label="Cinematic space world" aria-pressed="false" title="Cinematic space">
             <svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="7"/><path d="M2.5 16c3.2-5.2 8.5-8.5 14.7-8.5 3.1 0 5.8.8 8.3 2.2M4 20h20M8 23h12"/><circle cx="20" cy="6" r="1"/></svg>
           </button>
+          <button class="world-mode-choice" type="button" data-world-mode="solar" aria-label="Solar system" aria-pressed="false" title="Solar system">
+            <svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="3.2"/><ellipse cx="14" cy="14" rx="10.8" ry="7.2" transform="rotate(-25 14 14)"/><ellipse cx="14" cy="14" rx="6.6" ry="4.1" transform="rotate(34 14 14)"/><circle cx="4.2" cy="10.2" r="1.2"/><circle cx="19.7" cy="7" r="1"/></svg>
+          </button>
         </div>
         <div class="scene-audio-control" aria-label="Space ambience controls">
           <button class="scene-sound-toggle is-muted" id="sceneSoundToggle" type="button" aria-label="Turn space sound on" aria-pressed="false" title="Space sound: off">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4" /></svg>
           </button>
-          <input class="scene-sound-volume" id="sceneSoundVolume" type="range" min="0" max="100" value="58" aria-label="Space sound volume" title="Space sound volume" />
+          <input class="scene-sound-volume" id="sceneSoundVolume" type="range" min="0" max="100" value="30" aria-label="Space sound volume" title="Space sound volume" />
         </div>
       </div>
 
       <main id="top" class="universe">
         <div class="flight-layout">
           <aside class="control-system" id="controlSystem" aria-label="GOHO device controls" data-expanded="false">
-            <nav class="command-dock" role="tablist" aria-label="Control stations">
+            <div class="dock-stack">
+            <nav class="command-dock command-dock-primary" role="tablist" aria-label="Main control stations">
               <button class="top-tab dock-item is-active" type="button" role="tab" data-tab-target="update" aria-controls="tools" aria-label="DFU and virtual disk" aria-selected="true" title="DFU / Virtual Disk">
                 <svg viewBox="0 0 28 28" aria-hidden="true"><path d="M8 4.5h12v6H8zM6 10.5h16v12H6z"/><path d="M14 20v-7m0 0-3 3m3-3 3 3M10 7.5h.01M14 7.5h.01M18 7.5h.01"/></svg>
                 <span class="dock-tip">UPDATE</span>
@@ -103,12 +117,20 @@
                 <svg viewBox="0 0 28 28" aria-hidden="true"><path d="M14 3v22l7-6-14-10 7-6v22L7 19 21 9l-7-6Z"/><path d="M3 14h2m18 0h2"/></svg>
                 <span class="dock-tip">MIDI</span>
               </button>
-              <button class="dock-item dock-placeholder" type="button" aria-label="Reserved control station" title="Reserved"><svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="9"/><path d="M5 14h18M14 5c3 3 3 15 0 18M14 5c-3 3-3 15 0 18"/></svg><span class="dock-tip">LINK</span></button>
-              <button class="dock-item dock-placeholder" type="button" aria-label="Reserved control station" title="Reserved"><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M4 8h20v12H4zM8 5h12v3M7 23h14M9 12h.01M14 12h.01M19 12h.01M9 16h.01M14 16h.01M19 16h.01"/></svg><span class="dock-tip">AUDIO</span></button>
-              <button class="dock-item dock-placeholder" type="button" aria-label="Reserved control station" title="Reserved"><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M5 23 14 5l9 18H5Z"/><path d="M14 11v5M14 19h.01"/></svg><span class="dock-tip">LAB</span></button>
-              <button class="dock-item dock-placeholder" type="button" aria-label="Reserved control station" title="Reserved"><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M4 20h20M6 17V9h16v8M9 9V6h10v3M8 22v2M20 22v2"/><circle cx="10" cy="13" r="1.5"/><circle cx="18" cy="13" r="1.5"/></svg><span class="dock-tip">TOOLS</span></button>
-              <button class="dock-item dock-placeholder" type="button" aria-label="Reserved control station" title="Reserved"><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M14 3v22M4 14h20M7 7l14 14M21 7 7 21"/><circle cx="14" cy="14" r="4"/></svg><span class="dock-tip">SYSTEM</span></button>
             </nav>
+            <nav class="world-dock" aria-label="Ten solar worlds">
+              <button class="dock-item world-dock-item" type="button" data-world-target="eurorack" aria-label="Eurorack" title="Eurorack"><svg viewBox="0 0 28 28" aria-hidden="true"><rect x="5" y="3.5" width="18" height="21" rx="2"/><path d="M9 8h10M9 12h10M9 16h10M9 20h4"/><circle cx="19" cy="20" r="1.1"/></svg><span class="dock-tip">EURORACK</span></button>
+              <button class="dock-item world-dock-item" type="button" data-world-target="pedal" aria-label="FX Pedal" title="FX Pedal"><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M7 4h14l3 17H4L7 4Z"/><circle cx="14" cy="12" r="3.2"/><path d="M11 20h6"/><circle cx="14" cy="7" r=".7"/></svg><span class="dock-tip">FX PEDAL</span></button>
+              <button class="dock-item world-dock-item" type="button" data-world-target="vst" aria-label="VST" title="VST"><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M3 14h4l3-7 5 14 4-11 2 4h4"/><circle cx="10" cy="7" r="1.2"/></svg><span class="dock-tip">VST</span></button>
+              <button class="dock-item world-dock-item" type="button" data-world-target="macos" aria-label="macOS App" title="macOS App"><svg viewBox="0 0 28 28" aria-hidden="true"><rect x="3.5" y="5" width="21" height="17" rx="2"/><path d="M4 9h20M8 7h.01M11 7h.01M14 7h.01M11 13h6M11 17h6"/></svg><span class="dock-tip">macOS APP</span></button>
+              <button class="dock-item world-dock-item" type="button" data-world-target="max" aria-label="Max MSP" title="Max MSP"><svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="7" cy="7" r="2"/><circle cx="21" cy="8" r="2"/><circle cx="10" cy="21" r="2"/><circle cx="21" cy="20" r="2"/><path d="m9 8 10-1M8 9l2 10m3 2 6-1M20 10l1 8"/></svg><span class="dock-tip">MAX / MSP</span></button>
+              <button class="dock-item world-dock-item" type="button" data-world-target="firmware" aria-label="Firmware" title="Firmware"><svg viewBox="0 0 28 28" aria-hidden="true"><rect x="7" y="7" width="14" height="14" rx="2"/><path d="M10 3v4m4-4v4m4-4v4m-8 14v4m4-4v4m4-4v4M3 10h4m-4 4h4m-4 4h4m14-8h4m-4 4h4m-4 4h4"/><path d="M11 11h6v6h-6z"/></svg><span class="dock-tip">FIRMWARE</span></button>
+              <button class="dock-item world-dock-item" type="button" data-world-target="usb-audio" aria-label="USB Audio" title="USB Audio"><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M4 11v6h4l6 4V7l-6 4H4Z"/><path d="M18 10c2 2 2 6 0 8m3-11c4 4 4 10 0 14"/></svg><span class="dock-tip">USB AUDIO</span></button>
+              <button class="dock-item world-dock-item" type="button" data-world-target="ble-midi" aria-label="BLE MIDI" title="BLE MIDI"><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M14 3v22l7-6-14-10 7-6v22L7 19 21 9l-7-6Z"/></svg><span class="dock-tip">BLE MIDI</span></button>
+              <button class="dock-item world-dock-item" type="button" data-world-target="ableton-link" aria-label="Ableton Link" title="Ableton Link"><svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="10" cy="14" r="7"/><circle cx="18" cy="14" r="7"/><path d="M10 14h8"/></svg><span class="dock-tip">ABLETON LINK</span></button>
+              <button class="dock-item world-dock-item" type="button" data-world-target="software" aria-label="Small Software" title="Small Software"><svg viewBox="0 0 28 28" aria-hidden="true"><rect x="4" y="5" width="20" height="18" rx="2"/><path d="m9 11 3 3-3 3m5 0h5"/></svg><span class="dock-tip">SMALL SOFTWARE</span></button>
+            </nav>
+            </div>
             <div class="command-rail" id="commandRail">
 
             <section class="tab-panel is-active" id="tools" role="tabpanel" data-tab-panel="update" aria-labelledby="update-tab-title">
@@ -151,8 +173,13 @@
                     <div class="firmware-picker firmware-sources disk-firmware-picker">
                       <div class="firmware-source-row">
                         <span class="firmware-source-label">APP</span>
-                        <select id="firmwareModuleSelect" aria-label="选择固件模块" disabled><option value="">进入磁盘模式后选择模块</option></select>
-                        <select id="firmwareVersionSelect" aria-label="选择固件版本" disabled><option value="">先选模块</option></select>
+                        <div class="firmware-cascade" id="firmwareCascade">
+                          <button class="firmware-cascade-trigger" id="firmwareCascadeButton" type="button" disabled><span>选择在线 APP</span><span aria-hidden="true">⌄</span></button>
+                          <div class="firmware-cascade-menu" id="firmwareCascadeMenu" hidden>
+                            <div class="firmware-module-list" id="firmwareModuleList" role="listbox" aria-label="固件模块"></div>
+                            <div class="firmware-version-list" id="firmwareVersionMenu" role="menu" aria-label="固件版本"><span class="firmware-menu-empty">悬停或选择模块</span></div>
+                          </div>
+                        </div>
                         <input id="firmwareFile" type="file" accept=".bin,.BIN" hidden disabled />
                         <button class="button button-secondary" id="firmwareLocalButton" type="button" disabled>本地</button>
                       </div>
@@ -310,6 +337,6 @@
       </div>
 
     </div>
-    <script src="./app.js?v=0.11.0" type="module"></script>
+    <script src="./app.js?v=0.12.0" type="module"></script>
   </body>
 </html>

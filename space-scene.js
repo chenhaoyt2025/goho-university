@@ -7,8 +7,9 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 
 const TAU = Math.PI * 2;
 const focusTabByKey = Object.freeze({
-  tools: 'update', eurorack: 'update', satellite: 'update',
-  fx: 'usb', vst: 'usb', max: 'ble', macos: 'ble', neutron: 'ble',
+  tools: 'update', eurorack: 'update', firmware: 'update', satellite: 'update',
+  fx: 'usb', pedal: 'usb', 'usb-audio': 'usb', vst: 'usb',
+  max: 'ble', macos: 'ble', neutron: 'ble', 'ble-midi': 'ble', 'ableton-link': 'ble', software: 'ble',
 });
 
 export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByKey } = {}) {
@@ -244,9 +245,9 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
   };
   // The deep background spans roughly ten times the previous radius (about
   // 1,000 times its 3D volume); interactive product systems stay close by.
-  addSphericalStars(starCount(28000, 15000), 5200, 5800, farStars, farStarColors);
-  addSphericalStars(starCount(14000, 7200), 1250, 4200, midStars, midStarColors);
-  addSphericalStars(starCount(1800, 900), 64, 380, nearDust, dustColors);
+  addSphericalStars(starCount(56000, 25000), 5200, 5800, farStars, farStarColors);
+  addSphericalStars(starCount(28000, 12000), 1250, 4200, midStars, midStarColors);
+  addSphericalStars(starCount(3200, 1400), 64, 380, nearDust, dustColors);
   const starGlow = makeGlowSprite();
   function addPointLayer(positions, colors, size, opacity, parent = scene) {
     const geometry = new THREE.BufferGeometry();
@@ -332,13 +333,14 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
   const nebula = new THREE.Group();
   const nebulaPlane = new THREE.PlaneGeometry(1, 1);
   const nebulaLayers = [
-    { direction: 128, distance: 920, height: 120, size: [470, 240], color: 0x8fa9ff, opacity: .18, rotation: [0, 0, -.13] },
-    { direction: -122, distance: 1120, height: -95, size: [410, 198], color: 0xd07db2, opacity: .12, rotation: [.08, .12, .36] },
-    { direction: 72, distance: 2600, height: -180, size: [1320, 680], color: 0x5e8eff, opacity: .1, rotation: [.32, -.2, -.68] },
-    { direction: -34, distance: 4800, height: 410, size: [2250, 1120], color: 0xff82c6, opacity: .08, rotation: [-.22, .45, .12] },
-    { direction: 146, distance: 7200, height: -650, size: [3000, 1380], color: 0x8b75ff, opacity: .09, rotation: [.4, -.55, .3] },
-    { direction: -145, distance: 9700, height: 1150, size: [3600, 1660], color: 0x5fbaff, opacity: .07, rotation: [-.48, .3, -.25] },
+    { key: 'orion-nebula', name: 'ORION NEBULA', direction: 128, distance: 920, height: 120, size: [470, 240], color: 0x8fa9ff, opacity: .18, rotation: [0, 0, -.13] },
+    { key: 'carina-nebula', name: 'CARINA NEBULA', direction: -122, distance: 1120, height: -95, size: [410, 198], color: 0xd07db2, opacity: .12, rotation: [.08, .12, .36] },
+    { key: 'eagle-nebula', name: 'EAGLE NEBULA', direction: 72, distance: 2600, height: -180, size: [1320, 680], color: 0x5e8eff, opacity: .1, rotation: [.32, -.2, -.68] },
+    { key: 'lagoon-nebula', name: 'LAGOON NEBULA', direction: -34, distance: 4800, height: 410, size: [2250, 1120], color: 0xff82c6, opacity: .08, rotation: [-.22, .45, .12] },
+    { key: 'crab-nebula', name: 'CRAB NEBULA', direction: 146, distance: 7200, height: -650, size: [3000, 1380], color: 0x8b75ff, opacity: .09, rotation: [.4, -.55, .3] },
+    { key: 'horsehead-nebula', name: 'HORSEHEAD NEBULA', direction: -145, distance: 9700, height: 1150, size: [3600, 1660], color: 0x5fbaff, opacity: .07, rotation: [-.48, .3, -.25] },
   ];
+  const nebulaFocusEntries = [];
   for (const layer of nebulaLayers) {
     const material = new THREE.MeshBasicMaterial({
       map: nebulaTexture,
@@ -354,6 +356,14 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     cloud.position.copy(worldPoint(layer.direction, layer.distance, layer.height));
     cloud.scale.set(layer.size[0], layer.size[1], 1);
     cloud.rotation.set(...layer.rotation);
+    cloud.userData.focusData = {
+      key: layer.key,
+      type: 'nebula',
+      object: cloud,
+      radius: Math.max(layer.size[0], layer.size[1]) * .35,
+      focusDistance: Math.max(180, layer.size[0] * .78),
+    };
+    nebulaFocusEntries.push({ name: layer.name, key: layer.key, root: cloud, focusData: cloud.userData.focusData, color: layer.color });
     nebula.add(cloud);
   }
   scene.add(nebula);
@@ -743,6 +753,116 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
 
   const worldGroups = [primary, euro, fx, vst, max, mac, neutron];
   const productWorlds = [...worldGroups, moon];
+  const solarRoot = new THREE.Group();
+  solarRoot.position.copy(sceneAnchor);
+  solarRoot.rotation.set(.19, -.16, .035);
+  solarRoot.visible = false;
+  scene.add(solarRoot);
+  const solarBodyMeshes = [];
+  const solarBodies = [];
+  const solarWorldsByKey = new Map();
+  const solarFocusEntries = [];
+  const solarWorldSpecs = [
+    { key: 'eurorack', label: 'EURORACK', radius: 1.5, orbit: 310, period: .241, palette: 'copper', color: 0xff9d6a },
+    { key: 'pedal', label: 'FX PEDAL', radius: 3.8, orbit: 470, period: .615, palette: 'moon', color: 0xff83be },
+    { key: 'vst', label: 'VST', radius: 4, orbit: 650, period: 1, palette: 'blue', color: 0x83bdff },
+    { key: 'macos', label: 'macOS APP', radius: 2.1, orbit: 910, period: 1.881, palette: 'copper', color: 0xd0a0ff },
+    { key: 'max', label: 'MAX / MSP', radius: 42, orbit: 1450, period: 11.86, palette: 'gas', gas: true, color: 0xe7b68d },
+    { key: 'firmware', label: 'FIRMWARE', radius: 36, orbit: 2150, period: 29.46, palette: 'gas', gas: true, rings: true, color: 0xe5d0a3 },
+    { key: 'usb-audio', label: 'USB AUDIO', radius: 16, orbit: 3000, period: 84.01, palette: 'ice', color: 0x84cfff },
+    { key: 'ble-midi', label: 'BLE MIDI', radius: 15, orbit: 3900, period: 164.8, palette: 'ice', color: 0x9fbaff },
+    { key: 'ableton-link', label: 'ABLETON LINK', radius: .9, orbit: 4900, period: 248.1, palette: 'moon', color: 0x81ead5 },
+    { key: 'software', label: 'SMALL SOFTWARE', radius: 1.2, orbit: 5700, period: 557, palette: 'copper', color: 0xffbc81 },
+  ];
+  const sunRadius = 105;
+  const solarSun = new THREE.Mesh(
+    new THREE.SphereGeometry(sunRadius, 96, 64),
+    new THREE.MeshBasicMaterial({ color: 0xffc16c }),
+  );
+  solarSun.userData.focusData = { key: 'sun', type: 'star', object: solarSun, radius: sunRadius, focusDistance: 340 };
+  solarRoot.add(solarSun);
+  const solarSunGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: starGlow, color: 0xffa448, transparent: true, opacity: .42, blending: THREE.AdditiveBlending, depthWrite: false }));
+  solarSunGlow.scale.set(300, 300, 1);
+  solarRoot.add(solarSunGlow);
+  const solarLight = new THREE.PointLight(0xffd4a0, 1700, 15000, 1.35);
+  solarRoot.add(solarLight);
+  const solarHitTarget = new THREE.Mesh(new THREE.SphereGeometry(sunRadius * 1.22, 24, 18), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide }));
+  solarHitTarget.userData.focusData = solarSun.userData.focusData;
+  solarRoot.add(solarHitTarget);
+  solarBodyMeshes.push(solarHitTarget);
+  solarFocusEntries.push({ name: 'SUN', key: 'sun', root: solarSun, focusData: solarSun.userData.focusData, color: 0xffb34e, lift: sunRadius * 1.35 });
+
+  const solarOrbitMaterial = new THREE.MeshBasicMaterial({ color: 0x91bad0, transparent: true, opacity: .14, side: THREE.DoubleSide, depthWrite: false });
+  for (const [index, spec] of solarWorldSpecs.entries()) {
+    const orbit = new THREE.Group();
+    const orbitLine = new THREE.Mesh(new THREE.RingGeometry(spec.orbit - 1.1, spec.orbit + 1.1, 192), solarOrbitMaterial);
+    orbitLine.rotation.x = Math.PI / 2;
+    solarRoot.add(orbitLine);
+    solarRoot.add(orbit);
+    const surface = makeSurfaceTexture(spec.gas ? 'gas' : 'rock', spec.palette, spec.radius > 15 ? 'hero' : 'standard');
+    const material = new THREE.MeshStandardMaterial({
+      map: surface,
+      roughness: spec.gas ? .73 : .88,
+      metalness: .02,
+      emissive: new THREE.Color(spec.color),
+      emissiveIntensity: .022,
+    });
+    const planetGroup = new THREE.Group();
+    planetGroup.position.x = spec.orbit;
+    const planet = new THREE.Mesh(new THREE.SphereGeometry(spec.radius, spec.radius > 20 ? 72 : 40, spec.radius > 20 ? 48 : 28), material);
+    planet.rotation.z = .18 + random() * .4;
+    planetGroup.add(planet);
+    if (spec.rings) {
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(spec.radius * 1.35, spec.radius * 2.25, 96),
+        new THREE.MeshBasicMaterial({ color: 0xb8b2a8, transparent: true, opacity: .38, side: THREE.DoubleSide, depthWrite: false }),
+      );
+      ring.rotation.x = Math.PI * .38;
+      planetGroup.add(ring);
+    }
+    const atmosphere = new THREE.Mesh(
+      new THREE.SphereGeometry(spec.radius * 1.045, 32, 24),
+      new THREE.MeshBasicMaterial({ color: spec.color, transparent: true, opacity: .1, side: THREE.BackSide, depthWrite: false, blending: THREE.AdditiveBlending }),
+    );
+    planetGroup.add(atmosphere);
+    const focusData = { key: spec.key, type: 'solar-planet', object: planetGroup, radius: spec.radius, focusDistance: Math.max(17, spec.radius * 3.7 + 5) };
+    planetGroup.userData.focusData = focusData;
+    planetGroup.userData.labelLift = Math.max(5, spec.radius * 1.35);
+    planetGroup.userData.orbit = orbit;
+    planetGroup.userData.orbitRate = TAU / (12 * 60 * 60 * spec.period);
+    planetGroup.userData.phase = index * .61 + .17;
+    orbit.rotation.y = planetGroup.userData.phase;
+    orbit.add(planetGroup);
+    const hitRadius = Math.max(12, spec.radius * 1.6);
+    const hitTarget = new THREE.Mesh(
+      new THREE.SphereGeometry(hitRadius, 20, 16),
+      new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide }),
+    );
+    hitTarget.userData.focusData = focusData;
+    planetGroup.add(hitTarget);
+    solarBodyMeshes.push(hitTarget);
+    const body = { ...spec, orbitGroup: orbit, object: planetGroup, focusData, hitTarget };
+    solarBodies.push(body);
+    solarWorldsByKey.set(spec.key, body);
+    solarFocusEntries.push({ name: spec.label, key: spec.key, root: planetGroup, focusData, color: spec.color, lift: planetGroup.userData.labelLift, solarOnly: true });
+  }
+  const galaxyNames = ['ANDROMEDA · M31', 'TRIANGULUM · M33', 'WHIRLPOOL · M51', 'SOMBRERO · M104', 'PINWHEEL · M101'];
+  const galaxyRadii = [1900, 1650, 1250, 980, 1180];
+  const galaxyFocusEntries = distantGalaxies.map((galaxy, index) => {
+    const key = `galaxy-${index + 1}`;
+    const radius = galaxyRadii[index];
+    const focusData = { key, type: 'galaxy', object: galaxy, radius, focusDistance: Math.max(900, radius * 1.05) };
+    galaxy.userData.focusData = focusData;
+    const hitTarget = new THREE.Mesh(
+      new THREE.SphereGeometry(Math.max(80, radius * .075), 20, 16),
+      new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide }),
+    );
+    hitTarget.userData.focusData = focusData;
+    galaxy.add(hitTarget);
+    bodyMeshes.push(hitTarget);
+    return { name: galaxyNames[index], key, root: galaxy, focusData, color: index === 0 ? 0x9bbcff : 0xbab1ff, cosmicOnly: true, lift: radius * .045 };
+  });
+  nebulaFocusEntries.forEach((entry) => bodyMeshes.push(entry.root));
   const clouds = worldGroups.map((body) => body.object.userData.cloudLayer).filter(Boolean);
   const worldModeButtons = Array.from(document.querySelectorAll('[data-world-mode]'));
   const worldLabelLayer = document.querySelector('#worldLabels');
@@ -754,7 +874,7 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
   const quantumRoots = [];
   const quantumOrbits = [];
   const labelEntries = [];
-  const worldModeKeys = ['galaxy', 'microbiology', 'quantum', 'matrix', 'wildlife', 'desk', 'synth', 'toybox', 'workshop', 'prehistoric', 'cinematic'];
+  const worldModeKeys = ['galaxy', 'microbiology', 'quantum', 'matrix', 'wildlife', 'desk', 'synth', 'toybox', 'workshop', 'prehistoric', 'cinematic', 'solar'];
 
   const biologicalPalette = {
     tools: [0x47bdf1, 0x8ce5f5], eurorack: [0xff9b5d, 0xffd08b],
@@ -1105,14 +1225,25 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     tools: 0x76dcff, eurorack: 0xffb17a, fx: 0xff83be, vst: 0xc0a5ff,
     max: 0x78f2d2, macos: 0x9bcaff, neutron: 0xff8ee1, satellite: 0xbad9ff,
   };
-  function addWorldLabel({ text, focusData, root, key, color, cosmicOnly = false, lift = 1 }) {
+  const worldDockButtons = Array.from(document.querySelectorAll('[data-world-target]'));
+  function setWorldShortcutFocus(key) {
+    worldDockButtons.forEach((button) => button.classList.toggle('is-focused', button.dataset.worldTarget === key));
+  }
+  function addWorldLabel({ text, focusData, root, key, color, cosmicOnly = false, solarOnly = false, productOnly = false, lift = 1 }) {
     if (!worldLabelLayer) return;
-    const element = document.createElement('div');
+    const element = document.createElement('button');
+    element.type = 'button';
     element.className = 'world-label';
     element.textContent = text;
+    element.setAttribute('aria-label', `Focus ${text}`);
     element.style.setProperty('--world-color', formatColor(color));
+    element.addEventListener('click', (event) => {
+      event.stopPropagation();
+      if (solarOnly) setWorldShortcutFocus(key);
+      focusObject(focusData);
+    });
     worldLabelLayer.append(element);
-    labelEntries.push({ element, focusData, root, key, cosmicOnly, lift });
+    labelEntries.push({ element, focusData, root, key, cosmicOnly, solarOnly, productOnly, lift });
   }
   productWorlds.forEach((body) => {
     const focusData = body.object.userData.focusData;
@@ -1122,15 +1253,131 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
       root: body.object,
       key: body.key,
       color: labelColors[body.key] || 0x90dfff,
+      productOnly: true,
       lift: body.radius,
     });
   });
   addWorldLabel({ text: 'STATION', focusData: station.userData.focusData, root: station, key: 'station', color: 0x92d9ff, cosmicOnly: true, lift: 7 });
   addWorldLabel({ text: 'BLACK HOLE', focusData: blackHole.group.userData.focusData, root: blackHole.group, key: 'blackhole', color: 0xffaa76, cosmicOnly: true, lift: 25 });
   ships.forEach((ship) => addWorldLabel({ text: ship.name.toUpperCase(), focusData: ship.data, root: ship.group, key: ship.name, color: 0x9bcfff, cosmicOnly: true, lift: 3 }));
+  galaxyFocusEntries.forEach((entry) => addWorldLabel(entry));
+  nebulaFocusEntries.forEach((entry) => addWorldLabel({ ...entry, cosmicOnly: true, lift: entry.root.scale.x * .2 }));
+  solarFocusEntries.forEach((entry) => addWorldLabel(entry));
 
   const baseBodyMeshes = bodyMeshes.slice();
-  const spaceVisuals = [stars, midStarsLayer, dust, ...distantGalaxies, nebula, ...productWorlds.map((body) => body.object), moonOrbit, belt, station, blackHole.group, ...ships.map((ship) => ship.group)];
+  const spaceBackdrop = [stars, midStarsLayer, dust, ...distantGalaxies, nebula];
+  const spaceObjects = [...productWorlds.map((body) => body.object), moonOrbit, belt, station, blackHole.group, ...ships.map((ship) => ship.group)];
+  const miniMapToggle = document.querySelector('#miniMapToggle');
+  const miniMapFrame = document.querySelector('#miniMapFrame');
+  const miniMapClose = document.querySelector('#miniMapClose');
+  const miniMapScene = new THREE.Scene();
+  miniMapScene.background = new THREE.Color(0x030914);
+  const miniMapCamera = new THREE.OrthographicCamera(-165, 165, 165, -165, .1, 900);
+  miniMapCamera.position.set(0, 195, 265);
+  miniMapCamera.lookAt(0, 0, 0);
+  const miniMapShell = new THREE.Mesh(
+    new THREE.SphereGeometry(153, 28, 18),
+    new THREE.MeshBasicMaterial({ color: 0x7ca4bd, wireframe: true, transparent: true, opacity: .12, depthWrite: false }),
+  );
+  miniMapScene.add(miniMapShell);
+  const miniMapStars = [];
+  for (let i = 0; i < 300; i += 1) {
+    const x = (Math.sin(i * 127.1) * 43758.5453 % 1) * 300;
+    const y = (Math.sin(i * 311.7 + 17) * 23421.631 % 1) * 260;
+    const z = (Math.sin(i * 74.7 + 43) * 11369.123 % 1) * 300;
+    miniMapStars.push(x, y, z);
+  }
+  const miniMapStarGeometry = new THREE.BufferGeometry();
+  miniMapStarGeometry.setAttribute('position', new THREE.Float32BufferAttribute(miniMapStars, 3));
+  miniMapScene.add(new THREE.Points(miniMapStarGeometry, new THREE.PointsMaterial({ color: 0x7e9db5, size: 1.3, transparent: true, opacity: .62, sizeAttenuation: false })));
+  const miniMapProductRoot = new THREE.Group();
+  const miniMapSolarRoot = new THREE.Group();
+  miniMapScene.add(miniMapProductRoot, miniMapSolarRoot);
+  const miniMapProductMarkers = productWorlds.map((body, index) => {
+    const colors = [0x76dcff, 0xffb17a, 0xff83be, 0xc0a5ff, 0x78f2d2, 0x9bcaff, 0xff8ee1, 0xbad9ff];
+    const marker = new THREE.Mesh(
+      new THREE.SphereGeometry(Math.max(2.1, Math.sqrt(body.radius) * .55), 16, 12),
+      new THREE.MeshBasicMaterial({ color: colors[index % colors.length] }),
+    );
+    miniMapProductRoot.add(marker);
+    return { body, marker };
+  });
+  const miniMapSolarMarkers = new Map();
+  const miniMapSolarSun = new THREE.Mesh(new THREE.SphereGeometry(4.8, 18, 14), new THREE.MeshBasicMaterial({ color: 0xffbd63 }));
+  miniMapSolarRoot.add(miniMapSolarSun);
+  const miniMapOrbitMaterial = new THREE.MeshBasicMaterial({ color: 0x95b7c8, transparent: true, opacity: .22, side: THREE.DoubleSide, depthWrite: false });
+  for (const body of solarBodies) {
+    const orbit = new THREE.Mesh(new THREE.RingGeometry(body.orbit * .024 - .24, body.orbit * .024 + .24, 112), miniMapOrbitMaterial);
+    orbit.rotation.x = Math.PI / 2;
+    miniMapSolarRoot.add(orbit);
+    const marker = new THREE.Mesh(
+      new THREE.SphereGeometry(Math.max(1.5, Math.sqrt(body.radius) * .72), 16, 12),
+      new THREE.MeshBasicMaterial({ color: body.color }),
+    );
+    miniMapSolarRoot.add(marker);
+    miniMapSolarMarkers.set(body.key, { body, marker });
+  }
+  const miniMapCameraMarker = new THREE.Mesh(new THREE.SphereGeometry(3.5, 14, 10), new THREE.MeshBasicMaterial({ color: 0x9dffe0 }));
+  miniMapScene.add(miniMapCameraMarker);
+  const miniMapCameraRing = new THREE.Mesh(new THREE.TorusGeometry(6, .65, 6, 24), new THREE.MeshBasicMaterial({ color: 0x79e9ce, transparent: true, opacity: .78 }));
+  miniMapCameraMarker.add(miniMapCameraRing);
+  const miniMapDirectionPositions = new Float32Array(6);
+  const miniMapDirectionGeometry = new THREE.BufferGeometry();
+  miniMapDirectionGeometry.setAttribute('position', new THREE.BufferAttribute(miniMapDirectionPositions, 3));
+  const miniMapDirection = new THREE.Line(miniMapDirectionGeometry, new THREE.LineBasicMaterial({ color: 0x75cfbd, transparent: true, opacity: .42 }));
+  miniMapDirection.frustumCulled = false;
+  miniMapScene.add(miniMapDirection);
+  const miniMapScratch = new THREE.Vector3();
+  const miniMapTargetScratch = new THREE.Vector3();
+  miniMapToggle?.addEventListener('click', () => {
+    const opened = miniMapFrame?.hidden;
+    if (!miniMapFrame) return;
+    miniMapFrame.hidden = !opened;
+    miniMapToggle.classList.toggle('is-active', opened);
+    miniMapToggle.setAttribute('aria-pressed', String(opened));
+    miniMapToggle.setAttribute('aria-label', opened ? 'Close 3D star map' : 'Open 3D star map');
+  });
+  miniMapClose?.addEventListener('click', () => {
+    if (miniMapFrame) miniMapFrame.hidden = true;
+    miniMapToggle?.classList.remove('is-active');
+    miniMapToggle?.setAttribute('aria-pressed', 'false');
+    miniMapToggle?.setAttribute('aria-label', 'Open 3D star map');
+  });
+  function renderMiniMap() {
+    if (!miniMapFrame || miniMapFrame.hidden) return;
+    const rect = miniMapFrame.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const aspect = rect.width / rect.height;
+    const height = 330;
+    miniMapCamera.left = -(height * aspect) / 2;
+    miniMapCamera.right = (height * aspect) / 2;
+    miniMapCamera.top = height / 2;
+    miniMapCamera.bottom = -height / 2;
+    miniMapCamera.updateProjectionMatrix();
+    const scale = worldMode === 'solar' ? .024 : .11;
+    for (const { body, marker } of miniMapProductMarkers) {
+      marker.position.copy(body.object.getWorldPosition(miniMapScratch).sub(sceneAnchor).multiplyScalar(.11));
+    }
+    miniMapProductRoot.visible = worldMode !== 'solar';
+    miniMapSolarRoot.visible = worldMode === 'solar';
+    for (const { body, marker } of miniMapSolarMarkers.values()) {
+      marker.position.copy(body.object.getWorldPosition(miniMapScratch).sub(sceneAnchor).multiplyScalar(.024));
+    }
+    miniMapCameraMarker.position.copy(camera.position).sub(sceneAnchor).multiplyScalar(scale).clampLength(0, 151);
+    const target = miniMapTargetScratch.copy(focusLookAt).sub(sceneAnchor).multiplyScalar(scale).clampLength(0, 151);
+    const positions = miniMapDirectionGeometry.attributes.position;
+    positions.setXYZ(0, miniMapCameraMarker.position.x, miniMapCameraMarker.position.y, miniMapCameraMarker.position.z);
+    positions.setXYZ(1, target.x, target.y, target.z);
+    positions.needsUpdate = true;
+    renderer.setRenderTarget(null);
+    renderer.setViewport(rect.left, window.innerHeight - rect.bottom, rect.width, rect.height);
+    renderer.setScissor(rect.left, window.innerHeight - rect.bottom, rect.width, rect.height);
+    renderer.setScissorTest(true);
+    renderer.clear(true, true, true);
+    renderer.render(miniMapScene, miniMapCamera);
+    renderer.setScissorTest(false);
+    renderer.setViewport(0, 0, window.innerWidth, window.innerHeight);
+  }
   let worldMode = 'galaxy';
   let audioContext;
   let audioMaster;
@@ -1138,7 +1385,8 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
   let audioEnabled = false;
   const soundButton = document.querySelector('#sceneSoundToggle');
   const soundVolumeSlider = document.querySelector('#sceneSoundVolume');
-  let soundLevel = Number(soundVolumeSlider?.value ?? 58) / 100;
+  let soundLevel = Number(soundVolumeSlider?.value ?? 30) / 100;
+  const ambientGainBoost = 6.3;
   soundVolumeSlider?.style.setProperty('--sound-level', `${soundLevel * 100}%`);
   function updateModeControl() {
     worldModeButtons.forEach((button) => {
@@ -1148,22 +1396,27 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     });
   }
   function setWorldMode(mode) {
+    const wasSolar = worldMode === 'solar';
     worldMode = worldModeKeys.includes(mode) ? mode : 'galaxy';
     const isCosmic = worldMode === 'galaxy' || worldMode === 'cinematic';
-    spaceVisuals.forEach((object) => { object.visible = isCosmic; });
+    const showSpaceBackdrop = isCosmic || worldMode === 'solar';
+    spaceBackdrop.forEach((object) => { object.visible = showSpaceBackdrop; });
+    spaceObjects.forEach((object) => { object.visible = isCosmic; });
+    solarRoot.visible = worldMode === 'solar';
     biologicalRoots.forEach((object) => { object.visible = worldMode === 'microbiology'; });
     quantumRoots.forEach((object) => { object.visible = worldMode === 'quantum'; });
     themeModes.forEach((mode) => {
       const themed = themedWorlds.get(mode);
       if (themed) themed.parent.visible = worldMode === mode;
     });
-    const activeMeshes = isCosmic ? baseBodyMeshes
+    const activeMeshes = worldMode === 'solar' ? solarBodyMeshes
+      : isCosmic ? baseBodyMeshes
       : worldMode === 'microbiology' ? biologicalBodyMeshes
         : worldMode === 'quantum' ? quantumBodyMeshes
           : themedWorlds.get(worldMode)?.meshes || baseBodyMeshes;
     bodyMeshes.splice(0, bodyMeshes.length, ...activeMeshes);
     const backgrounds = {
-      galaxy: [0x02040b, 0x030612, .00012], cinematic: [0x010207, 0x02040b, .0001],
+      galaxy: [0x02040b, 0x030612, .00012], cinematic: [0x010207, 0x02040b, .0001], solar: [0x02040b, 0x030612, .00012],
       microbiology: [0x06121a, 0x06121a, .00046], quantum: [0x0b071c, 0x0b071c, .00046],
       matrix: [0x010807, 0x03110a, .00022], wildlife: [0x08130d, 0x122015, .0002],
       desk: [0x080d14, 0x101723, .00025], synth: [0x0e0712, 0x140b1a, .00024],
@@ -1176,7 +1429,7 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     renderer.toneMappingExposure = worldMode === 'cinematic' ? 1.02 : worldMode === 'matrix' ? 1.08 : 1.18;
     bloom.strength = worldMode === 'cinematic' ? .2 : worldMode === 'matrix' ? .22 : .17;
     if (audioContext?.__padFilter) {
-      const cutoff = { galaxy: 390, cinematic: 300, microbiology: 480, quantum: 610, matrix: 320, wildlife: 520, desk: 430, synth: 560, toybox: 630, workshop: 370, prehistoric: 340 }[worldMode] || 390;
+      const cutoff = { galaxy: 390, cinematic: 300, solar: 390, microbiology: 480, quantum: 610, matrix: 320, wildlife: 520, desk: 430, synth: 560, toybox: 630, workshop: 370, prehistoric: 340 }[worldMode] || 390;
       audioContext.__padFilter.frequency.setTargetAtTime(cutoff, audioContext.currentTime, 1.8);
     }
     if (starWash) {
@@ -1196,22 +1449,64 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     }
     document.body.dataset.worldMode = worldMode;
     labelEntries.forEach((entry) => {
-      entry.element.hidden = entry.cosmicOnly && !isCosmic;
+      entry.element.hidden = (entry.cosmicOnly && !isCosmic)
+        || (entry.solarOnly && worldMode !== 'solar')
+        || (entry.productOnly && worldMode === 'solar');
     });
+    const miniMapReadout = document.querySelector('#miniMapReadout');
+    const miniMapModeLabel = document.querySelector('#miniMapModeLabel');
+    if (miniMapReadout) miniMapReadout.textContent = worldMode === 'solar' ? 'SOLAR SYSTEM' : 'LOCAL SYSTEM';
+    if (miniMapModeLabel) miniMapModeLabel.textContent = worldMode.toUpperCase();
+    if (worldMode === 'solar' && !wasSolar) {
+      focused = null;
+      externalViewActive = true;
+      externalViewDistance = 7600;
+      yaw = .36;
+      pitch = .23;
+      yawVelocity = -.0018;
+      pitchVelocity = 0;
+      setWorldShortcutFocus('');
+    } else if (worldMode !== 'solar' && wasSolar) {
+      focused = null;
+      externalViewActive = false;
+      yawVelocity = -.0085;
+      pitchVelocity = 0;
+      setWorldShortcutFocus('');
+    }
     updateModeControl();
   }
   worldModeButtons.forEach((button) => {
     button.addEventListener('click', () => setWorldMode(button.dataset.worldMode));
+  });
+  worldDockButtons.forEach((button) => {
+    button.addEventListener('click', () => {
+      const key = button.dataset.worldTarget;
+      const target = solarWorldsByKey.get(key);
+      if (!target) return;
+      setWorldMode('solar');
+      setWorldShortcutFocus(key);
+      focusObject(target.focusData);
+    });
   });
   setWorldMode('galaxy');
 
   function updateWorldLabels() {
     if (!worldLabelLayer) return;
     camera.updateMatrixWorld();
+    const dockRect = document.querySelector('.dock-stack')?.getBoundingClientRect();
+    const railRect = controlSystem?.dataset.expanded === 'true'
+      ? document.querySelector('#commandRail')?.getBoundingClientRect()
+      : undefined;
+    const labelOverlaps = (x, y, width) => {
+      const left = x - width * .5, right = x + width * .5;
+      const top = y - 12, bottom = y + 12;
+      return [dockRect, railRect].some((rect) => rect && right > rect.left && left < rect.right && bottom > rect.top && top < rect.bottom);
+    };
     for (const entry of labelEntries) {
       const isCosmic = worldMode === 'galaxy' || worldMode === 'cinematic';
-      if (entry.cosmicOnly && !isCosmic) continue;
+      if ((entry.cosmicOnly && !isCosmic) || (entry.solarOnly && worldMode !== 'solar') || (entry.productOnly && worldMode === 'solar')) continue;
       const root = entry.cosmicOnly ? entry.root
+        : entry.solarOnly ? entry.root
         : worldMode === 'microbiology' ? alternateWorlds.get(entry.key)?.biological
           : worldMode === 'quantum' ? alternateWorlds.get(entry.key)?.quantum
             : themedRootByMode.get(worldMode)?.get(entry.key) || entry.root;
@@ -1221,12 +1516,12 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
       labelPosition.y += offset;
       labelPosition.project(camera);
       const onScreen = labelPosition.z > -1 && labelPosition.z < 1 && Math.abs(labelPosition.x) < 1.12 && Math.abs(labelPosition.y) < 1.12;
-      entry.element.hidden = !onScreen || (entry.cosmicOnly && !isCosmic);
-      if (!onScreen) continue;
+      if (!onScreen) { entry.element.hidden = true; continue; }
       const x = (labelPosition.x * .5 + .5) * window.innerWidth;
       const y = (-labelPosition.y * .5 + .5) * window.innerHeight;
       entry.element.style.left = `${x.toFixed(1)}px`;
       entry.element.style.top = `${y.toFixed(1)}px`;
+      entry.element.hidden = labelOverlaps(x, y, 30 + entry.element.textContent.length * 6.8);
       entry.element.classList.toggle('is-selected', Boolean(focused && entry.focusData && focused.key === entry.focusData.key));
     }
   }
@@ -1299,7 +1594,7 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     audioContext.resume();
     const now = audioContext.currentTime;
     audioMaster.gain.cancelScheduledValues(now);
-    audioMaster.gain.setTargetAtTime(.96 * soundLevel, now, .65);
+    audioMaster.gain.setTargetAtTime(.96 * ambientGainBoost * soundLevel, now, .65);
     return true;
   }
 
@@ -1343,7 +1638,7 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     if (!audioContext || !audioMaster) return;
     const now = audioContext.currentTime;
     audioMaster.gain.cancelScheduledValues(now);
-    audioMaster.gain.setTargetAtTime(audioEnabled ? .96 * soundLevel : 0, now, .12);
+    audioMaster.gain.setTargetAtTime(audioEnabled ? .96 * ambientGainBoost * soundLevel : 0, now, .12);
   });
 
   function resize() {
@@ -1387,6 +1682,15 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     if (!data) {
       focused = null;
       externalViewActive = true;
+      setWorldShortcutFocus('');
+      if (worldMode === 'solar') {
+        externalViewDistance = 7600;
+        yaw = .36;
+        pitch = .23;
+        yawVelocity = -.0018;
+        pitchVelocity = 0;
+        return;
+      }
       const corner = [random() < .5 ? -1 : 1, random() < .5 ? -1 : 1, random() < .5 ? -1 : 1];
       externalCorner.set(corner[0] * externalViewHalfExtent, corner[1] * externalViewHalfExtent, corner[2] * externalViewHalfExtent).add(sceneAnchor);
       const offset = externalCorner.clone().sub(sceneAnchor).normalize();
@@ -1399,6 +1703,7 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     }
     externalViewActive = false;
     focused = data;
+    if (data.type === 'solar-planet') setWorldShortcutFocus(data.key);
     const center = data.object.getWorldPosition(vec3());
     const initialDirection = camera.position.clone().sub(center).normalize();
     yaw = Math.atan2(initialDirection.x, initialDirection.z);
@@ -1526,6 +1831,13 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
       const pulse = Math.sin(elapsed * .65 + body.radius) * .016;
       body.object.scale.setScalar(1 + pulse);
     }
+    if (worldMode === 'solar') {
+      solarSun.rotation.y += dt * .0009;
+      solarBodies.forEach((body) => {
+        body.orbitGroup.rotation.y += dt * body.object.userData.orbitRate;
+        body.object.rotation.y += dt * .006;
+      });
+    }
     clouds.forEach((cloud, index) => { cloud.rotation.y += dt * (.008 + index * .001); });
     moonOrbit.rotation.y += dt * moonOrbit.userData.orbitSpeed;
     belt.rotation.y += dt * .00125;
@@ -1564,6 +1876,7 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     targetForCamera(dt, elapsed);
     updateWorldLabels();
     composer.render(dt);
+    renderMiniMap();
     requestAnimationFrame(animate);
   }
   resize();
