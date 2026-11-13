@@ -158,6 +158,9 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     const texture = new THREE.CanvasTexture(source);
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.wrapS = THREE.RepeatWrapping;
+    texture.generateMipmaps = true;
+    texture.minFilter = THREE.LinearMipmapLinearFilter;
+    texture.magFilter = THREE.LinearFilter;
     texture.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
     surfaceTextureCache.set(cacheKey, texture);
     return texture;
@@ -393,6 +396,31 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
   const bodies = [];
   const bodyMeshes = [];
   const cloudMap = makeCloudTexture();
+  const planetLodLevels = [
+    { maxPixels: 16, width: 16, height: 12 },
+    { maxPixels: 58, width: 32, height: 24 },
+    { maxPixels: 180, width: 64, height: 48 },
+    { maxPixels: 520, width: 112, height: 80 },
+    { maxPixels: Infinity, width: 176, height: 120 },
+  ];
+  const planetGeometryCache = new Map();
+  const planetLodEntries = [];
+  const lodWorldPosition = new THREE.Vector3();
+  const lodViewPosition = new THREE.Vector3();
+  const lodWorldScale = new THREE.Vector3();
+  function planetGeometryForLevel(levelIndex) {
+    const { width, height } = planetLodLevels[levelIndex];
+    const key = `${width}x${height}`;
+    if (!planetGeometryCache.has(key)) planetGeometryCache.set(key, new THREE.SphereGeometry(1, width, height));
+    return planetGeometryCache.get(key);
+  }
+  function registerPlanetLod(mesh, radius, baseBumpScale = 0) {
+    const levelIndex = 2;
+    mesh.geometry = planetGeometryForLevel(levelIndex);
+    mesh.scale.setScalar(radius);
+    planetLodEntries.push({ mesh, radius, baseBumpScale, levelIndex });
+    return mesh;
+  }
 
   function addAtmosphere(parent, radius, color, intensity = 1) {
     const material = new THREE.ShaderMaterial({
@@ -404,7 +432,8 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     });
-    const shell = new THREE.Mesh(new THREE.SphereGeometry(radius * 1.026, 80, 56), material);
+    const shell = new THREE.Mesh(planetGeometryForLevel(2), material);
+    registerPlanetLod(shell, radius * 1.026);
     parent.add(shell);
     return shell;
   }
@@ -433,11 +462,12 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
       emissive: new THREE.Color(atmosphere),
       emissiveIntensity: .035,
     });
-    const planet = new THREE.Mesh(new THREE.SphereGeometry(radius, radius > 25 ? 128 : 88, radius > 25 ? 88 : 60), material);
+    const planet = new THREE.Mesh(planetGeometryForLevel(2), material);
+    registerPlanetLod(planet, radius, material.bumpScale);
     planet.rotation.z = .22 + random() * .35;
     group.add(planet);
     if (!gas && radius > 2) {
-      const clouds = new THREE.Mesh(new THREE.SphereGeometry(radius * 1.009, 80, 56), new THREE.MeshStandardMaterial({
+      const clouds = new THREE.Mesh(planetGeometryForLevel(2), new THREE.MeshStandardMaterial({
         map: cloudMap,
         transparent: true,
         opacity: .23,
@@ -445,6 +475,7 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
         metalness: 0,
         depthWrite: false,
       }));
+      registerPlanetLod(clouds, radius * 1.009);
       clouds.name = `${key}-clouds`;
       group.add(clouds);
       group.userData.cloudLayer = clouds;
@@ -776,9 +807,10 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
   ];
   const sunRadius = 105;
   const solarSun = new THREE.Mesh(
-    new THREE.SphereGeometry(sunRadius, 96, 64),
+    planetGeometryForLevel(2),
     new THREE.MeshBasicMaterial({ color: 0xffc16c }),
   );
+  registerPlanetLod(solarSun, sunRadius);
   solarSun.userData.focusData = { key: 'sun', type: 'star', object: solarSun, radius: sunRadius, focusDistance: 340 };
   solarRoot.add(solarSun);
   const solarSunGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: starGlow, color: 0xffa448, transparent: true, opacity: .42, blending: THREE.AdditiveBlending, depthWrite: false }));
@@ -809,7 +841,8 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     });
     const planetGroup = new THREE.Group();
     planetGroup.position.x = spec.orbit;
-    const planet = new THREE.Mesh(new THREE.SphereGeometry(spec.radius, spec.radius > 20 ? 72 : 40, spec.radius > 20 ? 48 : 28), material);
+    const planet = new THREE.Mesh(planetGeometryForLevel(2), material);
+    registerPlanetLod(planet, spec.radius);
     planet.rotation.z = .18 + random() * .4;
     planetGroup.add(planet);
     if (spec.rings) {
@@ -821,9 +854,10 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
       planetGroup.add(ring);
     }
     const atmosphere = new THREE.Mesh(
-      new THREE.SphereGeometry(spec.radius * 1.045, 32, 24),
+      planetGeometryForLevel(2),
       new THREE.MeshBasicMaterial({ color: spec.color, transparent: true, opacity: .1, side: THREE.BackSide, depthWrite: false, blending: THREE.AdditiveBlending }),
     );
+    registerPlanetLod(atmosphere, spec.radius * 1.045);
     planetGroup.add(atmosphere);
     const focusData = { key: spec.key, type: 'solar-planet', object: planetGroup, radius: spec.radius, focusDistance: Math.max(17, spec.radius * 3.7 + 5) };
     planetGroup.userData.focusData = focusData;
@@ -1274,11 +1308,33 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
   const miniMapCamera = new THREE.OrthographicCamera(-165, 165, 165, -165, .1, 900);
   miniMapCamera.position.set(0, 195, 265);
   miniMapCamera.lookAt(0, 0, 0);
-  const miniMapShell = new THREE.Mesh(
-    new THREE.SphereGeometry(153, 64, 48),
-    new THREE.MeshBasicMaterial({ color: 0x7ca4bd, wireframe: true, transparent: true, opacity: .12, depthWrite: false }),
-  );
-  miniMapScene.add(miniMapShell);
+  const miniMapGrid = new THREE.Group();
+  const miniMapGridMaterial = new THREE.LineBasicMaterial({ color: 0x7ca4bd, transparent: true, opacity: .14, depthWrite: false });
+  const miniMapGridRadius = 153;
+  const miniMapLongitudeCount = 12;
+  const miniMapLatitudeCount = 12;
+  for (let longitude = 0; longitude < miniMapLongitudeCount; longitude += 1) {
+    const angle = (longitude / miniMapLongitudeCount) * TAU;
+    const points = [];
+    for (let step = 0; step <= 64; step += 1) {
+      const latitude = -Math.PI / 2 + (step / 64) * Math.PI;
+      const ringRadius = Math.cos(latitude) * miniMapGridRadius;
+      points.push(new THREE.Vector3(Math.sin(angle) * ringRadius, Math.sin(latitude) * miniMapGridRadius, Math.cos(angle) * ringRadius));
+    }
+    miniMapGrid.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(points), miniMapGridMaterial));
+  }
+  for (let latitudeIndex = 0; latitudeIndex < miniMapLatitudeCount; latitudeIndex += 1) {
+    const latitude = -Math.PI / 2 + ((latitudeIndex + 1) / (miniMapLatitudeCount + 1)) * Math.PI;
+    const ringRadius = Math.cos(latitude) * miniMapGridRadius;
+    const height = Math.sin(latitude) * miniMapGridRadius;
+    const points = [];
+    for (let step = 0; step < 96; step += 1) {
+      const angle = (step / 96) * TAU;
+      points.push(new THREE.Vector3(Math.cos(angle) * ringRadius, height, Math.sin(angle) * ringRadius));
+    }
+    miniMapGrid.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(points), miniMapGridMaterial));
+  }
+  miniMapScene.add(miniMapGrid);
   const miniMapStars = [];
   for (let i = 0; i < 300; i += 1) {
     const x = (Math.sin(i * 127.1) * 43758.5453 % 1) * 300;
@@ -1632,6 +1688,37 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     bloom.setSize(width, height);
   }
 
+  function updatePlanetDetail() {
+    if (!planetLodEntries.length) return;
+    camera.updateMatrixWorld();
+    const viewHeight = Math.max(1, window.innerHeight);
+    const projectionScale = viewHeight / Math.tan(THREE.MathUtils.degToRad(camera.fov) * .5);
+    for (const entry of planetLodEntries) {
+      const { mesh } = entry;
+      mesh.getWorldPosition(lodWorldPosition);
+      mesh.getWorldScale(lodWorldScale);
+      lodViewPosition.copy(lodWorldPosition).applyMatrix4(camera.matrixWorldInverse);
+      const depth = Math.max(camera.near, -lodViewPosition.z);
+      const screenDiameter = Math.max(lodWorldScale.x, lodWorldScale.y, lodWorldScale.z) * projectionScale / depth;
+
+      // Switch by projected size, with a dead band around each threshold to
+      // prevent detail levels from flickering while the camera eases past it.
+      let level = entry.levelIndex;
+      while (level < planetLodLevels.length - 1 && screenDiameter > planetLodLevels[level].maxPixels * 1.14) level += 1;
+      while (level > 0 && screenDiameter < planetLodLevels[level - 1].maxPixels * .86) level -= 1;
+      if (level !== entry.levelIndex) {
+        mesh.geometry = planetGeometryForLevel(level);
+        entry.levelIndex = level;
+      }
+
+      if (entry.baseBumpScale && mesh.material.bumpMap) {
+        const detail = clamp((screenDiameter - 16) / 164, 0, 1);
+        const smoothDetail = detail * detail * (3 - 2 * detail);
+        mesh.material.bumpScale = entry.baseBumpScale * smoothDetail;
+      }
+    }
+  }
+
   function objectFocusData(object) {
     let current = object;
     while (current) {
@@ -1850,6 +1937,7 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
 
     ships.forEach((ship) => updateShip(ship, elapsed));
     targetForCamera(dt, elapsed);
+    updatePlanetDetail();
     updateWorldLabels();
     composer.render(dt);
     renderMiniMap();

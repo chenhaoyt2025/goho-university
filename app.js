@@ -424,17 +424,17 @@ function localSource(file, kind) {
 function updateFirmwareSourceUi() {
   const diskSourceBusy = virtualDiskBusy || virtualDiskSourceLoading;
   const dfuLocked = !dfuModeReady || flashing;
-  const diskLocked = !virtualDiskReady || diskSourceBusy || !diskFirmwareGroups.length;
+  const firmwareBrowseLocked = diskSourceBusy || !diskFirmwareGroups.length;
   gohoBootloaderButton.disabled = dfuLocked || firmwareCatalog.bootloaders.length === 0;
   bootloaderLocalButton.disabled = dfuLocked;
   bootloaderFile.disabled = dfuLocked;
   gohoBootloaderButton.closest('.firmware-source-row')?.classList.toggle('is-disabled', dfuLocked);
-  firmwareCascadeButton.disabled = diskLocked;
+  firmwareCascadeButton.disabled = firmwareBrowseLocked;
   firmwareLocalButton.disabled = !virtualDiskReady || diskSourceBusy;
   firmwareFile.disabled = !virtualDiskReady || diskSourceBusy;
   virtualDiskFile.disabled = !virtualDiskReady || diskSourceBusy;
-  firmwareCascade.closest('.firmware-source-row')?.classList.toggle('is-disabled', !virtualDiskReady || diskSourceBusy);
-  if (diskLocked) firmwareCascadeMenu.hidden = true;
+  firmwareCascade.closest('.firmware-source-row')?.classList.toggle('is-disabled', firmwareBrowseLocked);
+  if (diskSourceBusy) firmwareCascadeMenu.hidden = true;
   virtualDiskDropZone.classList.toggle('is-ready', virtualDiskReady && !diskSourceBusy);
   virtualDiskDropZone.setAttribute('aria-disabled', String(!virtualDiskReady || diskSourceBusy));
   firmwareName.textContent = selectedBootloader?.name || (dfuModeReady ? '选择 goho bootloader 或本地文件' : '等待 DFU 模式');
@@ -510,6 +510,10 @@ function renderFirmwareVersions(groupIndex) {
     option.setAttribute('role', 'menuitem');
     option.textContent = formatFirmwareName(entry.version || entry.id || entry.file || '未命名版本');
     option.addEventListener('click', () => {
+      if (!virtualDiskReady) {
+        setVirtualDiskStatus('进入 GOHO UPDATE 磁盘模式后才能烧录');
+        return;
+      }
       firmwareCascadeMenu.hidden = true;
       void writeOnlineDiskFirmware(entry);
     });
@@ -3041,7 +3045,7 @@ if ('serial' in navigator) {
 }
 
 
-import('./space-scene.js?v=0.13.0').then(({ initSpaceScene }) => {
+import('./space-scene.js?v=0.14.0').then(({ initSpaceScene }) => {
   initSpaceScene({ worldTabs, activateTab });
 }).catch((error) => {
   console.error('3D scene failed to start:', error);

@@ -10,7 +10,7 @@
     <title>GOHO University · Tools for Noise</title>
     <link rel="icon" type="image/png" href="./goho-cat.png" />
     <link rel="apple-touch-icon" href="./goho-cat.png" />
-    <link rel="stylesheet" href="./styles.css?v=0.13.0" />
+    <link rel="stylesheet" href="./styles.css?v=0.14.0" />
     <script type="importmap">
       {
         "imports": {
@@ -260,7 +260,7 @@
                     <label class="audio-reverb" for="audioRevSlider">REV <input id="audioRevSlider" type="range" min="0" max="100" value="0" /><output id="audioRevValue">0</output></label>
                     <div class="audio-volume">
                       <button class="button button-ghost audio-mute-button" id="audioMuteButton" type="button" aria-label="静音" aria-pressed="false" disabled>
-                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h4l5 4V6l-5 4H4Z"/><path class="audio-wave" d="M16 9c2 1.5 2 4.5 0 6"/><path class="audio-mute-slash" d="m16 8 5 8"/></svg>
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path class="audio-wave" d="M3 13h3l2-5 4 10 3-7 2 2h4"/><path class="audio-mute-slash" d="m16 8 5 8"/></svg>
                       </button>
                       <input id="audioVolume" type="range" min="0" max="100" value="33" aria-label="监听音量" />
                       <output id="audioVolumeValue">33%</output>
@@ -343,6 +343,6 @@
       </div>
 
     </div>
-    <script src="./app.js?v=0.13.0" type="module"></script>
+    <script src="./app.js?v=0.14.0" type="module"></script>
   </body>
 </html>
