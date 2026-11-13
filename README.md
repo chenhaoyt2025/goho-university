@@ -13,10 +13,11 @@ GOHO University 产品与在线硬件工具的第一版静态网页原型。
 - BLE MIDI：通过 Web Bluetooth 搜索“HOHO 蓝牙设备”，发送 MIDI Start/Stop、MIDI Clock 和 CC1 Tempo。
 - ESP32 Link 桥接：网页通过 BLE 读取/控制 ESP32 内部的 Ableton Link 状态；网页本身不是原生 Ableton Link Peer。
 - ESP32 WiFi 配置：可在 BLE 连接后扫描 WiFi、选择网络、输入密码并保存到 ESP32 NVS，设备随后自动尝试连接。
+- 3D 世界切换：宇宙、微生物、量子、Matrix、野生动物、工作桌、合成器、玩具、工作台、史前生态和电影感宇宙。
 
 > DFU 当前按项目现有 `dfu-util -a 0 -s 0x08000000:leave -D ...` 流程实现：支持 STM32 DfuSe 接口、Flash 擦除、分块写入、HEX 地址记录和完成后重启。实际硬件仍需连接测试；如果设备不是 STM32 DfuSe，需要单独适配协议。
 
-> 虚拟磁盘对应 `bootloader_no_wav/usb_msc_official.cc`：卷标是 `GOHO UPDATE`，FAT12 RAM disk 总容量 512 KiB，根目录用 `UPDATE.BIN` 写入；bootloader 接受任意 `.BIN` 但随后按 application vector table 校验，因此 bootloader + application combo 应继续使用 DFU，不要拖进虚拟磁盘。浏览器安全策略不允许网页枚举所有系统磁盘，所以首次仍需手动绑定一次；绑定句柄会保存在浏览器本地。
+> 虚拟磁盘对应 `bootloader_no_wav/usb_msc_official.cc`：卷标是 `GOHO UPDATE`，FAT12 RAM disk 总容量 512 KiB，根目录用 `UPDATE.BIN` 写入；bootloader 接受任意 `.BIN` 但随后按 application vector table 校验，因此 bootloader + application combo 应继续使用 DFU，不要拖进虚拟磁盘。浏览器安全策略不允许网页枚举所有系统磁盘，所以首次仍需手动绑定一次；绑定句柄保存在浏览器本地。之后网页每隔约 1.6 秒检查这个授权句柄，检测到手动进入或通过 CDC 进入的 `GOHO UPDATE` 后都会显示已连接。浏览器撤销读写授权时，需要重新授权。
 
 > ESP32 WiFi 配置通过现有 BLE MIDI Service 下的自定义 Link Bridge Characteristic 传输。当前协议没有强制 BLE 配对/加密，正式发布前不要把它当成高安全性的 WiFi 配网通道。
 
