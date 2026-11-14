@@ -169,7 +169,7 @@
                   <div class="panel-icon">↥</div>
                   <h3 id="dfu-title">DFU</h3>
                   <div class="firmware-picker firmware-sources">
-                    <div class="firmware-source-row">
+                    <div class="firmware-source-row" id="dfuBootloaderSourceRow">
                       <span class="firmware-source-label">BOOT</span>
                       <input id="bootloaderFile" type="file" accept=".bin,.hex,.BIN,.HEX" hidden disabled />
                       <div class="firmware-cascade bootloader-cascade">
@@ -177,6 +177,14 @@
                         <div class="firmware-cascade-menu bootloader-cascade-menu" id="bootloaderVersionMenu" role="menu" aria-label="GOHO bootloader versions" hidden></div>
                       </div>
                       <button class="button button-ghost" id="bootloaderLocalButton" type="button" disabled>本地</button>
+                    </div>
+                    <div class="firmware-source-row" id="dfuApplicationSourceRow" hidden>
+                      <span class="firmware-source-label">APP</span>
+                      <select id="dfuApplicationSelect" aria-label="DFU application firmware" disabled>
+                        <option value="">选择在线 APP</option>
+                      </select>
+                      <input id="dfuApplicationFile" type="file" accept=".bin,.hex,.BIN,.HEX" hidden disabled />
+                      <button class="button button-ghost" id="dfuApplicationLocalButton" type="button" disabled>本地</button>
                     </div>
                     <span id="firmwareName">等待 DFU 模式</span>
                   </div>
