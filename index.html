@@ -10,7 +10,7 @@
     <title>GOHO University · Tools for Noise</title>
     <link rel="icon" type="image/png" href="./goho-cat.png" />
     <link rel="apple-touch-icon" href="./goho-cat.png" />
-    <link rel="stylesheet" href="./styles.css?v=0.15.0" />
+    <link rel="stylesheet" href="./styles.css?v=0.16.0" />
     <script type="importmap">
       {
         "imports": {
@@ -178,7 +178,7 @@
                       <div class="firmware-source-row">
                         <span class="firmware-source-label">APP</span>
                         <div class="firmware-cascade" id="firmwareCascade">
-                          <button class="firmware-cascade-trigger" id="firmwareCascadeButton" type="button" disabled><span>选择在线 APP</span><span aria-hidden="true">⌄</span></button>
+                          <button class="firmware-cascade-trigger" id="firmwareCascadeButton" type="button" aria-haspopup="menu" aria-expanded="false" disabled><span>选择在线 APP</span><span aria-hidden="true">⌄</span></button>
                           <div class="firmware-cascade-menu" id="firmwareCascadeMenu" hidden>
                             <div class="firmware-module-list" id="firmwareModuleList" role="listbox" aria-label="固件模块"></div>
                             <div class="firmware-version-list" id="firmwareVersionMenu" role="menu" aria-label="固件版本"><span class="firmware-menu-empty">悬停或选择模块</span></div>
@@ -346,6 +346,6 @@
       </div>
 
     </div>
-    <script src="./app.js?v=0.15.0" type="module"></script>
+    <script src="./app.js?v=0.16.0" type="module"></script>
   </body>
 </html>

@@ -250,6 +250,8 @@ let diskFirmwareGroups = [];
 let activeFirmwareGroupIndex = -1;
 let firmwareCascadeCloseTimer;
 let bootloaderMenuCloseTimer;
+firmwareCascadeMenu.classList.add('is-floating');
+document.body.append(firmwareCascadeMenu);
 let serialPort;
 let serialWriter;
 let serialReader;
@@ -441,7 +443,7 @@ function updateFirmwareSourceUi() {
   firmwareFile.disabled = !virtualDiskReady || diskSourceBusy;
   virtualDiskFile.disabled = !virtualDiskReady || diskSourceBusy;
   firmwareCascade.closest('.firmware-source-row')?.classList.toggle('is-disabled', firmwareBrowseLocked);
-  if (diskSourceBusy) firmwareCascadeMenu.hidden = true;
+  if (diskSourceBusy) closeFirmwareCascadeMenu();
   virtualDiskDropZone.classList.toggle('is-ready', virtualDiskReady && !diskSourceBusy);
   virtualDiskDropZone.setAttribute('aria-disabled', String(!virtualDiskReady || diskSourceBusy));
   firmwareName.textContent = selectedBootloader?.name || (dfuModeReady ? '选择 goho bootloader 或本地文件' : '等待 DFU 模式');
@@ -543,11 +545,40 @@ function renderFirmwareCatalog() {
   updateFirmwareSourceUi();
 }
 
+function positionFirmwareCascadeMenu() {
+  if (firmwareCascadeMenu.hidden) return;
+  const anchor = firmwareCascadeButton.getBoundingClientRect();
+  const menu = firmwareCascadeMenu.getBoundingClientRect();
+  const viewportWidth = document.documentElement.clientWidth || window.innerWidth;
+  const viewportHeight = window.innerHeight;
+  const width = Math.min(menu.width || 340, viewportWidth - 16);
+  const height = Math.min(menu.height || 188, viewportHeight - 16);
+  const left = Math.max(8, Math.min(anchor.left, viewportWidth - width - 8));
+  const below = anchor.bottom + 5;
+  const top = below + height <= viewportHeight - 8
+    ? below
+    : Math.max(8, Math.min(anchor.top - height - 5, viewportHeight - height - 8));
+  firmwareCascadeMenu.style.left = `${left}px`;
+  firmwareCascadeMenu.style.top = `${top}px`;
+}
+
+function closeFirmwareCascadeMenu() {
+  window.clearTimeout(firmwareCascadeCloseTimer);
+  firmwareCascadeMenu.hidden = true;
+  firmwareCascadeButton.setAttribute('aria-expanded', 'false');
+}
+
+function scheduleFirmwareCascadeClose() {
+  window.clearTimeout(firmwareCascadeCloseTimer);
+  firmwareCascadeCloseTimer = window.setTimeout(closeFirmwareCascadeMenu, 180);
+}
+
 function renderFirmwareVersions(groupIndex) {
   const group = diskFirmwareGroups[groupIndex];
   if (!group) return;
   activeFirmwareGroupIndex = groupIndex;
   firmwareCascadeMenu.hidden = false;
+  firmwareCascadeButton.setAttribute('aria-expanded', 'true');
   firmwareModuleList.querySelectorAll('.firmware-module-option').forEach((option, index) => {
     const active = index === groupIndex;
     option.classList.toggle('is-active', active);
@@ -565,22 +596,29 @@ function renderFirmwareVersions(groupIndex) {
         setVirtualDiskStatus('进入 GOHO UPDATE 磁盘模式后才能烧录');
         return;
       }
-      firmwareCascadeMenu.hidden = true;
+      closeFirmwareCascadeMenu();
       void writeOnlineDiskFirmware(entry);
     });
     firmwareVersionMenu.append(option);
   });
+  positionFirmwareCascadeMenu();
 }
 
 firmwareCascadeButton.addEventListener('click', () => {
   window.clearTimeout(firmwareCascadeCloseTimer);
   firmwareCascadeMenu.hidden = !firmwareCascadeMenu.hidden;
-  if (!firmwareCascadeMenu.hidden && activeFirmwareGroupIndex >= 0) renderFirmwareVersions(activeFirmwareGroupIndex);
+  firmwareCascadeButton.setAttribute('aria-expanded', String(!firmwareCascadeMenu.hidden));
+  if (firmwareCascadeMenu.hidden) return;
+  if (activeFirmwareGroupIndex >= 0) renderFirmwareVersions(activeFirmwareGroupIndex);
+  else positionFirmwareCascadeMenu();
 });
-firmwareCascade.addEventListener('pointerleave', () => {
-  firmwareCascadeCloseTimer = window.setTimeout(() => { firmwareCascadeMenu.hidden = true; }, 180);
-});
+firmwareCascade.addEventListener('pointerleave', scheduleFirmwareCascadeClose);
 firmwareCascade.addEventListener('pointerenter', () => window.clearTimeout(firmwareCascadeCloseTimer));
+firmwareCascadeMenu.addEventListener('pointerenter', () => window.clearTimeout(firmwareCascadeCloseTimer));
+firmwareCascadeMenu.addEventListener('pointerleave', scheduleFirmwareCascadeClose);
+const repositionFirmwareCascadeMenu = () => positionFirmwareCascadeMenu();
+window.addEventListener('resize', repositionFirmwareCascadeMenu, { passive: true });
+window.addEventListener('scroll', repositionFirmwareCascadeMenu, { passive: true, capture: true });
 
 async function loadFirmwareCatalog() {
   try {
@@ -740,7 +778,7 @@ firmwareFile.addEventListener('change', async () => {
     return;
   }
   activeFirmwareGroupIndex = -1;
-  firmwareCascadeMenu.hidden = true;
+  closeFirmwareCascadeMenu();
   await loadVirtualDiskFile(file);
 });
 
@@ -1104,7 +1142,7 @@ function setVirtualDiskReady(ready) {
   virtualDiskReady = ready;
   if (!ready) {
     activeFirmwareGroupIndex = -1;
-    firmwareCascadeMenu.hidden = true;
+    closeFirmwareCascadeMenu();
   }
   enterVirtualDiskButton.textContent = ready ? 'GOHO UPDATE 已连接' : '一键进入 GOHO UPDATE';
   enterVirtualDiskButton.disabled = ready || virtualDiskEntering;

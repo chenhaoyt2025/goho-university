@@ -1588,6 +1588,14 @@ body {
   grid-template-rows: minmax(0, 1fr);
   contain: layout paint;
 }
+.firmware-cascade-menu.is-floating {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 1000;
+  width: min(340px, calc(100vw - 16px));
+  max-width: calc(100vw - 16px);
+}
 .firmware-module-list,
 .firmware-version-list { min-height: 0; max-height: 100%; overscroll-behavior: contain; }
 
@@ -1621,6 +1629,7 @@ body {
   letter-spacing: .08em;
 }
 .control-system .audio-volume { grid-column: 1 / -1; }
+.control-system .audio-volume > .audio-mute-button { grid-column: auto; }
 .control-system .audio-reverb input,
 .control-system .audio-volume input { width: 100%; min-width: 0; margin: 0; accent-color: var(--cyan); }
 .control-system .audio-reverb output,
@@ -1648,6 +1657,13 @@ body {
 .audio-mute-button.is-muted .audio-mute-slash { display: block; }
 .control-system .audio-mute-button.is-muted { color: rgba(216, 168, 131, .56); border-color: rgba(203, 151, 117, .13); background: rgba(15, 10, 9, .46); box-shadow: none; }
 .control-system .audio-mute-button:disabled { opacity: 1; }
+
+.control-system .world-panel-dfu > #flashProgress,
+.control-system .disk-actions > #virtualDiskProgress {
+  width: calc(100% + 18px);
+  max-width: none;
+  margin-left: -9px;
+}
 
 @media (max-width: 700px) {
   .fullscreen-toggle { top: 9px; left: 9px; width: 31px; height: 31px; }
