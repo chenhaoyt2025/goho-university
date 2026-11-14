@@ -1415,12 +1415,225 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
   let audioContext;
   let audioMaster;
   let ambientNodes = [];
+  let ambientAudioGraph;
   let audioEnabled = false;
+  let ambientStopToken = 0;
   const soundButton = document.querySelector('#sceneSoundToggle');
   const soundVolumeSlider = document.querySelector('#sceneSoundVolume');
-  let soundLevel = Number(soundVolumeSlider?.value ?? 30) / 100;
-  const ambientGainBoost = 6.3;
+  const giftPatchToggle = document.querySelector('#giftPatchToggle');
+  const giftPatcher = document.querySelector('#giftPatcher');
+  const giftCloseButton = document.querySelector('#giftCloseButton');
+  const giftClearCables = document.querySelector('#giftClearCables');
+  const giftModuleSurface = document.querySelector('#giftModuleSurface');
+  const giftKnobLayer = document.querySelector('#giftKnobLayer');
+  const giftPortLayer = document.querySelector('#giftPortLayer');
+  const giftCableLayer = document.querySelector('#giftCableLayer');
+  const giftParamReadout = document.querySelector('#giftParamReadout');
+  let soundLevel = Number(soundVolumeSlider?.value ?? 50) / 100;
+  const ambientGainBoost = 8;
+  const giftParameters = [
+    { key: 'freq', label: 'FREQ', x: 206.5, y: 220.5, diameter: 91, initial: .5 },
+    { key: 'tone', label: 'TONE', x: 295.5, y: 416, diameter: 124, initial: .5 },
+    { key: 'env', label: 'ENV', x: 536, y: 470, diameter: 104, initial: .24 },
+    { key: 'pos', label: 'POS', x: 362.5, y: 652.5, diameter: 112, initial: .5 },
+    { key: 'size', label: 'SIZE', x: 596, y: 705.5, diameter: 105, initial: .43 },
+    { key: 'density', label: 'DENS', x: 540.5, y: 941, diameter: 166, initial: .82 },
+    { key: 't1', label: 'T1', x: 704, y: 379.5, diameter: 69, initial: .58, small: true },
+    { key: 'wetDry', label: 'W/D', x: 769.5, y: 597.5, diameter: 70, initial: .4, small: true },
+    { key: 'width', label: 'WIDTH', x: 200, y: 696.5, diameter: 69, initial: .55, small: true },
+    { key: 't2', label: 'T2', x: 882, y: 782.5, diameter: 65, initial: .55, small: true },
+    { key: 'feedback', label: 'FB', x: 882.5, y: 930.5, diameter: 67, initial: .18, small: true },
+    { key: 'reverb', label: 'REVB', x: 882, y: 1080, diameter: 69, initial: .28, small: true },
+    { key: 'drift', label: 'DRIFT', x: 277.5, y: 1030, diameter: 70, initial: .27, small: true },
+  ];
+  const giftParameterValues = new Map(giftParameters.map((parameter) => [parameter.key, parameter.initial]));
+  const giftKnobButtons = new Map();
+  const giftCables = [];
+  let giftCableDraft;
+  const giftPorts = [
+    { id: 'in-l', direction: 'input', label: 'IN L', x: 205, y: 1247 },
+    { id: 'in-r', direction: 'input', label: 'IN R', x: 338, y: 1247 },
+    { id: 'out-l', direction: 'output', label: 'OUT L', x: 751, y: 1247 },
+    { id: 'out-r', direction: 'output', label: 'OUT R', x: 884, y: 1247 },
+  ];
+  const giftPortButtons = new Map();
+  const giftCableColors = ['#60d9d3', '#e2b864', '#a995ff', '#ef8baf'];
+  const giftSvgNamespace = 'http://www.w3.org/2000/svg';
   soundVolumeSlider?.style.setProperty('--sound-level', `${soundLevel * 100}%`);
+
+  function giftParameterText(parameter, value) {
+    const modeCutoff = ambientAudioGraph?.modeCutoff || 390;
+    if (parameter.key === 'freq') return `${Math.round(modeCutoff * Math.pow(18, value - .5))} HZ`;
+    if (parameter.key === 'tone') return `${(55 * Math.pow(2, (value - .5) * 2.4)).toFixed(1)} HZ`;
+    if (parameter.key === 't1') return `${(.055 * Math.pow(2, (value - .58) * 3.6)).toFixed(2)} HZ`;
+    if (parameter.key === 't2') return `${(.013 * Math.pow(2, (value - .55) * 3.6)).toFixed(3)} HZ`;
+    if (parameter.key === 'size') return `${(.08 + value * .48).toFixed(2)} S`;
+    if (parameter.key === 'pos') return value < .49 ? `${Math.round((.5 - value) * 200)}% L` : `${Math.round((value - .5) * 200)}% R`;
+    if (parameter.key === 'density') return `${1 + Math.round(value * 4)} VOICES`;
+    if (parameter.key === 'width') return `${Math.round(value * 36)} CENT`;
+    if (parameter.key === 'feedback') return `${Math.round((.04 + value * .6) * 100)}%`;
+    if (parameter.key === 'reverb' || parameter.key === 'wetDry' || parameter.key === 'env' || parameter.key === 'drift') return `${Math.round(value * 100)}%`;
+    return String(Math.round(value * 100));
+  }
+
+  function updateGiftKnobUi(parameter, value, knob) {
+    const angle = -135 + value * 270;
+    knob.style.setProperty('--knob-angle', `${angle}deg`);
+    knob.setAttribute('aria-valuenow', String(Math.round(value * 100)));
+    knob.setAttribute('aria-valuetext', giftParameterText(parameter, value));
+    knob.title = `${parameter.label} · ${giftParameterText(parameter, value)}`;
+    if (giftParamReadout) giftParamReadout.textContent = `${parameter.label}  ${giftParameterText(parameter, value)}`;
+  }
+
+  function setGiftParameter(parameter, value, knob) {
+    const normalized = Math.max(0, Math.min(1, value));
+    giftParameterValues.set(parameter.key, normalized);
+    updateGiftKnobUi(parameter, normalized, knob);
+    applyAmbientPatchParameters();
+  }
+
+  if (giftKnobLayer) {
+    for (const parameter of giftParameters) {
+      const knob = document.createElement('button');
+      knob.type = 'button';
+      knob.className = `gift-knob${parameter.small ? ' is-small' : ''}`;
+      knob.setAttribute('role', 'slider');
+      knob.setAttribute('aria-label', parameter.label);
+      knob.setAttribute('aria-valuemin', '0');
+      knob.setAttribute('aria-valuemax', '100');
+      knob.style.left = `${(parameter.x / 1086) * 100}%`;
+      knob.style.top = `${(parameter.y / 1448) * 100}%`;
+      knob.style.width = `${(parameter.diameter * .82 / 1086) * 100}%`;
+      knob.style.height = `${(parameter.diameter * .82 / 1448) * 100}%`;
+      knob.addEventListener('pointerdown', (event) => {
+        if (event.pointerType === 'mouse' && event.button !== 0) return;
+        event.preventDefault();
+        knob.setPointerCapture(event.pointerId);
+        knob.dataset.dragPointer = String(event.pointerId);
+        knob.dataset.dragY = String(event.clientY);
+        knob.dataset.dragValue = String(giftParameterValues.get(parameter.key));
+      });
+      knob.addEventListener('pointermove', (event) => {
+        if (knob.dataset.dragPointer !== String(event.pointerId)) return;
+        const precision = event.shiftKey ? 520 : 150;
+        const delta = (Number(knob.dataset.dragY) - event.clientY) / precision;
+        setGiftParameter(parameter, Number(knob.dataset.dragValue) + delta, knob);
+      });
+      const endKnobDrag = (event) => {
+        if (knob.dataset.dragPointer !== String(event.pointerId)) return;
+        delete knob.dataset.dragPointer;
+        if (knob.hasPointerCapture(event.pointerId)) knob.releasePointerCapture(event.pointerId);
+      };
+      knob.addEventListener('pointerup', endKnobDrag);
+      knob.addEventListener('pointercancel', endKnobDrag);
+      knob.addEventListener('dblclick', () => setGiftParameter(parameter, parameter.initial, knob));
+      knob.addEventListener('keydown', (event) => {
+        const steps = event.shiftKey ? .01 : .04;
+        if (event.key === 'ArrowUp' || event.key === 'ArrowRight') setGiftParameter(parameter, giftParameterValues.get(parameter.key) + steps, knob);
+        else if (event.key === 'ArrowDown' || event.key === 'ArrowLeft') setGiftParameter(parameter, giftParameterValues.get(parameter.key) - steps, knob);
+        else if (event.key === 'Home') setGiftParameter(parameter, 0, knob);
+        else if (event.key === 'End') setGiftParameter(parameter, 1, knob);
+        else return;
+        event.preventDefault();
+      });
+      giftKnobLayer.append(knob);
+      giftKnobButtons.set(parameter.key, knob);
+      updateGiftKnobUi(parameter, parameter.initial, knob);
+    }
+  }
+
+  function setGiftPanelOpen(open) {
+    if (!giftPatcher || !giftPatchToggle) return;
+    giftPatcher.hidden = !open;
+    giftPatchToggle.setAttribute('aria-expanded', String(open));
+    giftPatchToggle.setAttribute('aria-label', open ? 'Close GIFT ambience module' : 'Open GIFT ambience module');
+  }
+  giftPatchToggle?.addEventListener('click', () => setGiftPanelOpen(giftPatcher.hidden));
+  giftCloseButton?.addEventListener('click', () => setGiftPanelOpen(false));
+
+  function giftCablePath(from, to) {
+    const lift = Math.min(270, Math.max(76, Math.abs(to.x - from.x) * .26));
+    return `M ${from.x} ${from.y} C ${from.x} ${from.y - lift}, ${to.x} ${to.y - lift}, ${to.x} ${to.y}`;
+  }
+
+  function drawGiftCables(draft) {
+    if (!giftCableLayer) return;
+    giftCableLayer.replaceChildren();
+    const entries = draft ? [...giftCables, draft] : giftCables;
+    entries.forEach((cable, index) => {
+      const path = giftCablePath(cable.from, cable.to);
+      const shadow = document.createElementNS(giftSvgNamespace, 'path');
+      shadow.setAttribute('d', path);
+      shadow.setAttribute('class', 'gift-cable-shadow');
+      giftCableLayer.append(shadow);
+      const visible = document.createElementNS(giftSvgNamespace, 'path');
+      visible.setAttribute('d', path);
+      visible.setAttribute('class', 'gift-cable');
+      visible.style.stroke = giftCableColors[index % giftCableColors.length];
+      if (!draft || index < giftCables.length) {
+        visible.addEventListener('click', () => {
+          giftCables.splice(index, 1);
+          drawGiftCables();
+        });
+      }
+      giftCableLayer.append(visible);
+    });
+  }
+
+  for (const port of giftPorts) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'gift-port';
+    button.dataset.giftPort = port.id;
+    button.dataset.giftDirection = port.direction;
+    button.setAttribute('aria-label', `${port.label} patch port`);
+    button.title = port.direction === 'output' ? `${port.label} · drag to an input` : `${port.label} · visual patch only`;
+    button.style.left = `${(port.x / 1086) * 100}%`;
+    button.style.top = `${(port.y / 1448) * 100}%`;
+    button.style.width = `${(58 / 1086) * 100}%`;
+    button.style.height = `${(58 / 1448) * 100}%`;
+    giftPortLayer?.append(button);
+    giftPortButtons.set(port.id, button);
+  }
+
+  function giftPointerPosition(event) {
+    const rect = giftModuleSurface.getBoundingClientRect();
+    return {
+      x: ((event.clientX - rect.left) / rect.width) * 1086,
+      y: ((event.clientY - rect.top) / rect.height) * 1448,
+    };
+  }
+  giftModuleSurface?.addEventListener('pointerdown', (event) => {
+    const portButton = event.target.closest?.('.gift-port');
+    if (!portButton || portButton.dataset.giftDirection !== 'output') return;
+    const port = giftPorts.find((candidate) => candidate.id === portButton.dataset.giftPort);
+    if (!port) return;
+    event.preventDefault();
+    giftCableDraft = { from: { x: port.x, y: port.y }, to: giftPointerPosition(event) };
+    portButton.classList.add('is-armed');
+    giftModuleSurface.setPointerCapture(event.pointerId);
+    drawGiftCables(giftCableDraft);
+  });
+  giftModuleSurface?.addEventListener('pointermove', (event) => {
+    if (!giftCableDraft) return;
+    giftCableDraft.to = giftPointerPosition(event);
+    drawGiftCables(giftCableDraft);
+  });
+  const endGiftCableDrag = (event) => {
+    if (!giftCableDraft) return;
+    const target = document.elementFromPoint(event.clientX, event.clientY)?.closest?.('.gift-port');
+    const fromPort = giftPorts.find((port) => port.x === giftCableDraft.from.x && port.y === giftCableDraft.from.y);
+    const toPort = giftPorts.find((port) => port.id === target?.dataset.giftPort && port.direction === 'input');
+    if (fromPort && toPort) giftCables.push({ from: { x: fromPort.x, y: fromPort.y }, to: { x: toPort.x, y: toPort.y } });
+    giftPortButtons.get(fromPort?.id)?.classList.remove('is-armed');
+    giftCableDraft = undefined;
+    drawGiftCables();
+    if (giftModuleSurface.hasPointerCapture(event.pointerId)) giftModuleSurface.releasePointerCapture(event.pointerId);
+  };
+  giftModuleSurface?.addEventListener('pointerup', endGiftCableDrag);
+  giftModuleSurface?.addEventListener('pointercancel', endGiftCableDrag);
+  giftClearCables?.addEventListener('click', () => { giftCables.length = 0; drawGiftCables(); });
+
   function updateModeControl() {
     worldModeButtons.forEach((button) => {
       const active = button.dataset.worldMode === worldMode;
@@ -1461,9 +1674,12 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     scene.fog = new THREE.FogExp2(fogColor, fogDensity);
     renderer.toneMappingExposure = worldMode === 'cinematic' ? 1.02 : worldMode === 'matrix' ? 1.08 : 1.18;
     bloom.strength = worldMode === 'cinematic' ? .2 : worldMode === 'matrix' ? .22 : .17;
-    if (audioContext?.__padFilter) {
-      const cutoff = { galaxy: 390, cinematic: 300, solar: 390, microbiology: 480, quantum: 610, matrix: 320, wildlife: 520, desk: 430, synth: 560, toybox: 630, workshop: 370, prehistoric: 340 }[worldMode] || 390;
-      audioContext.__padFilter.frequency.setTargetAtTime(cutoff, audioContext.currentTime, 1.8);
+    if (ambientAudioGraph) {
+      ambientAudioGraph.modeCutoff = { galaxy: 390, cinematic: 300, solar: 390, microbiology: 480, quantum: 610, matrix: 320, wildlife: 520, desk: 430, synth: 560, toybox: 630, workshop: 370, prehistoric: 340 }[worldMode] || 390;
+      applyAmbientPatchParameters(1.8);
+      const frequencyParameter = giftParameters.find((parameter) => parameter.key === 'freq');
+      const frequencyKnob = giftKnobButtons.get('freq');
+      if (frequencyParameter && frequencyKnob) updateGiftKnobUi(frequencyParameter, giftParameterValues.get('freq'), frequencyKnob);
     }
     if (starWash) {
       starWash.style.background = worldMode === 'microbiology'
@@ -1584,29 +1800,84 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
   const externalViewHalfExtent = 1050;
   let externalViewDistance = Math.sqrt(3) * externalViewHalfExtent;
 
+  function setAmbientAudioParam(parameter, value, smoothing = .08) {
+    if (!audioContext || !parameter) return;
+    const now = audioContext.currentTime;
+    parameter.cancelScheduledValues(now);
+    parameter.setTargetAtTime(value, now, smoothing);
+  }
+
+  function applyAmbientPatchParameters(smoothing = .07) {
+    const graph = ambientAudioGraph;
+    if (!graph || !audioContext) return;
+    const value = (key) => giftParameterValues.get(key) ?? .5;
+    const cutoff = graph.modeCutoff * Math.pow(18, value('freq') - .5);
+    const fundamental = 55 * Math.pow(2, (value('tone') - .5) * 2.4);
+    setAmbientAudioParam(graph.padFilter.frequency, cutoff, smoothing);
+    setAmbientAudioParam(graph.lfo.frequency, .055 * Math.pow(2, (value('t1') - .58) * 4), smoothing);
+    setAmbientAudioParam(graph.lfoGain.gain, Math.min(cutoff * .72, 260) * (.35 + value('t2') * .65), smoothing);
+    setAmbientAudioParam(graph.swell.frequency, .013 * Math.pow(2, (value('drift') - .27) * 4), smoothing);
+    setAmbientAudioParam(graph.swellGain.gain, .001 + value('env') * .04, smoothing);
+    setAmbientAudioParam(graph.tension.frequency, .0025 * Math.pow(8, value('drift')), smoothing);
+    setAmbientAudioParam(graph.tensionGain.gain, .0005 + value('env') * .012, smoothing);
+    setAmbientAudioParam(graph.panner.pan, (value('pos') - .5) * 1.7, smoothing);
+    const density = value('density');
+    const detuneWidth = value('width') * 18;
+    graph.voices.forEach((voice, index) => {
+      const densityScale = index === 0
+        ? .25 + density * .75
+        : Math.max(0, Math.min(1, (density - (index - 1) * .16) / .42));
+      setAmbientAudioParam(voice.oscillator.frequency, fundamental * voice.ratio, smoothing);
+      setAmbientAudioParam(voice.oscillator.detune, (index - 2) * detuneWidth + voice.detuneOffset, smoothing);
+      setAmbientAudioParam(voice.gain.gain, voice.baseGain * densityScale, smoothing);
+    });
+    const delaySize = .08 + value('size') * .48;
+    graph.delays.forEach((delay, index) => setAmbientAudioParam(delay.delayTime, delaySize * [1, 1.31, 1.67][index], smoothing));
+    const wetness = value('reverb') * (.15 + value('wetDry') * .85);
+    setAmbientAudioParam(graph.dryGain.gain, 1 - value('wetDry') * .45, smoothing);
+    setAmbientAudioParam(graph.wetGain.gain, wetness * .42, smoothing);
+    const feedback = .04 + value('feedback') * .6;
+    graph.feedbackGains.forEach((gain, index) => setAmbientAudioParam(gain.gain, feedback * [1, .88, .76][index], smoothing));
+  }
+
   function startAmbient() {
+    ambientStopToken += 1;
     if (!audioContext) {
       const AudioContextClass = window.AudioContext || window.webkitAudioContext;
       if (!AudioContextClass) return false;
       audioContext = new AudioContextClass({ latencyHint: 'interactive' });
       audioMaster = audioContext.createGain();
       audioMaster.gain.value = 0;
-      audioMaster.connect(audioContext.destination);
+      const compressor = audioContext.createDynamicsCompressor();
+      compressor.threshold.value = -10;
+      compressor.knee.value = 12;
+      compressor.ratio.value = 3.5;
+      compressor.attack.value = .005;
+      compressor.release.value = .24;
+      audioMaster.connect(compressor).connect(audioContext.destination);
 
       const padFilter = audioContext.createBiquadFilter();
       const modeCutoff = { galaxy: 390, cinematic: 300, microbiology: 480, quantum: 610, matrix: 320, wildlife: 520, desk: 430, synth: 560, toybox: 630, workshop: 370, prehistoric: 340 }[worldMode] || 390;
       padFilter.type = 'lowpass'; padFilter.frequency.value = modeCutoff; padFilter.Q.value = .45;
-      audioContext.__padFilter = padFilter;
-      const padGain = audioContext.createGain(); padGain.gain.value = .05;
-      padFilter.connect(padGain); padGain.connect(audioMaster);
-      for (const [frequency, type, volume] of [[55, 'sine', .46], [82.41, 'sine', .22], [110, 'triangle', .1], [164.81, 'sine', .055], [220, 'sine', .025]]) {
+      const padGain = audioContext.createGain(); padGain.gain.value = .09;
+      const dryGain = audioContext.createGain();
+      const wetGain = audioContext.createGain();
+      const panner = audioContext.createStereoPanner ? audioContext.createStereoPanner() : audioContext.createGain();
+      padFilter.connect(padGain);
+      padGain.connect(dryGain).connect(panner);
+      wetGain.connect(panner);
+      panner.connect(audioMaster);
+      const voices = [];
+      for (const [ratio, type, volume] of [[1, 'sine', .46], [1.498, 'sine', .22], [2, 'triangle', .1], [2.997, 'sine', .055], [4, 'sine', .025]]) {
         const oscillator = audioContext.createOscillator();
         const gain = audioContext.createGain();
         oscillator.type = type;
-        oscillator.frequency.value = frequency;
-        oscillator.detune.value = (Math.random() - .5) * 4;
+        oscillator.frequency.value = 55 * ratio;
+        const detuneOffset = (Math.random() - .5) * 2.5;
+        oscillator.detune.value = detuneOffset;
         gain.gain.value = volume;
         oscillator.connect(gain); gain.connect(padFilter); oscillator.start();
+        voices.push({ oscillator, gain, ratio, baseGain: volume, detuneOffset });
         ambientNodes.push(oscillator, gain);
       }
       const lfo = audioContext.createOscillator();
@@ -1621,7 +1892,26 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
       const tensionGain = audioContext.createGain();
       tension.frequency.value = .0047; tensionGain.gain.value = .004;
       tension.connect(tensionGain); tensionGain.connect(padGain.gain); tension.start();
-      ambientNodes.push(lfo, lfoGain, swell, swellGain, tension, tensionGain, padFilter, padGain);
+      const delays = [];
+      const feedbackGains = [];
+      for (const [index, time] of [.294, .385, .49].entries()) {
+        const delay = audioContext.createDelay(1.25);
+        const feedbackGain = audioContext.createGain();
+        const feedbackFilter = audioContext.createBiquadFilter();
+        delay.delayTime.value = time;
+        feedbackGain.gain.value = .1;
+        feedbackFilter.type = 'lowpass';
+        feedbackFilter.frequency.value = 1900 - index * 230;
+        padGain.connect(delay);
+        delay.connect(feedbackGain).connect(feedbackFilter).connect(delay);
+        delay.connect(wetGain);
+        delays.push(delay);
+        feedbackGains.push(feedbackGain);
+        ambientNodes.push(delay, feedbackGain, feedbackFilter);
+      }
+      ambientAudioGraph = { modeCutoff, padFilter, padGain, dryGain, wetGain, panner, voices, lfo, lfoGain, swell, swellGain, tension, tensionGain, delays, feedbackGains };
+      ambientNodes.push(lfo, lfoGain, swell, swellGain, tension, tensionGain, padFilter, padGain, dryGain, wetGain, panner, compressor);
+      applyAmbientPatchParameters(.01);
     }
     audioContext.resume();
     const now = audioContext.currentTime;
@@ -1632,15 +1922,16 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
 
   function stopAmbient() {
     if (!audioContext || !audioMaster) return;
+    const stopToken = ++ambientStopToken;
     const context = audioContext;
     const now = context.currentTime;
     audioMaster.gain.cancelScheduledValues(now);
     audioMaster.gain.setTargetAtTime(0, now, .22);
     window.setTimeout(() => {
-      if (!audioEnabled || context !== audioContext) return;
+      if (audioEnabled || stopToken !== ambientStopToken || context !== audioContext) return;
       ambientNodes.forEach((node) => { if (node.stop) { try { node.stop(); } catch { /* already stopped */ } } });
       context.close().catch(() => {});
-      audioContext = undefined; audioMaster = undefined; ambientNodes = [];
+      audioContext = undefined; audioMaster = undefined; ambientAudioGraph = undefined; ambientNodes = [];
     }, 900);
   }
 
