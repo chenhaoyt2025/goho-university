@@ -10,7 +10,7 @@
     <title>GOHO University · Tools for Noise</title>
     <link rel="icon" type="image/png" href="./goho-cat.png" />
     <link rel="apple-touch-icon" href="./goho-cat.png" />
-    <link rel="stylesheet" href="./styles.css?v=0.16.0" />
+    <link rel="stylesheet" href="./styles.css?v=0.17.0" />
     <script type="importmap">
       {
         "imports": {
@@ -93,13 +93,37 @@
             <svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="3.2"/><ellipse cx="14" cy="14" rx="10.8" ry="7.2" transform="rotate(-25 14 14)"/><ellipse cx="14" cy="14" rx="6.6" ry="4.1" transform="rotate(34 14 14)"/><circle cx="4.2" cy="10.2" r="1.2"/><circle cx="19.7" cy="7" r="1"/></svg>
           </button>
         </div>
+        <button class="gift-patch-toggle" id="giftPatchToggle" type="button" aria-label="Open GIFT ambience module" aria-expanded="false" aria-controls="giftPatcher" title="GIFT ambience module">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v5a5 5 0 0 0 5 5h1a4 4 0 0 1 4 4v2M7 4H4m3 0h3M17 20h3m-3 0h-3"/><circle cx="7" cy="4" r="1.7"/><circle cx="17" cy="20" r="1.7"/></svg>
+        </button>
         <div class="scene-audio-control" aria-label="Space ambience controls">
           <button class="scene-sound-toggle is-muted" id="sceneSoundToggle" type="button" aria-label="Turn space sound on" aria-pressed="false" title="Space sound: off">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4" /></svg>
           </button>
-          <input class="scene-sound-volume" id="sceneSoundVolume" type="range" min="0" max="100" value="30" aria-label="Space sound volume" title="Space sound volume" />
+          <input class="scene-sound-volume" id="sceneSoundVolume" type="range" min="0" max="100" value="50" aria-label="Space sound volume" title="Space sound volume" />
         </div>
       </div>
+
+      <aside class="gift-patcher" id="giftPatcher" aria-label="GIFT background synth controls" hidden>
+        <header class="gift-patcher-header">
+          <span class="gift-patcher-state"><i></i> AMBIENCE PATCH</span>
+          <div class="gift-patcher-tools">
+            <button class="gift-tool-button" id="giftClearCables" type="button" aria-label="Clear decorative patch cables" title="Clear cables">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4h4v3m3 0-.8 13H7.8L7 7m3 4v5m4-5v5"/></svg>
+            </button>
+            <button class="gift-tool-button" id="giftCloseButton" type="button" aria-label="Close GIFT module" title="Close">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+            </button>
+          </div>
+        </header>
+        <div class="gift-module-surface" id="giftModuleSurface">
+          <img class="gift-module-art" src="./GIFT.png" alt="GIFT granular ambience module panel" width="1086" height="1448" draggable="false" />
+          <svg class="gift-cable-layer" id="giftCableLayer" viewBox="0 0 1086 1448" preserveAspectRatio="none" aria-hidden="true"></svg>
+          <div class="gift-knob-layer" id="giftKnobLayer"></div>
+          <div class="gift-port-layer" id="giftPortLayer"></div>
+        </div>
+        <output class="gift-param-readout" id="giftParamReadout" aria-live="polite">GIFT · READY</output>
+      </aside>
 
       <main id="top" class="universe">
         <div class="flight-layout">
@@ -346,6 +370,6 @@
       </div>
 
     </div>
-    <script src="./app.js?v=0.16.0" type="module"></script>
+    <script src="./app.js?v=0.17.0" type="module"></script>
   </body>
 </html>
