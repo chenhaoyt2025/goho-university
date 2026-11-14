@@ -6,6 +6,7 @@ const firmwareFile = document.querySelector('#firmwareFile');
 const firmwareName = document.querySelector('#firmwareName');
 const bootloaderFile = document.querySelector('#bootloaderFile');
 const gohoBootloaderButton = document.querySelector('#gohoBootloaderButton');
+const bootloaderVersionMenu = document.querySelector('#bootloaderVersionMenu');
 const bootloaderLocalButton = document.querySelector('#bootloaderLocalButton');
 const firmwareCascade = document.querySelector('#firmwareCascade');
 const firmwareCascadeButton = document.querySelector('#firmwareCascadeButton');
@@ -243,10 +244,12 @@ let selectedUsbDevice;
 let selectedBootloader;
 let dfuModeReady = false;
 let firmwareCatalog = { bootloaders: [], firmwares: [] };
+let bootloaderVersionEntries = [];
 let diskFirmwareEntries = [];
 let diskFirmwareGroups = [];
 let activeFirmwareGroupIndex = -1;
 let firmwareCascadeCloseTimer;
+let bootloaderMenuCloseTimer;
 let serialPort;
 let serialWriter;
 let serialReader;
@@ -425,10 +428,14 @@ function updateFirmwareSourceUi() {
   const diskSourceBusy = virtualDiskBusy || virtualDiskSourceLoading;
   const dfuLocked = !dfuModeReady || flashing;
   const firmwareBrowseLocked = diskSourceBusy || !diskFirmwareGroups.length;
-  gohoBootloaderButton.disabled = dfuLocked || firmwareCatalog.bootloaders.length === 0;
+  gohoBootloaderButton.disabled = dfuLocked || bootloaderVersionEntries.length === 0;
   bootloaderLocalButton.disabled = dfuLocked;
   bootloaderFile.disabled = dfuLocked;
   gohoBootloaderButton.closest('.firmware-source-row')?.classList.toggle('is-disabled', dfuLocked);
+  if (dfuLocked) {
+    bootloaderVersionMenu.hidden = true;
+    gohoBootloaderButton.setAttribute('aria-expanded', 'false');
+  }
   firmwareCascadeButton.disabled = firmwareBrowseLocked;
   firmwareLocalButton.disabled = !virtualDiskReady || diskSourceBusy;
   firmwareFile.disabled = !virtualDiskReady || diskSourceBusy;
@@ -439,6 +446,52 @@ function updateFirmwareSourceUi() {
   virtualDiskDropZone.setAttribute('aria-disabled', String(!virtualDiskReady || diskSourceBusy));
   firmwareName.textContent = selectedBootloader?.name || (dfuModeReady ? '选择 goho bootloader 或本地文件' : '等待 DFU 模式');
   updateFlashButton();
+}
+
+function sortFirmwareEntriesNewestFirst(a, b) {
+  return String(b.buildDate || '').localeCompare(String(a.buildDate || ''))
+    || String(b.version || b.id || '').localeCompare(String(a.version || a.id || ''), undefined, { numeric: true, sensitivity: 'base' });
+}
+
+function renderBootloaderVersionMenu() {
+  const byVersion = new Map();
+  firmwareCatalog.bootloaders
+    .filter((entry) => !entry.type || entry.type === 'bootloader')
+    .slice()
+    .sort(sortFirmwareEntriesNewestFirst)
+    .forEach((entry) => {
+      const version = String(entry.version || entry.id || '');
+      if (!byVersion.has(version)) byVersion.set(version, []);
+      byVersion.get(version).push(entry);
+    });
+  bootloaderVersionEntries = [...byVersion.values()]
+    .map((entries) => entries.find((entry) => catalogSource(entry, 'bootloader').format === 'bin') || entries[0])
+    .sort(sortFirmwareEntriesNewestFirst)
+    .slice(0, 2);
+  bootloaderVersionMenu.replaceChildren();
+  if (!bootloaderVersionEntries.length) {
+    bootloaderVersionMenu.append(Object.assign(document.createElement('span'), {
+      className: 'firmware-menu-empty',
+      textContent: '在线 bootloader 不可用',
+    }));
+    return;
+  }
+  bootloaderVersionEntries.forEach((entry) => {
+    const option = document.createElement('button');
+    option.type = 'button';
+    option.className = 'firmware-version-option';
+    option.setAttribute('role', 'menuitem');
+    option.textContent = `${formatFirmwareName(entry.version || entry.id)}${entry.buildDate ? ` · ${entry.buildDate}` : ''}`;
+    option.addEventListener('click', () => {
+      if (!dfuModeReady) return;
+      selectedBootloader = catalogSource(entry, 'bootloader');
+      bootloaderVersionMenu.hidden = true;
+      gohoBootloaderButton.setAttribute('aria-expanded', 'false');
+      dfuStatus.textContent = `已选择：${selectedBootloader.name}`;
+      updateFirmwareSourceUi();
+    });
+    bootloaderVersionMenu.append(option);
+  });
 }
 
 function renderFirmwareCatalog() {
@@ -455,10 +508,7 @@ function renderFirmwareCatalog() {
   diskFirmwareGroups = [...grouped.entries()]
     .map(([name, entries]) => ({
       name,
-      entries: entries.sort((a, b) => (
-        String(b.buildDate || '').localeCompare(String(a.buildDate || ''))
-        || String(b.version || b.id || '').localeCompare(String(a.version || a.id || ''), undefined, { numeric: true, sensitivity: 'base' })
-      )),
+      entries: entries.sort(sortFirmwareEntriesNewestFirst),
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
   activeFirmwareGroupIndex = -1;
@@ -489,6 +539,7 @@ function renderFirmwareCatalog() {
   firstHint.textContent = diskFirmwareGroups.length ? '悬停或选择模块' : '没有版本';
   firmwareVersionMenu.append(firstHint);
   firmwareCatalogStatus.textContent = `${diskFirmwareGroups.length} 个模块 · ${diskFirmwareEntries.length} 个版本`;
+  renderBootloaderVersionMenu();
   updateFirmwareSourceUi();
 }
 
@@ -553,16 +604,23 @@ async function loadFirmwareCatalog() {
 }
 
 gohoBootloaderButton.addEventListener('click', () => {
+  window.clearTimeout(bootloaderMenuCloseTimer);
   if (!dfuModeReady) return;
-  const entry = firmwareCatalog.bootloaders.find((bootloader) => bootloader.default)
-    || firmwareCatalog.bootloaders[0];
-  if (!entry) {
-    dfuStatus.textContent = '在线 goho bootloader 不可用，请选择本地文件';
-    return;
-  }
-  selectedBootloader = catalogSource(entry, 'bootloader');
-  dfuStatus.textContent = `已选择：${selectedBootloader.name}`;
-  updateFirmwareSourceUi();
+  bootloaderVersionMenu.hidden = !bootloaderVersionMenu.hidden;
+  gohoBootloaderButton.setAttribute('aria-expanded', String(!bootloaderVersionMenu.hidden));
+});
+const bootloaderCascade = gohoBootloaderButton.closest('.bootloader-cascade');
+bootloaderCascade.addEventListener('pointerenter', () => window.clearTimeout(bootloaderMenuCloseTimer));
+bootloaderCascade.addEventListener('pointerleave', () => {
+  bootloaderMenuCloseTimer = window.setTimeout(() => {
+    bootloaderVersionMenu.hidden = true;
+    gohoBootloaderButton.setAttribute('aria-expanded', 'false');
+  }, 180);
+});
+document.addEventListener('pointerdown', (event) => {
+  if (bootloaderCascade.contains(event.target)) return;
+  bootloaderVersionMenu.hidden = true;
+  gohoBootloaderButton.setAttribute('aria-expanded', 'false');
 });
 
 bootloaderLocalButton.addEventListener('click', () => {
@@ -3045,7 +3103,7 @@ if ('serial' in navigator) {
 }
 
 
-import('./space-scene.js?v=0.14.0').then(({ initSpaceScene }) => {
+import('./space-scene.js?v=0.15.0').then(({ initSpaceScene }) => {
   initSpaceScene({ worldTabs, activateTab });
 }).catch((error) => {
   console.error('3D scene failed to start:', error);

@@ -1386,6 +1386,13 @@ body {
 
 .firmware-source-row { grid-template-columns: 30px minmax(0, 1fr) auto; }
 .firmware-cascade { position: relative; min-width: 0; }
+.firmware-cascade-menu.bootloader-cascade-menu {
+  grid-template-columns: minmax(0, 1fr);
+  width: max(100%, 190px);
+  height: auto;
+  max-height: min(86px, calc(100dvh - 24px));
+  overflow: auto;
+}
 .firmware-cascade-trigger {
   display: flex;
   align-items: center;
