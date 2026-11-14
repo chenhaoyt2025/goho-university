@@ -1386,6 +1386,13 @@ body {
 
 .firmware-source-row { grid-template-columns: 30px minmax(0, 1fr) auto; }
 .firmware-cascade { position: relative; min-width: 0; }
+.firmware-cascade-menu.bootloader-cascade-menu {
+  grid-template-columns: minmax(0, 1fr);
+  width: max(100%, 190px);
+  height: auto;
+  max-height: min(86px, calc(100dvh - 24px));
+  overflow: auto;
+}
 .firmware-cascade-trigger {
   display: flex;
   align-items: center;
@@ -1581,6 +1588,14 @@ body {
   grid-template-rows: minmax(0, 1fr);
   contain: layout paint;
 }
+.firmware-cascade-menu.is-floating {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 1000;
+  width: min(340px, calc(100vw - 16px));
+  max-width: calc(100vw - 16px);
+}
 .firmware-module-list,
 .firmware-version-list { min-height: 0; max-height: 100%; overscroll-behavior: contain; }
 
@@ -1603,7 +1618,7 @@ body {
 .control-system .audio-reverb,
 .control-system .audio-volume {
   display: grid;
-  grid-template-columns: 28px minmax(0, 1fr) 36px;
+  grid-template-columns: 30px minmax(0, 1fr) 36px;
   align-items: center;
   gap: 6px;
   width: 100%;
@@ -1613,6 +1628,8 @@ body {
   font: 8px var(--mono);
   letter-spacing: .08em;
 }
+.control-system .audio-volume { grid-column: 1 / -1; }
+.control-system .audio-volume > .audio-mute-button { grid-column: auto; }
 .control-system .audio-reverb input,
 .control-system .audio-volume input { width: 100%; min-width: 0; margin: 0; accent-color: var(--cyan); }
 .control-system .audio-reverb output,
@@ -1620,18 +1637,33 @@ body {
 .control-system .audio-mute-button {
   display: grid;
   place-items: center;
-  width: 28px;
-  min-width: 28px;
-  height: 25px;
-  min-height: 25px;
+  width: 30px;
+  min-width: 30px;
+  height: 30px;
+  min-height: 30px;
   padding: 0;
-  color: var(--cyan);
+  border: 1px solid rgba(203, 151, 117, .13);
+  border-radius: 8px;
+  color: rgba(216, 168, 131, .56);
+  background: rgba(15, 10, 9, .46);
+  box-shadow: none;
+  opacity: 1;
+  transition: color .2s ease, border-color .2s ease, transform .2s ease;
 }
-.control-system .audio-mute-button svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.control-system .audio-mute-button:hover,
+.control-system .audio-mute-button.is-muted:hover { color: #e7c0a1; border-color: rgba(203, 151, 117, .35); background: rgba(15, 10, 9, .46); box-shadow: none; transform: translateY(-2px); }
+.control-system .audio-mute-button svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.35; stroke-linecap: round; stroke-linejoin: round; }
 .audio-mute-slash { display: none; }
-.audio-mute-button.is-muted .audio-wave { display: none; }
 .audio-mute-button.is-muted .audio-mute-slash { display: block; }
-.audio-mute-button.is-muted { color: #ff91aa; }
+.control-system .audio-mute-button.is-muted { color: rgba(216, 168, 131, .56); border-color: rgba(203, 151, 117, .13); background: rgba(15, 10, 9, .46); box-shadow: none; }
+.control-system .audio-mute-button:disabled { opacity: 1; }
+
+.control-system .world-panel-dfu > #flashProgress,
+.control-system .disk-actions > #virtualDiskProgress {
+  width: calc(100% + 18px);
+  max-width: none;
+  margin-left: -9px;
+}
 
 @media (max-width: 700px) {
   .fullscreen-toggle { top: 9px; left: 9px; width: 31px; height: 31px; }

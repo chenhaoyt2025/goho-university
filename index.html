@@ -10,7 +10,7 @@
     <title>GOHO University · Tools for Noise</title>
     <link rel="icon" type="image/png" href="./goho-cat.png" />
     <link rel="apple-touch-icon" href="./goho-cat.png" />
-    <link rel="stylesheet" href="./styles.css?v=0.13.0" />
+    <link rel="stylesheet" href="./styles.css?v=0.16.0" />
     <script type="importmap">
       {
         "imports": {
@@ -148,7 +148,10 @@
                     <div class="firmware-source-row">
                       <span class="firmware-source-label">BOOT</span>
                       <input id="bootloaderFile" type="file" accept=".bin,.hex,.BIN,.HEX" hidden disabled />
-                      <button class="button button-secondary" id="gohoBootloaderButton" type="button" aria-label="GOHO bootloader" title="GOHO bootloader" disabled>GOHO</button>
+                      <div class="firmware-cascade bootloader-cascade">
+                        <button class="firmware-cascade-trigger" id="gohoBootloaderButton" type="button" aria-label="GOHO bootloader versions" aria-haspopup="menu" aria-expanded="false" title="GOHO bootloader" disabled><span>GOHO</span><span aria-hidden="true">⌄</span></button>
+                        <div class="firmware-cascade-menu bootloader-cascade-menu" id="bootloaderVersionMenu" role="menu" aria-label="GOHO bootloader versions" hidden></div>
+                      </div>
                       <button class="button button-ghost" id="bootloaderLocalButton" type="button" disabled>本地</button>
                     </div>
                     <span id="firmwareName">等待 DFU 模式</span>
@@ -175,7 +178,7 @@
                       <div class="firmware-source-row">
                         <span class="firmware-source-label">APP</span>
                         <div class="firmware-cascade" id="firmwareCascade">
-                          <button class="firmware-cascade-trigger" id="firmwareCascadeButton" type="button" disabled><span>选择在线 APP</span><span aria-hidden="true">⌄</span></button>
+                          <button class="firmware-cascade-trigger" id="firmwareCascadeButton" type="button" aria-haspopup="menu" aria-expanded="false" disabled><span>选择在线 APP</span><span aria-hidden="true">⌄</span></button>
                           <div class="firmware-cascade-menu" id="firmwareCascadeMenu" hidden>
                             <div class="firmware-module-list" id="firmwareModuleList" role="listbox" aria-label="固件模块"></div>
                             <div class="firmware-version-list" id="firmwareVersionMenu" role="menu" aria-label="固件版本"><span class="firmware-menu-empty">悬停或选择模块</span></div>
@@ -260,7 +263,7 @@
                     <label class="audio-reverb" for="audioRevSlider">REV <input id="audioRevSlider" type="range" min="0" max="100" value="0" /><output id="audioRevValue">0</output></label>
                     <div class="audio-volume">
                       <button class="button button-ghost audio-mute-button" id="audioMuteButton" type="button" aria-label="静音" aria-pressed="false" disabled>
-                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h4l5 4V6l-5 4H4Z"/><path class="audio-wave" d="M16 9c2 1.5 2 4.5 0 6"/><path class="audio-mute-slash" d="m16 8 5 8"/></svg>
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path class="audio-wave" d="M3 13h3l2-5 4 10 3-7 2 2h4"/><path class="audio-mute-slash" d="m16 8 5 8"/></svg>
                       </button>
                       <input id="audioVolume" type="range" min="0" max="100" value="33" aria-label="监听音量" />
                       <output id="audioVolumeValue">33%</output>
@@ -343,6 +346,6 @@
       </div>
 
     </div>
-    <script src="./app.js?v=0.13.0" type="module"></script>
+    <script src="./app.js?v=0.16.0" type="module"></script>
   </body>
 </html>
