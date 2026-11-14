@@ -5,11 +5,6 @@ const dfuStatus = document.querySelector('#dfuStatus');
 const firmwareFile = document.querySelector('#firmwareFile');
 const firmwareName = document.querySelector('#firmwareName');
 const bootloaderFile = document.querySelector('#bootloaderFile');
-const dfuBootloaderSourceRow = document.querySelector('#dfuBootloaderSourceRow');
-const dfuApplicationSourceRow = document.querySelector('#dfuApplicationSourceRow');
-const dfuApplicationSelect = document.querySelector('#dfuApplicationSelect');
-const dfuApplicationFile = document.querySelector('#dfuApplicationFile');
-const dfuApplicationLocalButton = document.querySelector('#dfuApplicationLocalButton');
 const gohoBootloaderButton = document.querySelector('#gohoBootloaderButton');
 const bootloaderVersionMenu = document.querySelector('#bootloaderVersionMenu');
 const bootloaderLocalButton = document.querySelector('#bootloaderLocalButton');
@@ -202,14 +197,12 @@ controlSystem?.addEventListener('pointerleave', (event) => {
 });
 
 const DFU = {
-  DETACH: 0x00,
   DNLOAD: 0x01,
   GETSTATUS: 0x03,
   CLRSTATUS: 0x04,
   ABORT: 0x06,
   SET_ADDRESS: 0x21,
   ERASE_SECTOR: 0x41,
-  ERR_TARGET: 0x01,
   STATE_IDLE: 2,
   STATE_DNLOAD_SYNC: 3,
   STATE_DNBUSY: 4,
@@ -220,7 +213,6 @@ const DFU = {
 };
 const DEFAULT_DFU_TRANSFER_SIZE = 1024;
 const STM32_FLASH_START = 0x08000000;
-const STM32_APPLICATION_START = 0x08020000;
 const STM32_H7_SECTOR_SIZE = 128 * 1024;
 const VIRTUAL_DISK_VOLUME_NAME = 'GOHO UPDATE';
 const VIRTUAL_DISK_COMMAND = 'XXX';
@@ -249,12 +241,10 @@ const FIRMWARE_RAW_BASE_URL = 'https://raw.githubusercontent.com/chenhaoyt2025/G
 
 let usbDevices = [];
 let selectedUsbDevice;
-let selectedDfuFirmware;
+let selectedBootloader;
 let dfuModeReady = false;
-let dfuImageKind = 'bootloader';
 let firmwareCatalog = { bootloaders: [], firmwares: [] };
 let bootloaderVersionEntries = [];
-let dfuApplicationEntries = [];
 let diskFirmwareEntries = [];
 let diskFirmwareGroups = [];
 let activeFirmwareGroupIndex = -1;
@@ -372,7 +362,7 @@ function rememberGohoCdcPort(port) {
 }
 
 function updateFlashButton() {
-  flashButton.disabled = flashing || !(dfuModeReady && selectedUsbDevice && selectedDfuFirmware);
+  flashButton.disabled = flashing || !(dfuModeReady && selectedUsbDevice && selectedBootloader);
 }
 
 function manifestFileUrl(file) {
@@ -429,10 +419,10 @@ function localSource(file, kind) {
   return {
     kind: 'local',
     file,
-    type: kind === 'bootloader' ? 'bootloader' : 'application',
+    type: kind === 'bootloader' ? 'bootloader' : (lowerName.endsWith('.hex') ? 'application' : 'combo'),
     format: lowerName.endsWith('.hex') ? 'hex' : 'bin',
     name: file.name,
-    flashAddress: kind === 'bootloader' ? STM32_FLASH_START : STM32_APPLICATION_START,
+    flashAddress: kind === 'bootloader' ? STM32_FLASH_START : undefined,
   };
 }
 
@@ -440,17 +430,10 @@ function updateFirmwareSourceUi() {
   const diskSourceBusy = virtualDiskBusy || virtualDiskSourceLoading;
   const dfuLocked = !dfuModeReady || flashing;
   const firmwareBrowseLocked = diskSourceBusy || !diskFirmwareGroups.length;
-  const useApplicationSource = dfuModeReady && dfuImageKind === 'application';
-  dfuBootloaderSourceRow.hidden = useApplicationSource;
-  dfuApplicationSourceRow.hidden = !useApplicationSource;
   gohoBootloaderButton.disabled = dfuLocked || bootloaderVersionEntries.length === 0;
   bootloaderLocalButton.disabled = dfuLocked;
   bootloaderFile.disabled = dfuLocked;
-  dfuApplicationSelect.disabled = dfuLocked || dfuApplicationEntries.length === 0;
-  dfuApplicationLocalButton.disabled = dfuLocked;
-  dfuApplicationFile.disabled = dfuLocked;
   gohoBootloaderButton.closest('.firmware-source-row')?.classList.toggle('is-disabled', dfuLocked);
-  dfuApplicationSourceRow.classList.toggle('is-disabled', dfuLocked || dfuApplicationEntries.length === 0);
   if (dfuLocked) {
     bootloaderVersionMenu.hidden = true;
     gohoBootloaderButton.setAttribute('aria-expanded', 'false');
@@ -463,8 +446,7 @@ function updateFirmwareSourceUi() {
   if (diskSourceBusy) closeFirmwareCascadeMenu();
   virtualDiskDropZone.classList.toggle('is-ready', virtualDiskReady && !diskSourceBusy);
   virtualDiskDropZone.setAttribute('aria-disabled', String(!virtualDiskReady || diskSourceBusy));
-  const sourceHint = dfuImageKind === 'application' ? '选择在线 APP 或本地文件' : '选择 goho bootloader 或本地文件';
-  firmwareName.textContent = selectedDfuFirmware?.name || (dfuModeReady ? sourceHint : '等待 DFU 模式');
+  firmwareName.textContent = selectedBootloader?.name || (dfuModeReady ? '选择 goho bootloader 或本地文件' : '等待 DFU 模式');
   updateFlashButton();
 }
 
@@ -504,47 +486,17 @@ function renderBootloaderVersionMenu() {
     option.textContent = `${formatFirmwareName(entry.version || entry.id)}${entry.buildDate ? ` · ${entry.buildDate}` : ''}`;
     option.addEventListener('click', () => {
       if (!dfuModeReady) return;
-      selectedDfuFirmware = catalogSource(entry, 'bootloader');
+      selectedBootloader = catalogSource(entry, 'bootloader');
       bootloaderVersionMenu.hidden = true;
       gohoBootloaderButton.setAttribute('aria-expanded', 'false');
-      dfuStatus.textContent = `已选择：${selectedDfuFirmware.name}`;
+      dfuStatus.textContent = `已选择：${selectedBootloader.name}`;
       updateFirmwareSourceUi();
     });
     bootloaderVersionMenu.append(option);
   });
 }
 
-function renderDfuApplicationPicker() {
-  dfuApplicationEntries = firmwareCatalog.firmwares
-    .filter((entry) => {
-      const source = catalogSource(entry, 'application');
-      return source.type === 'application' && ['bin', 'hex'].includes(source.format);
-    })
-    .slice()
-    .sort((a, b) => String(a.name || a.id || '').localeCompare(String(b.name || b.id || '')) || sortFirmwareEntriesNewestFirst(a, b));
-  dfuApplicationSelect.replaceChildren(new Option('选择在线 APP', ''));
-  const groups = new Map();
-  dfuApplicationEntries.forEach((entry, index) => {
-    const moduleName = entry.name || entry.id || '未命名模块';
-    if (!groups.has(moduleName)) groups.set(moduleName, []);
-    groups.get(moduleName).push({ entry, index });
-  });
-  for (const [moduleName, entries] of groups) {
-    const group = document.createElement('optgroup');
-    group.label = formatFirmwareName(moduleName);
-    entries.sort((a, b) => sortFirmwareEntriesNewestFirst(a.entry, b.entry));
-    entries.forEach(({ entry, index }) => {
-      group.append(new Option(
-        `${formatFirmwareName(entry.version || entry.id)}${entry.buildDate ? ` · ${entry.buildDate}` : ''}`,
-        String(index),
-      ));
-    });
-    dfuApplicationSelect.append(group);
-  }
-}
-
 function renderFirmwareCatalog() {
-  renderDfuApplicationPicker();
   diskFirmwareEntries = firmwareCatalog.firmwares.filter((entry) => {
     const source = catalogSource(entry, 'firmware');
     return source.type === 'application' && source.format === 'bin';
@@ -710,20 +662,7 @@ document.addEventListener('pointerdown', (event) => {
 });
 
 bootloaderLocalButton.addEventListener('click', () => {
-  if (dfuModeReady && dfuImageKind === 'bootloader') bootloaderFile.click();
-});
-
-dfuApplicationSelect.addEventListener('change', () => {
-  const entry = dfuApplicationSelect.value === ''
-    ? undefined
-    : dfuApplicationEntries[Number(dfuApplicationSelect.value)];
-  selectedDfuFirmware = entry ? catalogSource(entry, 'application') : undefined;
-  if (selectedDfuFirmware) dfuStatus.textContent = `已选择 APP：${selectedDfuFirmware.name}`;
-  updateFirmwareSourceUi();
-});
-
-dfuApplicationLocalButton.addEventListener('click', () => {
-  if (dfuModeReady && dfuImageKind === 'application') dfuApplicationFile.click();
+  if (dfuModeReady) bootloaderFile.click();
 });
 
 firmwareLocalButton.addEventListener('click', () => {
@@ -814,9 +753,8 @@ async function refreshUsbDevices() {
   usbDevices = await navigator.usb.getDevices();
   if (selectedUsbDevice && !usbDevices.includes(selectedUsbDevice)) {
     selectedUsbDevice = undefined;
-    selectedDfuFirmware = undefined;
+    selectedBootloader = undefined;
     dfuModeReady = false;
-    dfuImageKind = 'bootloader';
   }
   updateFirmwareSourceUi();
 }
@@ -858,29 +796,8 @@ bootloaderFile.addEventListener('change', () => {
     updateFirmwareSourceUi();
     return;
   }
-  if (dfuImageKind !== 'bootloader') return;
-  selectedDfuFirmware = localSource(file, 'bootloader');
+  selectedBootloader = localSource(file, 'bootloader');
   dfuStatus.textContent = `已选择 Bootloader：${file.name}`;
-  updateFirmwareSourceUi();
-});
-
-dfuApplicationFile.addEventListener('change', () => {
-  const file = dfuApplicationFile.files?.[0];
-  dfuApplicationFile.value = '';
-  if (!file) return;
-  const lowerName = file.name.toLowerCase();
-  if (!lowerName.endsWith('.bin') && !lowerName.endsWith('.hex')) {
-    dfuStatus.textContent = 'APP 只支持 .bin 或 .hex';
-    return;
-  }
-  if (!dfuModeReady || dfuImageKind !== 'application') {
-    dfuStatus.textContent = '请先确认设备已进入支持 APP 更新的 DFU 模式';
-    updateFirmwareSourceUi();
-    return;
-  }
-  selectedDfuFirmware = localSource(file, 'application');
-  dfuApplicationSelect.value = '';
-  dfuStatus.textContent = `已选择 APP：${file.name}`;
   updateFirmwareSourceUi();
 });
 
@@ -893,26 +810,19 @@ dfuButton.addEventListener('click', async () => {
     return;
   }
   try {
-    let candidate = await navigator.usb.requestDevice({ filters: [] });
-    let settings = findDfuInterface(candidate, true);
-    if (settings.alternate.interfaceProtocol === 0x01) {
-      dfuStatus.textContent = '设备处于 Runtime，正在切换到 DFU…';
-      await enterDfuFromRuntime(candidate, settings);
-      ({ device: candidate, settings } = await waitForDfuModeDevice(candidate));
-    }
+    const candidate = await navigator.usb.requestDevice({ filters: [] });
+    findDfuInterface(candidate);
     await refreshUsbDevices();
     selectedUsbDevice = candidate;
-    dfuImageKind = isDfuSeInterface(settings) ? 'bootloader' : 'application';
-    selectedDfuFirmware = undefined;
+    selectedBootloader = undefined;
     dfuModeReady = true;
-    dfuStatus.textContent = `已确认 DFU：${deviceName(selectedUsbDevice)}；请选择${dfuImageKind === 'application' ? ' APP' : ' goho bootloader'} 固件`;
+    dfuStatus.textContent = `已确认 DFU：${deviceName(selectedUsbDevice)}；请选择 goho bootloader 或本地文件`;
     updateFirmwareSourceUi();
   } catch (error) {
     if (error.name !== 'NotFoundError') {
       selectedUsbDevice = undefined;
-      selectedDfuFirmware = undefined;
+      selectedBootloader = undefined;
       dfuModeReady = false;
-      dfuImageKind = 'bootloader';
       updateFirmwareSourceUi();
       dfuStatus.textContent = `未确认 DFU 模式：${error.message || error}`;
     }
@@ -951,7 +861,7 @@ async function loadFirmwareImage(source) {
     return parseIntelHex(new TextDecoder().decode(bytes));
   }
   const defaultAddress = source?.type === 'application'
-    ? STM32_APPLICATION_START
+    ? undefined
     : STM32_FLASH_START;
   const address = parseFlashAddress(source?.flashAddress, defaultAddress);
   if (address === undefined) {
@@ -971,17 +881,15 @@ async function resolveFirmwareSource(source) {
 }
 
 async function loadDfuImages() {
-  if (!dfuModeReady || !selectedDfuFirmware) {
-    throw new Error(dfuImageKind === 'application' ? '请先选择一个 APP 固件' : '请先选择 goho bootloader');
-  }
-  const sources = [selectedDfuFirmware];
+  if (!dfuModeReady || !selectedBootloader) throw new Error('请先确认 DFU 模式并选择 goho bootloader');
+  const sources = [selectedBootloader];
   return Promise.all(sources.map(async (source) => ({
     source,
     ...(await loadFirmwareImage(await resolveFirmwareSource(source))),
   })));
 }
 
-function findDfuInterface(device, allowRuntime = false) {
+function findDfuInterface(device) {
   const matches = [];
   for (const configuration of device.configurations) {
     for (const intf of configuration.interfaces) {
@@ -992,58 +900,10 @@ function findDfuInterface(device, allowRuntime = false) {
       }
     }
   }
-  const modeMatches = matches.filter(({ alternate }) => alternate.interfaceProtocol === 0x02);
-  const internalFlash = modeMatches.find(({ alternate }) => (alternate.interfaceName || '').includes('0x08000000'));
+  const internalFlash = matches.find(({ alternate }) => (alternate.interfaceName || '').includes('0x08000000'));
   if (internalFlash) return internalFlash;
-  if (modeMatches.length) return modeMatches[0];
-  const runtime = matches.find(({ alternate }) => alternate.interfaceProtocol === 0x01);
-  if (allowRuntime && runtime) return runtime;
-  if (runtime) throw new Error('设备目前只有 DFU Runtime 接口；请先执行 DFU_DETACH 切换到 Bootloader DFU 模式');
-  const interfaces = device.configurations.flatMap((configuration) => configuration.interfaces.flatMap((intf) =>
-    intf.alternates.map((alternate) => `${alternate.interfaceClass ?? '--'}/${alternate.interfaceSubclass ?? '--'}/${alternate.interfaceProtocol ?? '--'}`),
-  ));
-  throw new Error(`没有找到 DFU 接口；设备接口为 ${interfaces.join(', ') || '空'}`);
-}
-
-async function enterDfuFromRuntime(device, settings) {
-  await device.open();
-  try {
-    if (!device.configuration || device.configuration.configurationValue !== settings.configuration.configurationValue) {
-      await device.selectConfiguration(settings.configuration.configurationValue);
-    }
-    await device.claimInterface(settings.intf.interfaceNumber);
-    const result = await device.controlTransferOut({
-      requestType: 'class',
-      recipient: 'interface',
-      request: DFU.DETACH,
-      value: 1000,
-      index: settings.intf.interfaceNumber,
-    });
-    if (result.status !== 'ok') throw new Error(`DFU_DETACH 失败：${result.status}`);
-  } finally {
-    try { await device.close(); } catch { /* Runtime may disconnect while changing modes. */ }
-  }
-}
-
-async function waitForDfuModeDevice(originalDevice, timeoutMs = 8000) {
-  const identity = originalDevice.getInfo();
-  const serialNumber = originalDevice.serialNumber;
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    let devices = [];
-    try { devices = await navigator.usb.getDevices(); } catch { /* Retry until re-enumeration completes. */ }
-    for (const device of devices) {
-      const info = device.getInfo();
-      if (info.usbVendorId !== identity.usbVendorId || info.usbProductId !== identity.usbProductId) continue;
-      if (serialNumber && device.serialNumber !== serialNumber) continue;
-      try {
-        const settings = findDfuInterface(device);
-        return { device, settings };
-      } catch { /* This entry may still be the runtime configuration. */ }
-    }
-    await sleep(200);
-  }
-  throw new Error('已请求切换 DFU，但 8 秒内没有检测到 DFU Mode；请重新连接设备后再试');
+  if (matches.length) return matches[0];
+  throw new Error('没有找到标准 DFU 接口；请确认设备已经进入 DFU 模式');
 }
 
 async function openDfuDevice(device) {
@@ -1062,16 +922,7 @@ async function openDfuDevice(device) {
 async function dfuOut(device, intfNumber, request, value = 0, data) {
   const setup = { requestType: 'class', recipient: 'interface', request, value, index: intfNumber };
   const result = data === undefined ? await device.controlTransferOut(setup) : await device.controlTransferOut(setup, data);
-  if (result.status !== 'ok') {
-    let detail = '';
-    if (result.status === 'stall') {
-      try {
-        const status = await getDfuStatus(device, intfNumber);
-        if (status.status === DFU.ERR_TARGET) detail = '；设备更新通道正被另一条 USB 更新链路占用';
-      } catch { /* Keep the original USB transfer error. */ }
-    }
-    throw new Error(`DFU OUT 失败：${result.status}${detail}`);
-  }
+  if (result.status !== 'ok') throw new Error(`DFU OUT 失败：${result.status}`);
   return result.bytesWritten;
 }
 
@@ -1103,12 +954,10 @@ async function readDfuFunctionalDescriptor(device) {
     const type = data[offset + 1];
     if (!length || offset + length > data.length) break;
     if (type === 0x21 && length >= 9) {
-      const attributes = data[offset + 2];
       return {
-        attributes,
-        manifestationTolerant: Boolean(attributes & 0x04),
-        willDetach: Boolean(attributes & 0x08),
-        canDownload: Boolean(attributes & 0x01),
+        attributes: data[offset + 2],
+        manifestationTolerant: Boolean(data[offset + 2] & 0x04),
+        canDownload: Boolean(data[offset + 2] & 0x01),
         transferSize: data[offset + 5] | (data[offset + 6] << 8),
         version: data[offset + 7] | (data[offset + 8] << 8),
       };
@@ -1175,11 +1024,6 @@ function parseMemoryDescriptor(descriptor) {
   return segments;
 }
 
-function isDfuSeInterface(settings) {
-  return settings.alternate.interfaceProtocol === 0x02
-    && parseMemoryDescriptor(settings.alternate.interfaceName).length > 0;
-}
-
 function sectorStart(address, segment) {
   return segment.start + Math.floor((address - segment.start) / segment.size) * segment.size;
 }
@@ -1205,38 +1049,31 @@ async function eraseDfuMemory(device, intfNumber, address, length, descriptor) {
 }
 
 async function flashDfu() {
-  if (!dfuModeReady || !selectedUsbDevice || !selectedDfuFirmware || flashing) return;
+  if (!dfuModeReady || !selectedUsbDevice || !selectedBootloader || flashing) return;
   flashing = true;
   updateFirmwareSourceUi();
   flashProgress.hidden = false;
   flashProgress.value = 0;
   let deviceOpened = false;
   try {
+    const images = await loadDfuImages();
     const settings = await openDfuDevice(selectedUsbDevice);
     deviceOpened = true;
-    const isDfuSe = isDfuSeInterface(settings);
-    const expectedImageKind = isDfuSe ? 'bootloader' : 'application';
-    if (dfuImageKind !== expectedImageKind) {
-      throw new Error('DFU 设备类型已变化，请重新选择设备');
-    }
-    const images = await loadDfuImages();
     const intfNumber = settings.intf.interfaceNumber;
     await ensureDfuIdle(selectedUsbDevice, intfNumber);
     const descriptor = await readDfuFunctionalDescriptor(selectedUsbDevice);
     const transferSize = descriptor?.transferSize || DEFAULT_DFU_TRANSFER_SIZE;
     if (descriptor && !descriptor.canDownload) throw new Error('DFU 设备不支持下载');
     const manifestationTolerant = descriptor?.manifestationTolerant ?? true;
-    // bInterfaceProtocol=0x02 means “DFU mode”; it does not identify DfuSe.
-    // Only use ST's address/erase commands when the alternate exposes a DfuSe
-    // flash map. GOHO's DFU mode has no such map and expects sequential blocks.
-    if (images.length > 1 && !isDfuSe) {
+    const protocol = settings.alternate.interfaceProtocol;
+    if (images.length > 1 && protocol !== 0x02) {
       throw new Error('当前 DFU 接口不支持按地址写入 Bootloader + Application；请使用 HEX 或 Combo 固件');
     }
     const totalBytes = images.reduce((sum, image) => sum + image.data.length, 0);
     let completedBytes = 0;
     dfuStatus.textContent = `DFU 已连接 · ${images.map((image) => image.source.name).join(' + ')}`;
     for (const image of images) {
-      if (isDfuSe) {
+      if (protocol === 0x02) {
         await eraseDfuMemory(selectedUsbDevice, intfNumber, image.address, image.data.length, settings.alternate.interfaceName);
         let sent = 0;
         while (sent < image.data.length) {
@@ -1264,21 +1101,12 @@ async function flashDfu() {
       }
       completedBytes += image.data.length;
     }
-    if (isDfuSe) {
+    if (protocol === 0x02) {
       const last = images[images.length - 1];
       await dfuseCommand(selectedUsbDevice, intfNumber, DFU.SET_ADDRESS, last.address);
       await dfuOut(selectedUsbDevice, intfNumber, DFU.DNLOAD, 0, new Uint8Array());
     }
-    if (!isDfuSe && descriptor?.willDetach && !manifestationTolerant) {
-      try {
-        await pollDfu(selectedUsbDevice, intfNumber, (state) => state === DFU.STATE_MANIFEST_WAIT_RESET);
-        // GOHO finalizes after the first GETSTATUS and requests reset after
-        // the next one while in MANIFEST_WAIT_RESET.
-        await getDfuStatus(selectedUsbDevice, intfNumber);
-      } catch (error) {
-        if (!String(error).match(/NotFound|unavailable|disconnected/i)) throw error;
-      }
-    } else if (manifestationTolerant) {
+    if (manifestationTolerant) {
       try {
         await pollDfu(selectedUsbDevice, intfNumber, (state) => state === DFU.STATE_MANIFEST || state === DFU.STATE_MANIFEST_WAIT_RESET || state === DFU.STATE_IDLE);
       } catch (error) {
