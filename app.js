@@ -433,6 +433,8 @@ function updateFirmwareSourceUi() {
   gohoBootloaderButton.disabled = dfuLocked || bootloaderVersionEntries.length === 0;
   bootloaderLocalButton.disabled = dfuLocked;
   bootloaderFile.disabled = dfuLocked;
+  dfuButton.disabled = dfuModeReady || flashing;
+  dfuButton.textContent = dfuModeReady ? 'DFU 已连接' : '授权 DFU';
   gohoBootloaderButton.closest('.firmware-source-row')?.classList.toggle('is-disabled', dfuLocked);
   if (dfuLocked) {
     bootloaderVersionMenu.hidden = true;
@@ -751,13 +753,37 @@ function addBytes(direction, bytes) {
 
 async function refreshUsbDevices() {
   if (!('usb' in navigator)) return;
-  usbDevices = await navigator.usb.getDevices();
-  if (selectedUsbDevice && !usbDevices.includes(selectedUsbDevice)) {
+  try {
+    usbDevices = await navigator.usb.getDevices();
+    const candidate = usbDevices.find(isGohoDfuDevice);
+    if (candidate) {
+      try {
+        setDfuDeviceReady(candidate, true);
+      } catch (error) {
+        selectedUsbDevice = undefined;
+        selectedBootloader = undefined;
+        dfuModeReady = false;
+        dfuStatus.textContent = `DFU 接口不可用：${error.message || error}`;
+        updateFirmwareSourceUi();
+      }
+      return;
+    }
+
+    const wasConnected = Boolean(selectedUsbDevice || dfuModeReady);
     selectedUsbDevice = undefined;
     selectedBootloader = undefined;
     dfuModeReady = false;
+    dfuStatus.textContent = wasConnected
+      ? 'DFU 设备已断开'
+      : '等待 DFU in FS Mode；首次使用请点“授权 DFU”';
+    updateFirmwareSourceUi();
+  } catch (error) {
+    selectedUsbDevice = undefined;
+    selectedBootloader = undefined;
+    dfuModeReady = false;
+    dfuStatus.textContent = `DFU 扫描失败：${error.message || error}`;
+    updateFirmwareSourceUi();
   }
-  updateFirmwareSourceUi();
 }
 
 async function refreshSerialDevices() {
@@ -811,22 +837,24 @@ dfuButton.addEventListener('click', async () => {
     return;
   }
   try {
-    const candidate = await navigator.usb.requestDevice({ filters: [{ vendorId: GOHO_DFU_VENDOR_ID, productId: GOHO_DFU_PRODUCT_ID }] });
+    // WebUSB requires a user gesture for the first permission grant. Later
+    // scans reconnect only to devices already authorized for this site.
+    const candidate = await navigator.usb.requestDevice({
+      filters: [{ vendorId: GOHO_DFU_VENDOR_ID, productId: GOHO_DFU_PRODUCT_ID }],
+    });
     findDfuInterface(candidate);
-    await refreshUsbDevices();
-    selectedUsbDevice = candidate;
-    selectedBootloader = undefined;
-    dfuModeReady = true;
-    dfuStatus.textContent = `已确认 DFU：${deviceName(selectedUsbDevice)}；请选择 goho bootloader 或本地文件`;
-    updateFirmwareSourceUi();
+    usbDevices = await navigator.usb.getDevices();
+    setDfuDeviceReady(usbDevices.find(isGohoDfuDevice) || candidate, false);
   } catch (error) {
-    if (error.name !== 'NotFoundError') {
-      selectedUsbDevice = undefined;
-      selectedBootloader = undefined;
-      dfuModeReady = false;
-      updateFirmwareSourceUi();
-      dfuStatus.textContent = `未确认 DFU 模式：${error.message || error}`;
+    if (error.name === 'NotFoundError') {
+      dfuStatus.textContent = '未授权 DFU 设备；以后会自动连接已授权设备';
+      return;
     }
+    selectedUsbDevice = undefined;
+    selectedBootloader = undefined;
+    dfuModeReady = false;
+    updateFirmwareSourceUi();
+    dfuStatus.textContent = `未连接 DFU：${error.message || error}`;
   }
 });
 
@@ -898,6 +926,26 @@ function isGohoDfuDevice(device) {
   return device.vendorId === GOHO_DFU_VENDOR_ID
     && device.productId === GOHO_DFU_PRODUCT_ID
     && String(device.productName || '').trim() === GOHO_DFU_PRODUCT_NAME;
+}
+
+function sameDfuDevice(a, b) {
+  return a === b || Boolean(
+    a && b
+    && a.vendorId === b.vendorId
+    && a.productId === b.productId
+    && a.productName === b.productName
+    && (a.serialNumber || '') === (b.serialNumber || '')
+  );
+}
+
+function setDfuDeviceReady(device, automatic = false) {
+  findDfuInterface(device);
+  const sameDevice = sameDfuDevice(selectedUsbDevice, device);
+  selectedUsbDevice = device;
+  if (!sameDevice) selectedBootloader = undefined;
+  dfuModeReady = true;
+  dfuStatus.textContent = `${automatic ? '已自动连接' : '已授权并连接'}：${deviceName(device)}；Boot 固件选项已启用`;
+  updateFirmwareSourceUi();
 }
 
 function findDfuInterface(device) {
@@ -3143,8 +3191,9 @@ clearLog.addEventListener('click', () => {
 });
 
 if ('usb' in navigator) {
-  navigator.usb.addEventListener('connect', refreshUsbDevices);
-  navigator.usb.addEventListener('disconnect', refreshUsbDevices);
+  navigator.usb.addEventListener('connect', () => { void refreshUsbDevices(); });
+  navigator.usb.addEventListener('disconnect', () => { void refreshUsbDevices(); });
+  void refreshUsbDevices();
 }
 if ('serial' in navigator) {
   navigator.serial.addEventListener('connect', refreshSerialDevices);
