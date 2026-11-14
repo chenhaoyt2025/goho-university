@@ -202,6 +202,7 @@ controlSystem?.addEventListener('pointerleave', (event) => {
 });
 
 const DFU = {
+  DETACH: 0x00,
   DNLOAD: 0x01,
   GETSTATUS: 0x03,
   CLRSTATUS: 0x04,
@@ -892,8 +893,13 @@ dfuButton.addEventListener('click', async () => {
     return;
   }
   try {
-    const candidate = await navigator.usb.requestDevice({ filters: [] });
-    const settings = findDfuInterface(candidate);
+    let candidate = await navigator.usb.requestDevice({ filters: [] });
+    let settings = findDfuInterface(candidate, true);
+    if (settings.alternate.interfaceProtocol === 0x01) {
+      dfuStatus.textContent = '设备处于 Runtime，正在切换到 DFU…';
+      await enterDfuFromRuntime(candidate, settings);
+      ({ device: candidate, settings } = await waitForDfuModeDevice(candidate));
+    }
     await refreshUsbDevices();
     selectedUsbDevice = candidate;
     dfuImageKind = isDfuSeInterface(settings) ? 'bootloader' : 'application';
@@ -975,21 +981,69 @@ async function loadDfuImages() {
   })));
 }
 
-function findDfuInterface(device) {
+function findDfuInterface(device, allowRuntime = false) {
   const matches = [];
   for (const configuration of device.configurations) {
     for (const intf of configuration.interfaces) {
       for (const alternate of intf.alternates) {
-        if (alternate.interfaceClass === 0xfe && alternate.interfaceSubclass === 0x01 && alternate.interfaceProtocol === 0x02) {
+        if (alternate.interfaceClass === 0xfe && alternate.interfaceSubclass === 0x01 && [0x01, 0x02].includes(alternate.interfaceProtocol)) {
           matches.push({ configuration, intf, alternate });
         }
       }
     }
   }
-  const internalFlash = matches.find(({ alternate }) => (alternate.interfaceName || '').includes('0x08000000'));
+  const modeMatches = matches.filter(({ alternate }) => alternate.interfaceProtocol === 0x02);
+  const internalFlash = modeMatches.find(({ alternate }) => (alternate.interfaceName || '').includes('0x08000000'));
   if (internalFlash) return internalFlash;
-  if (matches.length) return matches[0];
-  throw new Error('没有找到 DFU 模式接口；请确认设备已进入 Bootloader DFU 模式');
+  if (modeMatches.length) return modeMatches[0];
+  const runtime = matches.find(({ alternate }) => alternate.interfaceProtocol === 0x01);
+  if (allowRuntime && runtime) return runtime;
+  if (runtime) throw new Error('设备目前只有 DFU Runtime 接口；请先执行 DFU_DETACH 切换到 Bootloader DFU 模式');
+  const interfaces = device.configurations.flatMap((configuration) => configuration.interfaces.flatMap((intf) =>
+    intf.alternates.map((alternate) => `${alternate.interfaceClass ?? '--'}/${alternate.interfaceSubclass ?? '--'}/${alternate.interfaceProtocol ?? '--'}`),
+  ));
+  throw new Error(`没有找到 DFU 接口；设备接口为 ${interfaces.join(', ') || '空'}`);
+}
+
+async function enterDfuFromRuntime(device, settings) {
+  await device.open();
+  try {
+    if (!device.configuration || device.configuration.configurationValue !== settings.configuration.configurationValue) {
+      await device.selectConfiguration(settings.configuration.configurationValue);
+    }
+    await device.claimInterface(settings.intf.interfaceNumber);
+    const result = await device.controlTransferOut({
+      requestType: 'class',
+      recipient: 'interface',
+      request: DFU.DETACH,
+      value: 1000,
+      index: settings.intf.interfaceNumber,
+    });
+    if (result.status !== 'ok') throw new Error(`DFU_DETACH 失败：${result.status}`);
+  } finally {
+    try { await device.close(); } catch { /* Runtime may disconnect while changing modes. */ }
+  }
+}
+
+async function waitForDfuModeDevice(originalDevice, timeoutMs = 8000) {
+  const identity = originalDevice.getInfo();
+  const serialNumber = originalDevice.serialNumber;
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    let devices = [];
+    try { devices = await navigator.usb.getDevices(); } catch { /* Retry until re-enumeration completes. */ }
+    for (const device of devices) {
+      const info = device.getInfo();
+      if (info.usbVendorId !== identity.usbVendorId || info.usbProductId !== identity.usbProductId) continue;
+      if (serialNumber && device.serialNumber !== serialNumber) continue;
+      try {
+        const settings = findDfuInterface(device);
+        return { device, settings };
+      } catch { /* This entry may still be the runtime configuration. */ }
+    }
+    await sleep(200);
+  }
+  throw new Error('已请求切换 DFU，但 8 秒内没有检测到 DFU Mode；请重新连接设备后再试');
 }
 
 async function openDfuDevice(device) {
