@@ -459,7 +459,7 @@ function sortFirmwareEntriesNewestFirst(a, b) {
 
 function bootloaderVariant(entry) {
   const labels = [entry.variant, entry.channel, entry.name, entry.id, entry.file].join(' ').toLowerCase();
-  return /\\bex\\b|bootloader[-_]ex/.test(labels) ? 'ex' : 'user';
+  return /\bex\b|bootloader[-_]ex/.test(labels) ? 'ex' : 'user';
 }
 
 function defaultUserBootloaderEntry() {
@@ -484,7 +484,7 @@ function renderBootloaderVersionMenu() {
       return newestRelease.find((entry) => catalogSource(entry, 'bootloader').format === 'bin') || newestRelease[0];
     })
     .filter(Boolean)
-    .sort((a, b) => (bootloaderVariant(a) === 'user' ? -1 : 1));
+    .sort((a, b) => Number(bootloaderVariant(a) === 'ex') - Number(bootloaderVariant(b) === 'ex'));
 
   bootloaderVersionMenu.replaceChildren();
   if (!bootloaderVersionEntries.length) {
