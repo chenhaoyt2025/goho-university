@@ -453,25 +453,39 @@ function updateFirmwareSourceUi() {
 }
 
 function sortFirmwareEntriesNewestFirst(a, b) {
-  return String(b.buildDate || '').localeCompare(String(a.buildDate || ''))
+  return String(b.buildDate || b.date || '').localeCompare(String(a.buildDate || a.date || ''))
     || String(b.version || b.id || '').localeCompare(String(a.version || a.id || ''), undefined, { numeric: true, sensitivity: 'base' });
 }
 
+function bootloaderVariant(entry) {
+  const labels = [entry.variant, entry.channel, entry.name, entry.id, entry.file].join(' ').toLowerCase();
+  return /\\bex\\b|bootloader[-_]ex/.test(labels) ? 'ex' : 'user';
+}
+
+function defaultUserBootloaderEntry() {
+  return bootloaderVersionEntries.find((entry) => bootloaderVariant(entry) === 'user');
+}
+
 function renderBootloaderVersionMenu() {
-  const byVersion = new Map();
+  const byVariant = new Map();
   firmwareCatalog.bootloaders
     .filter((entry) => !entry.type || entry.type === 'bootloader')
-    .slice()
-    .sort(sortFirmwareEntriesNewestFirst)
     .forEach((entry) => {
-      const version = String(entry.version || entry.id || '');
-      if (!byVersion.has(version)) byVersion.set(version, []);
-      byVersion.get(version).push(entry);
+      const variant = bootloaderVariant(entry);
+      if (!byVariant.has(variant)) byVariant.set(variant, []);
+      byVariant.get(variant).push(entry);
     });
-  bootloaderVersionEntries = [...byVersion.values()]
-    .map((entries) => entries.find((entry) => catalogSource(entry, 'bootloader').format === 'bin') || entries[0])
-    .sort(sortFirmwareEntriesNewestFirst)
-    .slice(0, 1);
+
+  bootloaderVersionEntries = [...byVariant.entries()]
+    .map(([, entries]) => {
+      const sorted = entries.slice().sort(sortFirmwareEntriesNewestFirst);
+      const newestVersion = String(sorted[0]?.version || sorted[0]?.id || '');
+      const newestRelease = sorted.filter((entry) => String(entry.version || entry.id || '') === newestVersion);
+      return newestRelease.find((entry) => catalogSource(entry, 'bootloader').format === 'bin') || newestRelease[0];
+    })
+    .filter(Boolean)
+    .sort((a, b) => (bootloaderVariant(a) === 'user' ? -1 : 1));
+
   bootloaderVersionMenu.replaceChildren();
   if (!bootloaderVersionEntries.length) {
     bootloaderVersionMenu.append(Object.assign(document.createElement('span'), {
@@ -480,13 +494,16 @@ function renderBootloaderVersionMenu() {
     }));
     return;
   }
+
   bootloaderVersionEntries.forEach((entry) => {
     const option = document.createElement('button');
+    const version = formatFirmwareName(entry.version || entry.id);
+    const variantName = formatFirmwareName(entry.name || (bootloaderVariant(entry) === 'ex' ? 'GOHO Bootloader EX' : 'GOHO Bootloader'));
+    const buildDate = entry.buildDate || entry.date;
     option.type = 'button';
     option.className = 'firmware-version-option';
     option.setAttribute('role', 'menuitem');
-    option.textContent = 'GOHO DFU';
-    option.title = `${formatFirmwareName(entry.version || entry.id)}${entry.buildDate ? ` · ${entry.buildDate}` : ''}`;
+    option.textContent = `${variantName} · ${version}${buildDate ? ` · ${buildDate}` : ''}`;
     option.addEventListener('click', () => {
       if (!dfuModeReady) return;
       selectedBootloader = catalogSource(entry, 'bootloader');
@@ -497,6 +514,11 @@ function renderBootloaderVersionMenu() {
     });
     bootloaderVersionMenu.append(option);
   });
+
+  if (dfuModeReady && !selectedBootloader) {
+    const defaultEntry = defaultUserBootloaderEntry();
+    if (defaultEntry) selectedBootloader = catalogSource(defaultEntry, 'bootloader');
+  }
 }
 
 function renderFirmwareCatalog() {
@@ -942,7 +964,10 @@ function setDfuDeviceReady(device, automatic = false) {
   findDfuInterface(device);
   const sameDevice = sameDfuDevice(selectedUsbDevice, device);
   selectedUsbDevice = device;
-  if (!sameDevice) selectedBootloader = undefined;
+  if (!sameDevice) {
+    const defaultEntry = defaultUserBootloaderEntry();
+    selectedBootloader = defaultEntry ? catalogSource(defaultEntry, 'bootloader') : undefined;
+  }
   dfuModeReady = true;
   dfuStatus.textContent = `${automatic ? '已自动连接' : '已授权并连接'}：${deviceName(device)}；Boot 固件选项已启用`;
   updateFirmwareSourceUi();
