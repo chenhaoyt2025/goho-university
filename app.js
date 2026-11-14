@@ -469,7 +469,7 @@ function renderBootloaderVersionMenu() {
   bootloaderVersionEntries = [...byVersion.values()]
     .map((entries) => entries.find((entry) => catalogSource(entry, 'bootloader').format === 'bin') || entries[0])
     .sort(sortFirmwareEntriesNewestFirst)
-    .slice(0, 2);
+    .slice(0, 1);
   bootloaderVersionMenu.replaceChildren();
   if (!bootloaderVersionEntries.length) {
     bootloaderVersionMenu.append(Object.assign(document.createElement('span'), {
@@ -483,7 +483,8 @@ function renderBootloaderVersionMenu() {
     option.type = 'button';
     option.className = 'firmware-version-option';
     option.setAttribute('role', 'menuitem');
-    option.textContent = `${formatFirmwareName(entry.version || entry.id)}${entry.buildDate ? ` · ${entry.buildDate}` : ''}`;
+    option.textContent = 'GOHO DFU';
+    option.title = `${formatFirmwareName(entry.version || entry.id)}${entry.buildDate ? ` · ${entry.buildDate}` : ''}`;
     option.addEventListener('click', () => {
       if (!dfuModeReady) return;
       selectedBootloader = catalogSource(entry, 'bootloader');
@@ -810,7 +811,7 @@ dfuButton.addEventListener('click', async () => {
     return;
   }
   try {
-    const candidate = await navigator.usb.requestDevice({ filters: [] });
+    const candidate = await navigator.usb.requestDevice({ filters: [{ vendorId: GOHO_DFU_VENDOR_ID, productId: GOHO_DFU_PRODUCT_ID }] });
     findDfuInterface(candidate);
     await refreshUsbDevices();
     selectedUsbDevice = candidate;
@@ -889,12 +890,25 @@ async function loadDfuImages() {
   })));
 }
 
+const GOHO_DFU_VENDOR_ID = 0x0483;
+const GOHO_DFU_PRODUCT_ID = 0xdf11;
+const GOHO_DFU_PRODUCT_NAME = 'DFU in FS Mode';
+
+function isGohoDfuDevice(device) {
+  return device.vendorId === GOHO_DFU_VENDOR_ID
+    && device.productId === GOHO_DFU_PRODUCT_ID
+    && String(device.productName || '').trim() === GOHO_DFU_PRODUCT_NAME;
+}
+
 function findDfuInterface(device) {
+  if (!isGohoDfuDevice(device)) {
+    throw new Error(`只接受 ${GOHO_DFU_PRODUCT_NAME}（STM32 0483:DF11）；当前设备：${deviceName(device)}`);
+  }
   const matches = [];
   for (const configuration of device.configurations) {
     for (const intf of configuration.interfaces) {
       for (const alternate of intf.alternates) {
-        if (alternate.interfaceClass === 0xfe && alternate.interfaceSubclass === 0x01 && [0x01, 0x02].includes(alternate.interfaceProtocol)) {
+        if (alternate.interfaceClass === 0xfe && alternate.interfaceSubclass === 0x01 && alternate.interfaceProtocol === 0x02) {
           matches.push({ configuration, intf, alternate });
         }
       }
