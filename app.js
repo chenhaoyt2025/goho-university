@@ -49,7 +49,6 @@ const audioModeButtons = Array.from(document.querySelectorAll('[data-audio-comma
 const audioRevSlider = document.querySelector('#audioRevSlider');
 const audioRevValue = document.querySelector('#audioRevValue');
 const audioStatus = document.querySelector('#audioStatus');
-const usbMidiResetButton = document.querySelector('#usbMidiResetButton');
 const bleMidiConnectButton = document.querySelector('#bleMidiConnectButton');
 const bleMidiDisconnectButton = document.querySelector('#bleMidiDisconnectButton');
 const bleMidiDeviceName = document.querySelector('#bleMidiDeviceName');
@@ -2158,18 +2157,6 @@ async function applyAudioRouting() {
   await startUsbAudioMonitor();
 }
 
-usbMidiResetButton.addEventListener('click', async () => {
-  usbMidiResetButton.disabled = true;
-  setAudioStatus('正在发送 USB MIDI System Reset…');
-  try {
-    await sendUsbMidiSystemReset();
-  } catch (error) {
-    setAudioStatus(`USB MIDI 发送失败：${error.message || error}`);
-  } finally {
-    usbMidiResetButton.disabled = false;
-  }
-});
-
 audioRefreshButton.addEventListener('click', () => void scanAudioInputs());
 audioMuteButton.addEventListener('click', () => {
   audioMuted = !audioMuted;
@@ -3148,6 +3135,12 @@ enterVirtualDiskButton.addEventListener('click', async () => {
   if (virtualDiskReady) return;
   virtualDiskEntering = true;
   enterVirtualDiskButton.disabled = true;
+  setVirtualDiskStatus('正在发送 USB MIDI System Reset…');
+  try {
+    await sendUsbMidiSystemReset();
+  } catch (error) {
+    setAudioStatus(`USB MIDI System Reset 发送失败：${error.message || error}`);
+  }
   setVirtualDiskStatus('正在连接已授权的 GOHO CDC…');
   try {
     if (await scanRememberedVirtualDisk() && virtualDiskReady) {
