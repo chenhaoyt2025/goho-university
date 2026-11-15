@@ -1823,6 +1823,7 @@ body {
   font-size: 14px;
   line-height: 1.15;
   letter-spacing: .02em;
+  white-space: pre;
 }
 .device-notice-signal {
   width: 12px;
