@@ -1737,10 +1737,11 @@ async function sendUsbMidiSystemReset() {
 
   const output = matches[0];
   await output.open();
+  output.send([0xff]);
   try {
-    output.send([0xff]);
-  } finally {
     await output.close();
+  } catch {
+    // A reset may disconnect the MIDI port before close completes.
   }
   setAudioStatus(`已发送 USB MIDI System Reset (0xFF) · ${output.name || 'GOHO MIDI'}`);
 }
