@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Space+Grotesk:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Share+Tech+Mono&family=Space+Grotesk:wght@400;500;600;700&display=swap');
 
 :root {
   --bg: #050711;
@@ -1815,6 +1815,15 @@ body {
   transform: translateX(-50%);
   animation: device-notice-in 180ms ease-out both;
 }
+.device-notice-message { display: inline-flex; align-items: baseline; }
+.device-notice-goho { font-family: var(--mono); font-size: 1em; letter-spacing: .08em; }
+.device-notice-copy {
+  color: inherit;
+  font-family: 'Share Tech Mono', 'SFMono-Regular', Consolas, monospace;
+  font-size: 14px;
+  line-height: 1.15;
+  letter-spacing: .02em;
+}
 .device-notice-signal {
   width: 12px;
   height: 12px;
@@ -1847,5 +1856,6 @@ body {
 }
 @media (max-width: 700px) {
   .device-notice { top: 9px; gap: 12px; padding: 12px 16px; border-radius: 14px; font-size: 14px; }
+  .device-notice-copy { font-size: 12px; }
   .device-notice-signal { width: 10px; height: 10px; flex-basis: 10px; }
 }
