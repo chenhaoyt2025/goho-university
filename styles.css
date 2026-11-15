@@ -1799,39 +1799,50 @@ body {
   left: 50%;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 16px;
   width: max-content;
   max-width: calc(100vw - 28px);
-  padding: 7px 10px;
-  border: 1px solid rgba(153, 196, 213, .32);
-  border-radius: 9px;
-  color: rgba(220, 238, 244, .9);
-  background: rgba(5, 12, 22, .9);
-  box-shadow: 0 8px 24px rgba(0,0,0,.38), inset 0 1px rgba(255,255,255,.04);
-  font: 8px var(--mono);
+  padding: 14px 20px;
+  border: 2px solid rgba(153, 196, 213, .42);
+  border-radius: 16px;
+  color: rgba(220, 238, 244, .94);
+  background: rgba(5, 12, 22, .94);
+  box-shadow: 0 12px 36px rgba(0,0,0,.46), inset 0 1px rgba(255,255,255,.05);
+  font: 16px/1.15 var(--mono);
   letter-spacing: .08em;
+  white-space: nowrap;
   pointer-events: none;
   transform: translateX(-50%);
   animation: device-notice-in 180ms ease-out both;
 }
 .device-notice-signal {
-  width: 6px;
-  height: 6px;
-  flex: 0 0 6px;
+  width: 12px;
+  height: 12px;
+  flex: 0 0 12px;
   border-radius: 50%;
   background: #b7c2c8;
-  box-shadow: 0 0 7px rgba(183,194,200,.45);
+  box-shadow: 0 0 10px rgba(183,194,200,.5);
 }
 .device-notice[data-device-kind="goho"] {
-  border-color: rgba(119, 231, 255, .38);
+  border-color: rgba(119, 231, 255, .48);
   color: #d8f7ff;
 }
 .device-notice[data-device-kind="goho"] .device-notice-signal {
   background: var(--cyan);
-  box-shadow: 0 0 8px rgba(119, 231, 255, .82);
+  box-shadow: 0 0 12px rgba(119, 231, 255, .9);
+}
+.device-notice[data-device-kind="unknown"] {
+  animation: device-notice-in 180ms ease-out both, device-notice-frame-blink 250ms steps(2, end) infinite;
+}
+@keyframes device-notice-frame-blink {
+  0%, 49.9% { border-color: rgba(255, 112, 123, .95); box-shadow: 0 0 18px rgba(255, 78, 91, .48), 0 12px 36px rgba(0,0,0,.46); }
+  50%, 100% { border-color: rgba(255, 112, 123, .15); box-shadow: 0 0 0 rgba(255, 78, 91, 0), 0 12px 36px rgba(0,0,0,.46); }
 }
 @keyframes device-notice-in {
   from { opacity: 0; transform: translate(-50%, -5px) scale(.97); }
   to { opacity: 1; transform: translate(-50%, 0) scale(1); }
 }
-@media (max-width: 700px) { .device-notice { top: 9px; font-size: 7px; } }
+@media (max-width: 700px) {
+  .device-notice { top: 9px; gap: 12px; padding: 12px 16px; border-radius: 14px; font-size: 14px; }
+  .device-notice-signal { width: 10px; height: 10px; flex-basis: 10px; }
+}
