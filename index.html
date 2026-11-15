@@ -10,7 +10,7 @@
     <title>GOHO University · Tools for Noise</title>
     <link rel="icon" type="image/png" href="./goho-cat.png" />
     <link rel="apple-touch-icon" href="./goho-cat.png" />
-    <link rel="stylesheet" href="./styles.css?v=0.17.1" />
+    <link rel="stylesheet" href="./styles.css?v=0.17.2" />
     <script type="importmap">
       {
         "imports": {
@@ -22,6 +22,10 @@
   </head>
   <body>
     <div class="space-app">
+      <div class="device-notice" id="deviceNotice" role="status" aria-live="polite" hidden>
+        <span class="device-notice-signal" aria-hidden="true"></span>
+        <span id="deviceNoticeText"></span>
+      </div>
       <canvas id="backgroundCanvas" aria-hidden="true"></canvas>
       <canvas id="spaceCanvas" aria-hidden="true"></canvas>
       <div class="star-wash" aria-hidden="true"></div>
@@ -371,6 +375,6 @@
       </div>
 
     </div>
-    <script src="./app.js?v=0.18.9" type="module"></script>
+    <script src="./app.js?v=0.18.10" type="module"></script>
   </body>
 </html>
