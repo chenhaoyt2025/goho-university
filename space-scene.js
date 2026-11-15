@@ -1420,6 +1420,7 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
   let ambientStopToken = 0;
   const soundButton = document.querySelector('#sceneSoundToggle');
   const soundVolumeSlider = document.querySelector('#sceneSoundVolume');
+  const soundVolumeValue = document.querySelector('#sceneSoundVolumeValue');
   const giftPatchToggle = document.querySelector('#giftPatchToggle');
   const giftPatcher = document.querySelector('#giftPatcher');
   const giftCloseButton = document.querySelector('#giftCloseButton');
@@ -1957,6 +1958,7 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
   soundButton?.addEventListener('click', () => setSoundEnabled(!audioEnabled));
   soundVolumeSlider?.addEventListener('input', () => {
     soundLevel = Number(soundVolumeSlider.value) / 100;
+    if (soundVolumeValue) soundVolumeValue.textContent = soundVolumeSlider.value;
     soundVolumeSlider.style.setProperty('--sound-level', `${soundLevel * 100}%`);
     if (!audioContext || !audioMaster) return;
     const now = audioContext.currentTime;
