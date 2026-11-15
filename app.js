@@ -15,6 +15,7 @@ const firmwareModuleList = document.querySelector('#firmwareModuleList');
 const firmwareVersionMenu = document.querySelector('#firmwareVersionMenu');
 const firmwareLocalButton = document.querySelector('#firmwareLocalButton');
 const firmwareCatalogStatus = document.querySelector('#firmwareCatalogStatus');
+const serialPanel = document.querySelector('#serial');
 const serialButton = document.querySelector('#serialButton');
 const serialStatus = document.querySelector('#serialStatus');
 const monitorPanel = document.querySelector('#monitorPanel');
@@ -29,6 +30,37 @@ const sendFormat = document.querySelector('#sendFormat');
 const lineEnding = document.querySelector('#lineEnding');
 const sendInput = document.querySelector('#sendInput');
 const baudRate = document.querySelector('#baudRate');
+
+let adminMode = false;
+let adminKeyBuffer = '';
+
+function enableAdminMode() {
+  if (adminMode) return;
+  adminMode = true;
+  serialPanel.hidden = false;
+}
+
+document.addEventListener('keydown', (event) => {
+  if (adminMode) return;
+  if (event.isComposing || event.repeat || event.metaKey || event.ctrlKey || event.altKey) {
+    adminKeyBuffer = '';
+    return;
+  }
+  const target = event.target;
+  if (target instanceof Element && target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) {
+    adminKeyBuffer = '';
+    return;
+  }
+  if (!/^[a-z]$/i.test(event.key)) {
+    adminKeyBuffer = '';
+    return;
+  }
+  adminKeyBuffer = (adminKeyBuffer + event.key.toLowerCase()).slice(-4);
+  if (adminKeyBuffer === 'hoho') {
+    adminKeyBuffer = '';
+    enableAdminMode();
+  }
+});
 const virtualDiskButton = document.querySelector('#virtualDiskButton');
 const virtualDiskFile = document.querySelector('#virtualDiskFile');
 const virtualDiskDropZone = document.querySelector('#virtualDiskDropZone');
@@ -3036,8 +3068,12 @@ async function stopReading() {
   monitorState.style.color = 'var(--danger)';
 }
 
-startMonitor.addEventListener('click', () => readSerial());
-stopMonitor.addEventListener('click', () => stopReading());
+startMonitor.addEventListener('click', () => {
+  if (adminMode) void readSerial();
+});
+stopMonitor.addEventListener('click', () => {
+  if (adminMode) void stopReading();
+});
 
 function serialPortUsbId(port) {
   const info = port.getInfo();
@@ -3171,6 +3207,7 @@ enterVirtualDiskButton.addEventListener('click', async () => {
 });
 
 serialButton.addEventListener('click', async () => {
+  if (!adminMode) return;
   if (!('serial' in navigator)) {
     serialStatus.textContent = browserMessage('Web Serial');
     return;
@@ -3230,7 +3267,7 @@ function appendLineEnding(bytes) {
 
 sendForm.addEventListener('submit', async (event) => {
   event.preventDefault();
-  if (!serialWriter || !sendInput.value) return;
+  if (!adminMode || !serialWriter || !sendInput.value) return;
   try {
     let bytes = sendFormat.value === 'hex' ? parseHex(sendInput.value) : new TextEncoder().encode(sendInput.value);
     bytes = appendLineEnding(bytes);
