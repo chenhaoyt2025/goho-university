@@ -380,32 +380,43 @@ function usbDeviceNoticeIdentity(vendorId, productId) {
 }
 
 const DEVICE_NOTICE_DEBOUNCE_MS = 450;
-const DEVICE_NOTICE_DURATION_MS = 2600;
+const DEVICE_NOTICE_DURATION_MS = 3000;
 const recentDeviceNoticeKeys = new Map();
 const watchedMidiAccesses = new WeakSet();
 const midiDeviceConnectionStates = new Map();
 let deviceNoticeTimer;
 let deviceNoticeHideTimer;
+let deviceNoticeTypingTimer;
 let pendingDeviceNotice;
-let lastDeviceNoticeAt = 0;
-let lastDeviceNoticeKind = '';
 let mediaDeviceSnapshot = new Map();
 let mediaDeviceSnapshotInitialized = false;
 let mediaDeviceScan = Promise.resolve();
 
 function presentDeviceNotice(kind, source) {
   if (!deviceNotice || !deviceNoticeText) return;
-  const now = Date.now();
-  if (now - lastDeviceNoticeAt < 1500) {
-    if (kind !== 'goho' || lastDeviceNoticeKind === 'goho') return;
-  }
-  lastDeviceNoticeAt = now;
-  lastDeviceNoticeKind = kind;
+  window.clearTimeout(deviceNoticeHideTimer);
+  window.clearInterval(deviceNoticeTypingTimer);
+  deviceNoticeTypingTimer = undefined;
   deviceNotice.dataset.deviceKind = kind;
   deviceNotice.dataset.deviceSource = source || 'unknown';
-  deviceNoticeText.textContent = kind === 'goho' ? 'GOHO device found' : 'unknown device';
   deviceNotice.hidden = false;
-  window.clearTimeout(deviceNoticeHideTimer);
+
+  if (kind === 'goho') {
+    const message = 'GO device found';
+    let visibleCharacters = 0;
+    deviceNoticeText.textContent = '';
+    deviceNoticeTypingTimer = window.setInterval(() => {
+      visibleCharacters += 1;
+      deviceNoticeText.textContent = message.slice(0, visibleCharacters);
+      if (visibleCharacters >= message.length) {
+        window.clearInterval(deviceNoticeTypingTimer);
+        deviceNoticeTypingTimer = undefined;
+      }
+    }, Math.ceil(1000 / 6));
+    return;
+  }
+
+  deviceNoticeText.textContent = 'unknown device';
   deviceNoticeHideTimer = window.setTimeout(() => {
     deviceNotice.hidden = true;
   }, DEVICE_NOTICE_DURATION_MS);
