@@ -382,12 +382,15 @@ function usbDeviceNoticeIdentity(vendorId, productId) {
 const DEVICE_NOTICE_DEBOUNCE_MS = 450;
 const DEVICE_NOTICE_DURATION_MS = 3000;
 const recentDeviceNoticeKeys = new Map();
+const recentDeviceDisconnectKeys = new Map();
 const watchedMidiAccesses = new WeakSet();
 const midiDeviceConnectionStates = new Map();
 let deviceNoticeTimer;
 let deviceNoticeHideTimer;
 let deviceNoticeTypingTimer;
 let pendingDeviceNotice;
+let pendingDeviceDisconnect;
+let deviceDisconnectTimer;
 let mediaDeviceSnapshot = new Map();
 let mediaDeviceSnapshotInitialized = false;
 let mediaDeviceScan = Promise.resolve();
@@ -402,7 +405,7 @@ function presentDeviceNotice(kind, source) {
   deviceNotice.hidden = false;
 
   if (kind === 'goho') {
-    const message = 'GO device found';
+    const message = 'GOHO device found';
     let visibleCharacters = 0;
     deviceNoticeText.textContent = '';
     deviceNoticeTypingTimer = window.setInterval(() => {
@@ -412,20 +415,53 @@ function presentDeviceNotice(kind, source) {
         window.clearInterval(deviceNoticeTypingTimer);
         deviceNoticeTypingTimer = undefined;
       }
-    }, Math.ceil(1000 / 6));
+    }, Math.ceil(1000 / 12));
     return;
   }
 
-  deviceNoticeText.textContent = 'unknown device';
+  deviceNoticeText.textContent = kind === 'disconnect' ? 'disconnect' : 'unknown device';
   deviceNoticeHideTimer = window.setTimeout(() => {
     deviceNotice.hidden = true;
   }, DEVICE_NOTICE_DURATION_MS);
 }
 
+function queueDeviceDisconnectNotice({ source, identity = '' }) {
+  const key = identity || `${source}:unidentified`;
+  const now = Date.now();
+  const recent = recentDeviceDisconnectKeys.get(key);
+  if (recent && now - recent < 4000) return;
+  recentDeviceDisconnectKeys.set(key, now);
+  recentDeviceNoticeKeys.delete(key);
+  if (!pendingDeviceDisconnect) pendingDeviceDisconnect = { keys: new Set(), sources: new Set() };
+  pendingDeviceDisconnect.keys.add(key);
+  pendingDeviceDisconnect.sources.add(source);
+  window.clearTimeout(deviceDisconnectTimer);
+  deviceDisconnectTimer = window.setTimeout(() => {
+    const batch = pendingDeviceDisconnect;
+    pendingDeviceDisconnect = undefined;
+    if (!batch) return;
+    const disconnectedAt = Date.now();
+    for (const key of batch.keys) recentDeviceDisconnectKeys.set(key, disconnectedAt);
+    for (const [key, value] of recentDeviceDisconnectKeys) {
+      if (disconnectedAt - value > 8000) recentDeviceDisconnectKeys.delete(key);
+    }
+    presentDeviceNotice('disconnect', [...batch.sources].join(','));
+  }, 250);
+}
+
+function serialPortNoticeIdentity(port) {
+  try {
+    const info = port.getInfo();
+    return usbDeviceNoticeIdentity(info.usbVendorId, info.usbProductId);
+  } catch {
+    return '';
+  }
+}
 function queueDeviceConnectionNotice({ source, identity = '', names = [] }) {
   const deviceNames = names.map((name) => String(name || '').trim()).filter(Boolean);
   const labelKey = deviceNames.map((name) => name.toLowerCase()).sort().join('|');
   const key = identity || (labelKey ? `name:${labelKey}` : `${source}:unidentified`);
+  recentDeviceDisconnectKeys.delete(key);
   const now = Date.now();
   const detectedGoho = deviceNames.some((name) => /goho/i.test(name));
   const recent = recentDeviceNoticeKeys.get(key);
@@ -495,6 +531,10 @@ function watchMidiDeviceConnections(midiAccess) {
     const key = `${port.type}:${port.id || port.name || 'port'}`;
     const previousState = midiDeviceConnectionStates.get(key);
     midiDeviceConnectionStates.set(key, port.state);
+    if (port.state === 'disconnected' && previousState === 'connected') {
+      queueDeviceDisconnectNotice({ source: 'midi', identity: `midi:${key}` });
+      return;
+    }
     if (port.state !== 'connected' || previousState === 'connected') return;
     const names = [port.manufacturer, port.name].filter(Boolean);
     if (/(?:\bBLE\b|Bluetooth|\bC6\b)/i.test(names.join(' '))) return;
@@ -511,7 +551,7 @@ async function watchPreviouslyGrantedMidiAccess() {
   } catch { /* Do not request MIDI permission on page load. */ }
 }
 
-function scanConnectedMediaDeviceChanges(notifyAdded) {
+function scanConnectedMediaDeviceChanges(notifyChanges) {
   mediaDeviceScan = mediaDeviceScan.then(async () => {
     if (!navigator.mediaDevices?.enumerateDevices) return;
     const devices = await navigator.mediaDevices.enumerateDevices();
@@ -521,11 +561,20 @@ function scanConnectedMediaDeviceChanges(notifyAdded) {
         || ['default', 'communications'].includes(device.deviceId)) continue;
       const key = `${device.kind}:${device.deviceId}`;
       nextSnapshot.set(key, device);
-      if (notifyAdded && mediaDeviceSnapshotInitialized && !mediaDeviceSnapshot.has(key)) {
+      if (notifyChanges && mediaDeviceSnapshotInitialized && !mediaDeviceSnapshot.has(key)) {
         queueDeviceConnectionNotice({
           source: 'audio',
           identity: `media:${device.groupId || key}`,
           names: [device.label],
+        });
+      }
+    }
+    if (notifyChanges && mediaDeviceSnapshotInitialized) {
+      for (const [key, device] of mediaDeviceSnapshot) {
+        if (nextSnapshot.has(key)) continue;
+        queueDeviceDisconnectNotice({
+          source: 'audio',
+          identity: `media:${device.groupId || key}`,
         });
       }
     }
@@ -3466,7 +3515,16 @@ if ('usb' in navigator) {
     }
     void refreshUsbDevices();
   });
-  navigator.usb.addEventListener('disconnect', () => { void refreshUsbDevices(); });
+  navigator.usb.addEventListener('disconnect', (event) => {
+    const device = event.device;
+    if (device) {
+      queueDeviceDisconnectNotice({
+        source: 'usb',
+        identity: usbDeviceNoticeIdentity(device.vendorId, device.productId),
+      });
+    }
+    void refreshUsbDevices();
+  });
   void refreshUsbDevices();
 }
 if ('serial' in navigator) {
@@ -3476,7 +3534,9 @@ if ('serial' in navigator) {
     void refreshSerialDevices();
   });
   navigator.serial.addEventListener('disconnect', (event) => {
-    void handleSerialPortDisconnect(event.target);
+    const port = event.port || (typeof event.target?.getInfo === 'function' ? event.target : undefined);
+    if (port) queueDeviceDisconnectNotice({ source: 'cdc', identity: serialPortNoticeIdentity(port) });
+    void handleSerialPortDisconnect(port || event.target);
     void refreshSerialDevices();
   });
 }
