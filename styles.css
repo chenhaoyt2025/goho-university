@@ -1790,3 +1790,48 @@ body {
   .scene-sound-volume { top: 51px; width: 38px; }
   .scene-sound-volume-value { bottom: 5px; }
 }
+
+/* Compact USB device discovery toast; data attributes allow module-specific states later. */
+.device-notice {
+  position: fixed;
+  z-index: 60;
+  top: 16px;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  max-width: calc(100vw - 28px);
+  padding: 7px 10px;
+  border: 1px solid rgba(153, 196, 213, .32);
+  border-radius: 9px;
+  color: rgba(220, 238, 244, .9);
+  background: rgba(5, 12, 22, .9);
+  box-shadow: 0 8px 24px rgba(0,0,0,.38), inset 0 1px rgba(255,255,255,.04);
+  font: 8px var(--mono);
+  letter-spacing: .08em;
+  pointer-events: none;
+  transform: translateX(-50%);
+  animation: device-notice-in 180ms ease-out both;
+}
+.device-notice-signal {
+  width: 6px;
+  height: 6px;
+  flex: 0 0 6px;
+  border-radius: 50%;
+  background: #b7c2c8;
+  box-shadow: 0 0 7px rgba(183,194,200,.45);
+}
+.device-notice[data-device-kind="goho"] {
+  border-color: rgba(119, 231, 255, .38);
+  color: #d8f7ff;
+}
+.device-notice[data-device-kind="goho"] .device-notice-signal {
+  background: var(--cyan);
+  box-shadow: 0 0 8px rgba(119, 231, 255, .82);
+}
+@keyframes device-notice-in {
+  from { opacity: 0; transform: translate(-50%, -5px) scale(.97); }
+  to { opacity: 1; transform: translate(-50%, 0) scale(1); }
+}
+@media (max-width: 700px) { .device-notice { top: 9px; font-size: 7px; } }
