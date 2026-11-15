@@ -1724,7 +1724,7 @@ async function sendUsbMidiSystemReset() {
   const outputs = [...midiAccess.outputs.values()].filter((port) => port.state === 'connected');
   const matches = outputs.filter((port) => {
     const label = `${port.manufacturer || ''} ${port.name || ''}`;
-    return /GOHO/i.test(label) && !/(?:\\bBLE\\b|Bluetooth|\\bC6\\b)/i.test(label);
+    return /GOHO/i.test(label) && !/(?:BLE|Bluetooth|C6)/i.test(label);
   });
   if (matches.length !== 1) {
     const available = outputs
