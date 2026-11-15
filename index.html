@@ -10,7 +10,7 @@
     <title>GOHO University · Tools for Noise</title>
     <link rel="icon" type="image/png" href="./goho-cat.png" />
     <link rel="apple-touch-icon" href="./goho-cat.png" />
-    <link rel="stylesheet" href="./styles.css?v=0.17.0" />
+    <link rel="stylesheet" href="./styles.css?v=0.17.1" />
     <script type="importmap">
       {
         "imports": {
@@ -100,7 +100,8 @@
           <button class="scene-sound-toggle is-muted" id="sceneSoundToggle" type="button" aria-label="Turn space sound on" aria-pressed="false" title="Space sound: off">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4" /></svg>
           </button>
-          <input class="scene-sound-volume" id="sceneSoundVolume" type="range" min="0" max="100" value="50" aria-label="Space sound volume" title="Space sound volume" />
+          <input class="scene-sound-volume" id="sceneSoundVolume" type="range" min="0" max="100" step="10" value="50" aria-label="Space sound volume" aria-describedby="sceneSoundVolumeValue" title="Space sound volume" />
+          <output class="scene-sound-volume-value" id="sceneSoundVolumeValue" for="sceneSoundVolume">50</output>
         </div>
       </div>
 
@@ -370,6 +371,6 @@
       </div>
 
     </div>
-    <script src="./app.js?v=0.18.8" type="module"></script>
+    <script src="./app.js?v=0.18.9" type="module"></script>
   </body>
 </html>
