@@ -49,6 +49,7 @@ const audioModeButtons = Array.from(document.querySelectorAll('[data-audio-comma
 const audioRevSlider = document.querySelector('#audioRevSlider');
 const audioRevValue = document.querySelector('#audioRevValue');
 const audioStatus = document.querySelector('#audioStatus');
+const usbMidiResetButton = document.querySelector('#usbMidiResetButton');
 const bleMidiConnectButton = document.querySelector('#bleMidiConnectButton');
 const bleMidiDisconnectButton = document.querySelector('#bleMidiDisconnectButton');
 const bleMidiDeviceName = document.querySelector('#bleMidiDeviceName');
@@ -1715,6 +1716,35 @@ function setAudioStatus(message) {
   audioStatus.textContent = message;
 }
 
+async function sendUsbMidiSystemReset() {
+  if (typeof navigator.requestMIDIAccess !== 'function') {
+    throw new Error(browserMessage('Web MIDI'));
+  }
+  const midiAccess = await navigator.requestMIDIAccess({ sysex: false });
+  const outputs = [...midiAccess.outputs.values()].filter((port) => port.state === 'connected');
+  const matches = outputs.filter((port) => {
+    const label = `${port.manufacturer || ''} ${port.name || ''}`;
+    return /GOHO/i.test(label) && !/(?:\\bBLE\\b|Bluetooth|\\bC6\\b)/i.test(label);
+  });
+  if (matches.length !== 1) {
+    const available = outputs
+      .map((port) => [port.manufacturer, port.name].filter(Boolean).join(' ') || port.id)
+      .join(' / ') || '无';
+    throw new Error(matches.length
+      ? `找到多个 GOHO USB MIDI 输出：${matches.map((port) => port.name || port.id).join(' / ')}`
+      : `没有找到 GOHO USB MIDI 输出；当前 MIDI 输出：${available}`);
+  }
+
+  const output = matches[0];
+  await output.open();
+  try {
+    output.send([0xff]);
+  } finally {
+    await output.close();
+  }
+  setAudioStatus(`已发送 USB MIDI System Reset (0xFF) · ${output.name || 'GOHO MIDI'}`);
+}
+
 function audioChannelRange(value) {
   if (!value) return 0;
   if (typeof value === 'number') return value;
@@ -2126,6 +2156,18 @@ async function applyAudioRouting() {
   if (token !== audioRoutingToken) return;
   await startUsbAudioMonitor();
 }
+
+usbMidiResetButton.addEventListener('click', async () => {
+  usbMidiResetButton.disabled = true;
+  setAudioStatus('正在发送 USB MIDI System Reset…');
+  try {
+    await sendUsbMidiSystemReset();
+  } catch (error) {
+    setAudioStatus(`USB MIDI 发送失败：${error.message || error}`);
+  } finally {
+    usbMidiResetButton.disabled = false;
+  }
+});
 
 audioRefreshButton.addEventListener('click', () => void scanAudioInputs());
 audioMuteButton.addEventListener('click', () => {
