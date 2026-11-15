@@ -284,6 +284,10 @@
                       <button class="button button-ghost audio-mode-button" data-audio-command="SYNTH" type="button" aria-pressed="false">SYNTH</button>
                       <button class="button button-ghost audio-mode-button is-active" data-audio-command="OFF" type="button" aria-pressed="true">OFF</button>
                     </div>
+                    <div class="audio-command-row" aria-label="USB MIDI test">
+                      <span class="audio-command-label">USB MIDI</span>
+                      <button class="button button-ghost" id="usbMidiResetButton" type="button" aria-label="发送 USB MIDI System Reset" title="发送 MIDI System Reset 0xFF">SYSTEM RESET · FF</button>
+                    </div>
                     <label class="audio-reverb" for="audioRevSlider">REV <input id="audioRevSlider" type="range" min="0" max="100" value="0" /><output id="audioRevValue">0</output></label>
                     <div class="audio-volume">
                       <button class="button button-ghost audio-mute-button" id="audioMuteButton" type="button" aria-label="静音" aria-pressed="false" disabled>
@@ -370,6 +374,6 @@
       </div>
 
     </div>
-    <script src="./app.js?v=0.18.3" type="module"></script>
+    <script src="./app.js?v=0.18.4" type="module"></script>
   </body>
 </html>
