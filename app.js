@@ -83,6 +83,8 @@ const audioRevValue = document.querySelector('#audioRevValue');
 const audioStatus = document.querySelector('#audioStatus');
 const deviceNotice = document.querySelector('#deviceNotice');
 const deviceNoticeText = document.querySelector('#deviceNoticeText');
+const deviceNoticeBrand = document.querySelector('#deviceNoticeBrand');
+const deviceNoticeCopy = document.querySelector('#deviceNoticeCopy');
 const bleMidiConnectButton = document.querySelector('#bleMidiConnectButton');
 const bleMidiDisconnectButton = document.querySelector('#bleMidiDisconnectButton');
 const bleMidiDeviceName = document.querySelector('#bleMidiDeviceName');
@@ -396,7 +398,7 @@ let mediaDeviceSnapshotInitialized = false;
 let mediaDeviceScan = Promise.resolve();
 
 function presentDeviceNotice(kind, source) {
-  if (!deviceNotice || !deviceNoticeText) return;
+  if (!deviceNotice || !deviceNoticeText || !deviceNoticeBrand || !deviceNoticeCopy) return;
   window.clearTimeout(deviceNoticeHideTimer);
   window.clearInterval(deviceNoticeTypingTimer);
   deviceNoticeTypingTimer = undefined;
@@ -406,11 +408,18 @@ function presentDeviceNotice(kind, source) {
 
   if (kind === 'goho') {
     const message = 'GOHO device found';
+    const brandLength = 'GOHO'.length;
     let visibleCharacters = 0;
-    deviceNoticeText.textContent = '';
+    deviceNoticeBrand.hidden = false;
+    deviceNoticeBrand.textContent = '';
+    deviceNoticeCopy.hidden = false;
+    deviceNoticeCopy.textContent = '';
     deviceNoticeTypingTimer = window.setInterval(() => {
       visibleCharacters += 1;
-      deviceNoticeText.textContent = message.slice(0, visibleCharacters);
+      deviceNoticeBrand.textContent = message.slice(0, Math.min(visibleCharacters, brandLength));
+      deviceNoticeCopy.textContent = visibleCharacters > brandLength
+        ? message.slice(brandLength, visibleCharacters)
+        : '';
       if (visibleCharacters >= message.length) {
         window.clearInterval(deviceNoticeTypingTimer);
         deviceNoticeTypingTimer = undefined;
@@ -419,7 +428,10 @@ function presentDeviceNotice(kind, source) {
     return;
   }
 
-  deviceNoticeText.textContent = kind === 'disconnect' ? 'disconnect' : 'unknown device';
+  deviceNoticeBrand.hidden = true;
+  deviceNoticeBrand.textContent = '';
+  deviceNoticeCopy.hidden = false;
+  deviceNoticeCopy.textContent = kind === 'disconnect' ? 'disconnect' : 'unknown device';
   deviceNoticeHideTimer = window.setTimeout(() => {
     deviceNotice.hidden = true;
   }, DEVICE_NOTICE_DURATION_MS);
