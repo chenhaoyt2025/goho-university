@@ -1764,3 +1764,29 @@ body {
   .fullscreen-toggle { top: 9px; left: 9px; width: 31px; height: 31px; }
   .mini-map-frame { top: 54px; right: 8px; width: 126px; height: 120px; }
 }
+/* Align the map with fullscreen and leave room for the volume readout. */
+.mini-map-frame { top: 16px; }
+.scene-audio-control { height: 98px; }
+.scene-sound-volume { top: 53px; width: 42px; }
+.scene-sound-volume-value {
+  position: absolute;
+  left: 50%;
+  bottom: 7px;
+  min-width: 20px;
+  color: rgba(198, 224, 235, .78);
+  font: 7px/1 var(--mono);
+  text-align: center;
+  letter-spacing: .04em;
+  transform: translateX(-50%);
+}
+@media (max-width: 700px) {
+  .mini-map-frame { top: 9px; }
+  .scene-audio-control { height: 92px; }
+  .scene-sound-volume { top: 52px; width: 40px; }
+  .scene-sound-volume-value { bottom: 6px; }
+}
+@media (max-width: 420px) {
+  .scene-audio-control { height: 88px; }
+  .scene-sound-volume { top: 51px; width: 38px; }
+  .scene-sound-volume-value { bottom: 5px; }
+}
