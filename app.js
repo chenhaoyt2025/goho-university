@@ -282,6 +282,8 @@ const FIRMWARE_RAW_BASE_URL = 'https://raw.githubusercontent.com/chenhaoyt2025/G
 let usbDevices = [];
 let selectedUsbDevice;
 let selectedBootloader;
+let lastChosenBootloaderLabel = '';
+let selectedApplicationFirmwareLabel = '';
 let dfuModeReady = false;
 let firmwareCatalog = { bootloaders: [], firmwares: [] };
 let bootloaderVersionEntries = [];
@@ -405,12 +407,13 @@ let mediaDeviceSnapshot = new Map();
 let mediaDeviceSnapshotInitialized = false;
 let mediaDeviceScan = Promise.resolve();
 
-function formatDeviceNoticeDetail(names, source) {
-  const sourceNames = [...new Set(String(source || '').split(',').map((value) => value.trim().toLowerCase()).filter(Boolean))]
-    .map((value) => ({ usb: 'USB', cdc: 'CDC', midi: 'MIDI', audio: 'USB Audio', disk: 'GOHO UPDATE' }[value] || value.toUpperCase()));
-  const deviceNames = [...new Map(names.map((name) => String(name || '').trim()).filter(Boolean)
-    .map((name) => [name.toLowerCase(), name])).values()];
-  return [...sourceNames, ...deviceNames].join(' · ');
+function firmwareStatusLine() {
+  const defaultBootloader = defaultUserBootloaderEntry();
+  const bootloaderLabel = selectedBootloader?.name
+    || lastChosenBootloaderLabel
+    || (defaultBootloader ? catalogLabel(defaultBootloader) : '—');
+  const applicationLabel = selectedApplicationFirmwareLabel || '—';
+  return 'BL ' + bootloaderLabel + ' · APP ' + applicationLabel;
 }
 
 function setStatusBarContent(primary, detail, kind, source = '') {
@@ -430,19 +433,14 @@ function setStatusBarContent(primary, detail, kind, source = '') {
 
 function updateStatusBar() {
   if (!deviceNotice || !deviceNoticeDetail) return;
-  const diskDetail = virtualDiskStatus?.textContent?.trim() || '';
-  const diskFile = virtualDiskFileName?.textContent?.trim() || '';
-  const diskFileLabel = diskFile.includes(' → ') ? diskFile.split(' → ')[0] : diskFile;
-  const dfuDetail = dfuStatus?.textContent?.trim() || '';
-  const dfuDevice = selectedUsbDevice ? deviceName(selectedUsbDevice) : 'DFU in FS Mode';
-  const bootloaderLabel = selectedBootloader?.name || '';
+  const detail = firmwareStatusLine();
 
   if (virtualDiskBusy || virtualDiskSourceLoading || virtualDiskUpdatePending) {
     if (deviceNoticeTypingTimer) window.clearInterval(deviceNoticeTypingTimer);
     if (deviceNoticeTransitionTimer) window.clearTimeout(deviceNoticeTransitionTimer);
     deviceNoticeTypingTimer = undefined;
     deviceNoticeTransitionTimer = undefined;
-    setStatusBarContent('updating', [diskFileLabel, diskDetail].filter(Boolean).join(' · '), 'updating', 'disk');
+    setStatusBarContent('updating', detail, 'updating', 'disk');
     return;
   }
   if (flashing) {
@@ -450,11 +448,11 @@ function updateStatusBar() {
     if (deviceNoticeTransitionTimer) window.clearTimeout(deviceNoticeTransitionTimer);
     deviceNoticeTypingTimer = undefined;
     deviceNoticeTransitionTimer = undefined;
-    setStatusBarContent('dfu mode', [dfuDevice, bootloaderLabel, dfuDetail].filter(Boolean).join(' · '), 'dfu-mode', 'usb');
+    setStatusBarContent('dfu mode', detail, 'dfu-mode', 'usb');
     return;
   }
   if (activeDeviceNotice?.kind === 'disconnect') {
-    setStatusBarContent('disconnect', activeDeviceNotice.detail, 'disconnect', activeDeviceNotice.source);
+    setStatusBarContent('disconnect', detail, 'disconnect', activeDeviceNotice.source);
     return;
   }
   if (dfuModeReady) {
@@ -462,7 +460,7 @@ function updateStatusBar() {
     if (deviceNoticeTransitionTimer) window.clearTimeout(deviceNoticeTransitionTimer);
     deviceNoticeTypingTimer = undefined;
     deviceNoticeTransitionTimer = undefined;
-    setStatusBarContent('dfu mode', [dfuDevice, bootloaderLabel || dfuDetail].filter(Boolean).join(' · '), 'dfu-mode', 'usb');
+    setStatusBarContent('dfu mode', detail, 'dfu-mode', 'usb');
     return;
   }
   if (virtualDiskEntering) {
@@ -470,41 +468,32 @@ function updateStatusBar() {
     if (deviceNoticeTransitionTimer) window.clearTimeout(deviceNoticeTransitionTimer);
     deviceNoticeTypingTimer = undefined;
     deviceNoticeTransitionTimer = undefined;
-    setStatusBarContent('GOHO connecting', diskDetail, 'goho', 'cdc');
+    setStatusBarContent('GOHO connecting', detail, 'goho', 'cdc');
     return;
   }
   if (virtualDiskReady) {
-    const detail = [diskFileLabel, diskDetail].filter(Boolean).join(' · ');
     setStatusBarContent('GOHO connected', detail, 'connected', 'disk');
     return;
   }
   if (activeDeviceNotice?.kind === 'goho') {
     if ((deviceNotice.dataset.deviceKind === 'goho' && deviceNoticeTypingTimer)
       || (deviceNotice.dataset.deviceKind === 'connecting-flash' && deviceNoticeTransitionTimer)) return;
-    setStatusBarContent('GOHO connected', activeDeviceNotice.detail, 'connected', activeDeviceNotice.source);
+    setStatusBarContent('GOHO connected', detail, 'connected', activeDeviceNotice.source);
     return;
   }
   if (activeDeviceNotice) {
     setStatusBarContent(
       activeDeviceNotice.kind === 'disconnect' ? 'disconnect' : 'unknown device',
-      activeDeviceNotice.detail,
+      detail,
       activeDeviceNotice.kind,
       activeDeviceNotice.source,
     );
     return;
   }
-  if (diskDetail && diskDetail !== '先进入 GOHO UPDATE') {
-    setStatusBarContent('disconnect', diskDetail, 'disconnect', 'disk');
-    return;
-  }
-  if (dfuDetail && dfuDetail !== '等待设备和固件') {
-    setStatusBarContent('disconnect', dfuDetail, 'disconnect', 'usb');
-    return;
-  }
-  setStatusBarContent('disconnect', '等待设备连接', 'disconnected', '');
+  setStatusBarContent('disconnect', detail, 'disconnected', '');
 }
 
-function presentDeviceNotice(kind, source, names = []) {
+function presentDeviceNotice(kind, source) {
   if (!deviceNotice || !deviceNoticeText || !deviceNoticeBrand || !deviceNoticeCopy || !deviceNoticeDetail) return;
   window.clearTimeout(deviceNoticeHideTimer);
   window.clearTimeout(deviceNoticeTransitionTimer);
@@ -512,11 +501,8 @@ function presentDeviceNotice(kind, source, names = []) {
   deviceNoticeTypingTimer = undefined;
   deviceNoticeTransitionTimer = undefined;
 
-  const deviceDetail = formatDeviceNoticeDetail(names, source);
-  const detail = kind === 'goho'
-    ? [deviceDetail, '固件版本未上报'].filter(Boolean).join(' · ')
-    : deviceDetail;
-  activeDeviceNotice = { kind, source, names, detail };
+  const detail = firmwareStatusLine();
+  activeDeviceNotice = { kind, source, detail };
   if (kind === 'goho') virtualDiskUpdatePending = false;
 
   if (kind === 'goho') {
@@ -606,7 +592,7 @@ function queueDeviceConnectionNotice({ source, identity = '', names = [] }) {
     if (detectedGoho && recent.kind !== 'goho') {
       recent.kind = 'goho';
       recent.time = now;
-      presentDeviceNotice('goho', source, deviceNames);
+      presentDeviceNotice('goho', source);
     }
     return;
   }
@@ -625,7 +611,7 @@ function queueDeviceConnectionNotice({ source, identity = '', names = [] }) {
     for (const [key, value] of recentDeviceNoticeKeys) {
       if (shownAt - value.time > 8000) recentDeviceNoticeKeys.delete(key);
     }
-    presentDeviceNotice(kind, [...batch.sources].join(','), [...new Set(batch.names)]);
+    presentDeviceNotice(kind, [...batch.sources].join(','));
   }, DEVICE_NOTICE_DEBOUNCE_MS);
 }
 
@@ -951,6 +937,7 @@ function renderBootloaderVersionMenu() {
     option.addEventListener('click', () => {
       if (!dfuModeReady) return;
       selectedBootloader = catalogSource(entry, 'bootloader');
+      lastChosenBootloaderLabel = selectedBootloader.name;
       bootloaderVersionMenu.hidden = true;
       gohoBootloaderButton.setAttribute('aria-expanded', 'false');
       setDfuStatus(`已选择：${selectedBootloader.name}`);
@@ -1105,6 +1092,7 @@ async function loadFirmwareCatalog() {
       firmwares: Array.isArray(manifest.firmwares) ? manifest.firmwares : [],
     };
     renderFirmwareCatalog();
+    updateStatusBar();
   } catch (error) {
     firmwareCatalogStatus.textContent = '在线列表不可用';
     firmwareModuleList.replaceChildren(Object.assign(document.createElement('span'), { className: 'firmware-menu-empty', textContent: '在线列表不可用' }));
@@ -1147,6 +1135,7 @@ firmwareLocalButton.addEventListener('click', () => {
 async function writeOnlineDiskFirmware(entry) {
   if (!entry || !virtualDiskReady || virtualDiskBusy || virtualDiskSourceLoading) return;
   virtualDiskSourceLoading = true;
+  selectedApplicationFirmwareLabel = catalogLabel(entry);
   updateFirmwareSourceUi();
   setVirtualDiskStatus(`正在下载 ${catalogLabel(entry)}…`);
   try {
@@ -1158,7 +1147,7 @@ async function writeOnlineDiskFirmware(entry) {
     const file = new File([resolved.bytes], fileName, { type: 'application/octet-stream' });
     virtualDiskSourceLoading = false;
     updateFirmwareSourceUi();
-    await loadVirtualDiskFile(file);
+    await loadVirtualDiskFile(file, catalogLabel(entry));
   } catch (error) {
     setVirtualDiskStatus(`在线 APP 失败：${error.message || error}`);
   } finally {
@@ -1296,6 +1285,7 @@ bootloaderFile.addEventListener('change', () => {
     return;
   }
   selectedBootloader = localSource(file, 'bootloader');
+  lastChosenBootloaderLabel = selectedBootloader.name;
   setDfuStatus(`已选择 Bootloader：${file.name}`);
   updateFirmwareSourceUi();
 });
@@ -1971,7 +1961,7 @@ async function scanRememberedVirtualDisk() {
   }
 }
 
-async function loadVirtualDiskFile(file) {
+async function loadVirtualDiskFile(file, firmwareLabel = file?.name || '') {
   if (!file || virtualDiskBusy) return;
   if (!virtualDiskHandle || !virtualDiskReady) {
     setVirtualDiskStatus(`请先确认 ${VIRTUAL_DISK_VOLUME_NAME} 已进入磁盘模式，再选择 APP`);
@@ -1987,6 +1977,7 @@ async function loadVirtualDiskFile(file) {
     return;
   }
 
+  selectedApplicationFirmwareLabel = firmwareLabel || file.name;
   virtualDiskBusy = true;
   virtualDiskUpdatePending = false;
   virtualDiskDropZone.classList.add('is-busy');
