@@ -2409,3 +2409,42 @@ body[data-world-mode="big-system"] #worldLabels { display: none; }
 .control-system .ble-midi-console .card-status { margin-top: 3px; }
 .control-system .world-panel-serial { min-height: 0; }
 .control-deck > .world-panel-audio { grid-column: 1 / -1; }
+
+
+/* Status light size, spacing, and state colors. */
+.device-notice-message {
+  padding-left: 22px;
+}
+.device-notice-message .device-notice-signal {
+  left: -4px;
+  width: 12px;
+  height: 12px;
+  min-width: 12px;
+  min-height: 12px;
+  flex: 0 0 12px;
+}
+.device-notice[data-device-kind="disconnect"] .device-notice-signal,
+.device-notice[data-device-kind="disconnected"] .device-notice-signal {
+  background: #ff707b;
+  box-shadow: 0 0 12px rgba(255, 78, 91, .9);
+}
+.device-notice[data-device-kind="updating"] {
+  border-color: rgba(255, 195, 99, .62);
+}
+.device-notice[data-device-kind="updating"] .device-notice-signal {
+  background: #ffc363;
+  box-shadow: 0 0 12px rgba(255, 195, 99, .9);
+}
+@media (max-width: 700px) {
+  .device-notice-message {
+    padding-left: 20px;
+  }
+  .device-notice-message .device-notice-signal {
+    left: -3px;
+    width: 10px;
+    height: 10px;
+    min-width: 10px;
+    min-height: 10px;
+    flex-basis: 10px;
+  }
+}
