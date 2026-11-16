@@ -90,7 +90,12 @@ const deviceNoticeBrand = document.querySelector('#deviceNoticeBrand');
 const deviceNoticeCopy = document.querySelector('#deviceNoticeCopy');
 const deviceNoticeVersions = document.querySelector('#deviceNoticeVersions');
 const deviceNoticeBootloader = document.querySelector('#deviceNoticeBootloader');
+const deviceNoticeBootloaderVersion = document.querySelector('#deviceNoticeBootloaderVersion');
 const deviceNoticeFirmware = document.querySelector('#deviceNoticeFirmware');
+const deviceNoticeFirmwareName = document.querySelector('#deviceNoticeFirmwareName');
+const deviceNoticeFirmwareVersion = document.querySelector('#deviceNoticeFirmwareVersion');
+const deviceNoticeConnectionLines = document.querySelector('#deviceNoticeConnectionLines');
+const dfuTitle = document.querySelector('#dfu-title');
 const bleMidiConnectButton = document.querySelector('#bleMidiConnectButton');
 const bleMidiDisconnectButton = document.querySelector('#bleMidiDisconnectButton');
 const bleMidiDeviceName = document.querySelector('#bleMidiDeviceName');
@@ -455,11 +460,37 @@ function firmwareVersionFromSource(source) {
 
 
 function firmwareStatusRows() {
-  const appName = detectedFirmwareName || '';
   return {
-    bootloader: `Boot loader: V${installedBootloaderVersion || '???'}`,
-    firmware: `${appName || '???'} V${detectedFirmwareVersion || '???'}`,
+    bootloader: installedBootloaderVersion || '',
+    firmwareName: detectedFirmwareName || '',
+    firmwareVersion: detectedFirmwareVersion || '',
   };
+}
+
+function connectedPeripheralStatusLines() {
+  const audioDevices = [...mediaDeviceSnapshot.values(), ...audioInputDevices, ...audioOutputDevices];
+  const groups = new Map();
+  for (const device of audioDevices) {
+    if (!['audioinput', 'audiooutput'].includes(device.kind)) continue;
+    const label = String(device.label || '').trim();
+    if (!label || !/(goho|usb)/i.test(label)) continue;
+    const key = device.groupId || `${device.kind}:${device.deviceId || label}`;
+    let group = groups.get(key);
+    if (!group) {
+      group = { label, directions: new Set(), channels: 0 };
+      groups.set(key, group);
+    }
+    group.directions.add(device.kind === 'audioinput' ? 'IN' : 'OUT');
+    if (device.kind === 'audioinput') {
+      group.channels = Math.max(group.channels, Number(audioChannelInfo.get(device.deviceId)?.availableChannels) || 0);
+    }
+  }
+  const lines = [...groups.values()].slice(0, 3).map((group) => {
+    const channels = group.channels ? ` · ${group.channels}CH` : '';
+    return `USB AUDIO · ${[...group.directions].join('/')}${channels} · ${group.label}`;
+  });
+  if (bleMidiCharacteristic) lines.push(`BLE MIDI · ${bleMidiDevice?.name || 'CONNECTED'}`);
+  return lines;
 }
 
 function alignFirmwareStatusRows() {
@@ -468,25 +499,42 @@ function alignFirmwareStatusRows() {
   deviceNoticeBootloader.style.width = 'max-content';
   deviceNoticeFirmware.style.width = 'max-content';
   deviceNoticeFirmware.style.marginLeft = '0';
+  if (deviceNoticeConnectionLines) {
+    deviceNoticeConnectionLines.style.width = 'max-content';
+    deviceNoticeConnectionLines.style.marginLeft = '0';
+  }
   const bootWidth = deviceNoticeBootloader.getBoundingClientRect().width;
   const firmwareWidth = deviceNoticeFirmware.getBoundingClientRect().width;
-  const width = Math.min(
-    Math.max(bootWidth, firmwareWidth),
-    Math.max(140, window.innerWidth - 72),
-  );
+  const width = Math.min(Math.max(bootWidth, firmwareWidth), Math.max(140, window.innerWidth - 72));
+  const firmwareOffset = Math.max(0, (width - bootWidth) / 2);
   deviceNoticeVersions.style.width = `${width}px`;
   deviceNoticeBootloader.style.width = '100%';
-  deviceNoticeFirmware.style.marginLeft = `${Math.max(0, (width - bootWidth) / 2)}px`;
+  deviceNoticeFirmware.style.marginLeft = `${firmwareOffset}px`;
+  if (deviceNoticeConnectionLines) {
+    deviceNoticeConnectionLines.style.marginLeft = `${firmwareOffset}px`;
+    deviceNoticeConnectionLines.style.width = `${Math.max(0, width - firmwareOffset)}px`;
+  }
 }
 
 function updateFirmwareStatusRows() {
   if (!deviceNoticeBootloader || !deviceNoticeFirmware) return;
   refreshDetectedFirmwareName();
   const rows = firmwareStatusRows();
-  deviceNoticeBootloader.textContent = rows.bootloader;
-  deviceNoticeFirmware.textContent = rows.firmware;
-  deviceNoticeBootloader.title = rows.bootloader;
-  deviceNoticeFirmware.title = rows.firmware;
+  deviceNoticeBootloaderVersion.textContent = rows.bootloader || '???';
+  deviceNoticeBootloaderVersion.classList.toggle('is-unknown', !rows.bootloader);
+  deviceNoticeFirmwareName.textContent = rows.firmwareName || '???';
+  deviceNoticeFirmwareVersion.textContent = rows.firmwareVersion || '???';
+  deviceNoticeFirmwareVersion.classList.toggle('is-unknown', !rows.firmwareVersion);
+  deviceNoticeBootloader.title = `bootloader ver: ${rows.bootloader || '???'}`;
+  deviceNoticeFirmware.title = `${rows.firmwareName || '???'} ver: ${rows.firmwareVersion || '???'}`;
+  const connectionRows = connectedPeripheralStatusLines();
+  deviceNoticeConnectionLines.replaceChildren(...connectionRows.map((line) => {
+    const row = document.createElement('span');
+    row.className = 'device-notice-firmware-line';
+    row.textContent = line;
+    return row;
+  }));
+  deviceNoticeConnectionLines.hidden = connectionRows.length === 0;
   alignFirmwareStatusRows();
 }
 
@@ -517,6 +565,7 @@ function scheduleVirtualDiskUpdateRecovery() {
 function setStatusBarContent(primary, _detail, kind, source = '') {
   if (!deviceNotice || !deviceNoticeBrand || !deviceNoticeCopy || !deviceNoticeVersions) return;
   const branded = primary.startsWith('GOHO ');
+  deviceNotice.dataset.branded = String(branded);
   deviceNotice.dataset.deviceKind = kind;
   deviceNotice.dataset.deviceSource = source || 'unknown';
   deviceNotice.hidden = false;
@@ -543,7 +592,7 @@ function updateStatusBar() {
     if (deviceNoticeTransitionTimer) window.clearTimeout(deviceNoticeTransitionTimer);
     deviceNoticeTypingTimer = undefined;
     deviceNoticeTransitionTimer = undefined;
-    setStatusBarContent('dfu mode', '', 'dfu-mode', 'usb');
+    setStatusBarContent('DFU mode', '', 'dfu-mode', 'usb');
     return;
   }
   if (activeDeviceNotice?.kind === 'disconnect') {
@@ -555,7 +604,7 @@ function updateStatusBar() {
     if (deviceNoticeTransitionTimer) window.clearTimeout(deviceNoticeTransitionTimer);
     deviceNoticeTypingTimer = undefined;
     deviceNoticeTransitionTimer = undefined;
-    setStatusBarContent('dfu mode', '', 'dfu-mode', 'usb');
+    setStatusBarContent('DFU mode', '', 'dfu-mode', 'usb');
     return;
   }
   if (virtualDiskEntering) {
@@ -606,6 +655,7 @@ function presentDeviceNotice(kind, source) {
     const message = 'GOHO connecting';
     const brandLength = 'GOHO'.length;
     let visibleCharacters = 0;
+    deviceNotice.dataset.branded = 'true';
     deviceNotice.dataset.deviceKind = 'goho';
     deviceNotice.dataset.deviceSource = source || 'unknown';
     deviceNotice.hidden = false;
@@ -870,6 +920,7 @@ function scanConnectedMediaDeviceChanges(notifyChanges, reportInitialGoho = fals
     }
     mediaDeviceSnapshot = nextSnapshot;
     mediaDeviceSnapshotInitialized = true;
+    updateFirmwareStatusRows();
   }).catch(() => {});
   return mediaDeviceScan;
 }
@@ -967,6 +1018,10 @@ function localSource(file, kind) {
 }
 
 function updateFirmwareSourceUi() {
+  if (dfuTitle) {
+    dfuTitle.textContent = 'DFU';
+    dfuTitle.hidden = !adminMode;
+  }
   const diskSourceBusy = virtualDiskBusy || virtualDiskSourceLoading;
   const dfuLocked = !dfuModeReady || flashing;
   const firmwareBrowseLocked = diskSourceBusy || !diskFirmwareGroups.length;
@@ -2638,6 +2693,7 @@ async function scanAudioInputs() {
     permissionStream?.getTracks().forEach((track) => track.stop());
     updateAudioChannelOptions();
     updateAudioControls();
+    updateFirmwareStatusRows();
   }
 }
 
@@ -2800,6 +2856,7 @@ if (navigator.mediaDevices) {
       renderAudioOutputDevices();
       updateAudioChannelOptions();
       updateAudioControls();
+      updateFirmwareStatusRows();
     }).catch(() => {});
   });
 }
@@ -3335,6 +3392,7 @@ function handleBleMidiDisconnect() {
   bleMidiDeviceName.textContent = '未连接';
   setBleLinkStatus('BLE MIDI 已断开');
   updateLinkUi();
+  updateFirmwareStatusRows();
 }
 
 async function connectBleMidi() {
@@ -3384,6 +3442,7 @@ async function connectBleMidi() {
       ? 'BLE MIDI 已连接 · 等待 Link 状态'
       : `BLE MIDI 已连接 · ${linkBridgeDiscoveryError || '未找到 WiFi 桥接特征'}`);
     updateLinkUi();
+    updateFirmwareStatusRows();
   } catch (error) {
     bleMidiCharacteristic = undefined;
     linkBridgeCharacteristic = undefined;
@@ -3393,6 +3452,7 @@ async function connectBleMidi() {
     if (error.name === 'NotFoundError') setBleLinkStatus('未选择 BLE MIDI 设备');
     else setBleLinkStatus(`BLE MIDI 连接失败：${error.message || error}`);
     updateLinkUi();
+    updateFirmwareStatusRows();
   }
 }
 
