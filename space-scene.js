@@ -905,6 +905,7 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
   const worldModeButtons = Array.from(document.querySelectorAll('[data-world-mode]'));
   const worldLabelLayer = document.querySelector('#worldLabels');
   const starWash = document.querySelector('.star-wash');
+  const bigSystemBackdrop = document.querySelector('#bigSystemBackdrop');
   const themeBodyMeshes = [];
   const biologicalBodyMeshes = [];
   const quantumBodyMeshes = [];
@@ -912,7 +913,7 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
   const quantumRoots = [];
   const quantumOrbits = [];
   const labelEntries = [];
-  const worldModeKeys = ['galaxy', 'microbiology', 'quantum', 'matrix', 'wildlife', 'desk', 'synth', 'toybox', 'workshop', 'prehistoric', 'cinematic', 'solar'];
+  const worldModeKeys = ['galaxy', 'microbiology', 'quantum', 'matrix', 'wildlife', 'desk', 'synth', 'toybox', 'workshop', 'prehistoric', 'cinematic', 'solar', 'big-system'];
 
   const biologicalPalette = {
     tools: [0x47bdf1, 0x8ce5f5], eurorack: [0xff9b5d, 0xffd08b],
@@ -1649,6 +1650,7 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
   function setWorldMode(mode) {
     const wasSolar = worldMode === 'solar';
     worldMode = worldModeKeys.includes(mode) ? mode : 'galaxy';
+    if (bigSystemBackdrop) bigSystemBackdrop.hidden = worldMode !== 'big-system';
     const isCosmic = worldMode === 'galaxy' || worldMode === 'cinematic';
     const showSpaceBackdrop = isCosmic || worldMode === 'solar';
     spaceBackdrop.forEach((object) => { object.visible = showSpaceBackdrop; });
@@ -1672,7 +1674,7 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
       matrix: [0x010807, 0x03110a, .00022], wildlife: [0x08130d, 0x122015, .0002],
       desk: [0x080d14, 0x101723, .00025], synth: [0x0e0712, 0x140b1a, .00024],
       toybox: [0x130c08, 0x1a100b, .00024], workshop: [0x08110f, 0x0e1a18, .00026],
-      prehistoric: [0x101109, 0x17190d, .00022],
+      prehistoric: [0x101109, 0x17190d, .00022], 'big-system': [0x02040b, 0x02040b, .0001],
     };
     const [backgroundColor, fogColor, fogDensity] = backgrounds[worldMode] || backgrounds.galaxy;
     scene.background.set(backgroundColor);
@@ -1709,7 +1711,7 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     });
     const miniMapReadout = document.querySelector('#miniMapReadout');
     const miniMapModeLabel = document.querySelector('#miniMapModeLabel');
-    if (miniMapReadout) miniMapReadout.textContent = worldMode === 'solar' ? 'SOLAR SYSTEM' : 'LOCAL SYSTEM';
+    if (miniMapReadout) miniMapReadout.textContent = worldMode === 'solar' ? 'SOLAR SYSTEM' : worldMode === 'big-system' ? 'SYSTEM BIG SYSTEM' : 'LOCAL SYSTEM';
     if (miniMapModeLabel) miniMapModeLabel.textContent = worldMode.toUpperCase();
     if (worldMode === 'solar' && !wasSolar) {
       focused = null;

@@ -37,3 +37,8 @@ The DFU panel reads the public catalog from:
 `https://github.com/chenhaoyt2025/GOHO-firmware`
 
 Add fixed bootloaders under `bootloaders/`, firmware images under `firmware/`, and update `firmware-manifest.json`. The page fetches the manifest once when it opens; reopening the page loads the latest list. The `GOHO` bootloader menu lists the two newest distinct Bootloader versions, newest first, and both online and local choices stay disabled until a standard DFU interface is detected. The virtual-disk panel keeps application-only BIN entries visible at all times; writing an online or local APP requires `GOHO UPDATE` to be mounted, and an online APP is written as `UPDATE.BIN`.
+
+
+## Image assets
+
+Shared PNG artwork is stored in `assets/images/`: `GIFT.png`, `goho-cat.png`, and `bigsystem.png` (System Big System background).
