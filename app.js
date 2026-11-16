@@ -393,6 +393,7 @@ const midiDeviceConnectionStates = new Map();
 let deviceNoticeTimer;
 let deviceNoticeHideTimer;
 let deviceNoticeTypingTimer;
+let deviceNoticeTransitionTimer;
 let pendingDeviceNotice;
 let pendingDeviceDisconnect;
 let deviceDisconnectTimer;
@@ -403,8 +404,10 @@ let mediaDeviceScan = Promise.resolve();
 function presentDeviceNotice(kind, source) {
   if (!deviceNotice || !deviceNoticeText || !deviceNoticeBrand || !deviceNoticeCopy) return;
   window.clearTimeout(deviceNoticeHideTimer);
+  window.clearTimeout(deviceNoticeTransitionTimer);
   window.clearInterval(deviceNoticeTypingTimer);
   deviceNoticeTypingTimer = undefined;
+  deviceNoticeTransitionTimer = undefined;
   deviceNotice.dataset.deviceKind = kind;
   deviceNotice.dataset.deviceSource = source || 'unknown';
   deviceNotice.hidden = false;
@@ -417,6 +420,28 @@ function presentDeviceNotice(kind, source) {
     deviceNoticeBrand.textContent = '';
     deviceNoticeCopy.hidden = false;
     deviceNoticeCopy.textContent = '';
+
+    const typeConnecting = () => {
+      deviceNotice.dataset.deviceKind = 'connecting';
+      deviceNoticeBrand.textContent = 'GOHO';
+      const connectingMessage = ' connecting';
+      let connectingCharacters = 0;
+      deviceNoticeCopy.textContent = '';
+      deviceNoticeTypingTimer = window.setInterval(() => {
+        connectingCharacters += 1;
+        deviceNoticeCopy.textContent = connectingMessage.slice(0, connectingCharacters);
+        if (connectingCharacters >= connectingMessage.length) {
+          window.clearInterval(deviceNoticeTypingTimer);
+          deviceNoticeTypingTimer = undefined;
+          deviceNoticeTransitionTimer = window.setTimeout(() => {
+            deviceNotice.dataset.deviceKind = 'connected';
+            deviceNoticeCopy.textContent = ' connected';
+            deviceNoticeTransitionTimer = undefined;
+          }, 400);
+        }
+      }, Math.ceil(1000 / 12));
+    };
+
     deviceNoticeTypingTimer = window.setInterval(() => {
       visibleCharacters += 1;
       deviceNoticeBrand.textContent = message.slice(0, Math.min(visibleCharacters, brandLength));
@@ -426,8 +451,7 @@ function presentDeviceNotice(kind, source) {
       if (visibleCharacters >= message.length) {
         window.clearInterval(deviceNoticeTypingTimer);
         deviceNoticeTypingTimer = undefined;
-        deviceNotice.dataset.deviceKind = 'connect';
-        deviceNoticeCopy.textContent = ' connect';
+        typeConnecting();
       }
     }, Math.ceil(1000 / 12));
     return;
