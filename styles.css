@@ -2055,3 +2055,43 @@ body.admin-mode #bootloaderVersionMenu .firmware-version-option.is-admin-only:ho
   background: rgba(255, 112, 123, .72);
   box-shadow: 0 0 8px rgba(255, 78, 91, .22);
 }
+
+
+/* Center the connection state and keep the second row to firmware versions only. */
+.device-notice {
+  display: block;
+  padding: 10px 26px;
+  white-space: normal;
+}
+.device-notice-signal {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.device-notice-content {
+  align-items: center;
+  width: max-content;
+  max-width: min(70vw, 620px);
+  margin-inline: auto;
+  text-align: center;
+}
+.device-notice-message {
+  justify-content: center;
+  width: 100%;
+  font-size: 20px;
+  line-height: 1.12;
+}
+.device-notice-copy { font-size: 20px; }
+.device-notice-detail {
+  width: 100%;
+  text-align: center;
+  font-size: 7px;
+}
+@media (max-width: 700px) {
+  .device-notice { padding: 8px 24px; }
+  .device-notice-content { max-width: calc(100vw - 54px); }
+  .device-notice-message,
+  .device-notice-copy { font-size: 16px; }
+  .device-notice-detail { font-size: 7px; }
+}
