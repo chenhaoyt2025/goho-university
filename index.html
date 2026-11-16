@@ -10,7 +10,7 @@
     <title>GOHO University · Tools for Noise</title>
     <link rel="icon" type="image/png" href="./goho-cat.png" />
     <link rel="apple-touch-icon" href="./goho-cat.png" />
-    <link rel="stylesheet" href="./styles.css?v=0.17.10" />
+    <link rel="stylesheet" href="./styles.css?v=0.17.11" />
     <script type="importmap">
       {
         "imports": {
@@ -22,11 +22,14 @@
   </head>
   <body>
     <div class="space-app">
-      <div class="device-notice" id="deviceNotice" role="status" aria-live="polite" hidden>
+      <div class="device-notice" id="deviceNotice" role="status" aria-live="polite" aria-atomic="true" hidden>
         <span class="device-notice-signal" aria-hidden="true"></span>
-        <span class="device-notice-message" id="deviceNoticeText">
-          <span class="device-notice-goho" id="deviceNoticeBrand" hidden></span>
-          <span class="device-notice-copy" id="deviceNoticeCopy"></span>
+        <span class="device-notice-content">
+          <span class="device-notice-message" id="deviceNoticeText">
+            <span class="device-notice-goho" id="deviceNoticeBrand" hidden></span>
+            <span class="device-notice-copy" id="deviceNoticeCopy"></span>
+          </span>
+          <span class="device-notice-detail" id="deviceNoticeDetail" hidden></span>
         </span>
       </div>
       <canvas id="backgroundCanvas" aria-hidden="true"></canvas>
@@ -193,7 +196,7 @@
                     <button class="button button-secondary" id="flashButton" type="button" disabled>开始烧录</button>
                   </div>
                   <progress id="flashProgress" value="0" max="100" hidden></progress>
-                  <span class="card-status" id="dfuStatus">等待设备和固件</span>
+                  <span class="card-status status-bar-mirror" id="dfuStatus">等待设备和固件</span>
                 </article>
 
                 <article class="world-panel world-panel-disk" id="virtualDisk" aria-labelledby="virtual-disk-title">
@@ -228,7 +231,7 @@
                     </div>
                     <progress id="virtualDiskProgress" value="0" max="100" hidden></progress>
                     <span class="disk-file-name" id="virtualDiskFileName">等待 GOHO UPDATE</span>
-                    <span class="card-status" id="virtualDiskStatus">先进入 GOHO UPDATE</span>
+                    <span class="card-status status-bar-mirror" id="virtualDiskStatus">先进入 GOHO UPDATE</span>
                   </div>
                 </article>
               </div>
@@ -378,6 +381,6 @@
       </div>
 
     </div>
-    <script src="./app.js?v=0.18.19" type="module"></script>
+    <script src="./app.js?v=0.18.20" type="module"></script>
   </body>
 </html>
