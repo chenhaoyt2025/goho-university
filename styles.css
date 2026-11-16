@@ -2376,3 +2376,36 @@ body[data-world-mode="big-system"] #worldLabels { display: none; }
     --mini-map-center-y: 69px;
   }
 }
+
+
+/* Compact BLE / Link panel to keep its controls visible without scrolling. */
+.control-system .world-panel-ble-link { gap: 5px; }
+.control-system .link-console,
+.control-system .ble-midi-console { padding: 7px; }
+.control-system .link-console .panel-icon { display: none; }
+.control-system .link-console h3,
+.control-system .ble-midi-console h3 { margin: 0 0 3px; font-size: 11px; }
+.control-system .link-console p { margin: 0 0 4px; font-size: 7px; line-height: 1.25; }
+.control-system .link-console .link-status-grid { gap: 3px; margin-bottom: 4px; }
+.control-system .link-status-grid > div { gap: 2px; padding: 4px 5px; }
+.control-system .link-status-grid small { font-size: 6px; }
+.control-system .link-status-grid strong { font-size: 9px; }
+.control-system .link-controls { gap: 4px; margin-bottom: 4px; flex-wrap: nowrap; }
+.control-system .link-controls .button,
+.control-system .ble-midi-actions .button { min-height: 23px; padding: 3px 5px; font-size: 7px; }
+.control-system .link-tempo { gap: 5px; font-size: 7px; }
+.control-system .link-tempo input { width: 80px; }
+.control-system .link-beat-grid { gap: 3px; }
+.control-system .link-beat-grid i { min-height: 20px; font-size: 8px; }
+.control-system .ble-midi-console .ble-midi-actions { gap: 4px; margin: 4px 0; }
+.control-system .ble-midi-state-grid { gap: 3px; margin-bottom: 4px; }
+.control-system .ble-midi-state-grid > div { gap: 1px; padding: 4px; }
+.control-system .ble-midi-state-grid strong { font-size: 9px; }
+.control-system .esp-wifi-config { gap: 4px; }
+.control-system .esp-wifi-config .esp-wifi-row { gap: 3px; }
+.control-system .esp-wifi-config .esp-wifi-row .button,
+.control-system .esp-wifi-config .esp-wifi-row select,
+.control-system .esp-wifi-config .esp-wifi-row input { min-height: 25px; height: 25px; padding: 2px 5px; font-size: 7px; }
+.control-system .ble-midi-console .card-status { margin-top: 3px; }
+.control-system .world-panel-serial { min-height: 0; }
+.control-deck > .world-panel-audio { grid-column: 1 / -1; }
