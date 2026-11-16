@@ -213,6 +213,7 @@ tabButtons.forEach((button) => {
   button.addEventListener('click', () => {
     activateTab(button.dataset.tabTarget);
     controlSystem?.setAttribute('data-expanded', 'true');
+    if (button.dataset.tabTarget === 'usb') void requestGohoMidiVersionAccess();
   });
 });
 activateTab('usb');
@@ -281,6 +282,12 @@ let installedBootloaderVersion = '';
 let installedBootloaderName = 'bootloader';
 let detectedFirmwareName = '';
 let detectedFirmwareVersion = '';
+let midiReportedBootloaderName = '';
+let midiReportedBootloaderVersion = '';
+let midiReportedFirmwareName = '';
+let midiReportedFirmwareVersion = '';
+let midiBootloaderSourceKey = '';
+let midiFirmwareSourceKey = '';
 let deviceFirmwareNamesByIdentity = new Map();
 const cdcFirmwareInfoDecoder = new TextDecoder();
 let cdcFirmwareInfoLineBuffer = '';
@@ -394,7 +401,28 @@ const DEVICE_NOTICE_CONNECT_FLASH_MS = 1000;
 const recentDeviceNoticeKeys = new Map();
 const recentDeviceDisconnectKeys = new Map();
 const watchedMidiAccesses = new WeakSet();
+const watchedMidiVersionInputs = new WeakSet();
+const midiVersionReceiverStates = new WeakMap();
+const midiVersionQueryTimes = new Map();
 const midiDeviceConnectionStates = new Map();
+const GOHO_BOOTLOADER_IDS = Object.freeze({
+  1: { name: 'bootloader', capacityKiB: 768 },
+  2: { name: 'bootloader EX', capacityKiB: 768 },
+  3: { name: '512 bootloader', capacityKiB: 512 },
+  4: { name: '512 EX bootloader', capacityKiB: 512 },
+});
+const USB_MIDI_VERSION_CC = Object.freeze({
+  queryOrMarker: 119,
+  protocol: 118,
+  major: 117,
+  minor: 116,
+  patch: 115,
+  recordType: 114,
+  bootloaderId: 113,
+  nameLength: 112,
+  nameByte: 111,
+});
+const USB_MIDI_VERSION_CHANNEL_STATUS = 0xBF;
 let deviceNoticeTimer;
 let deviceNoticeHideTimer;
 let deviceNoticeTypingTimer;
@@ -488,10 +516,10 @@ function firmwareVersionFromSource(source) {
 
 function firmwareStatusRows() {
   return {
-    bootloader: installedBootloaderVersion || '',
-    bootloaderName: installedBootloaderName || 'bootloader',
-    firmwareName: detectedFirmwareName || '',
-    firmwareVersion: detectedFirmwareVersion || '',
+    bootloader: midiReportedBootloaderVersion || installedBootloaderVersion || '',
+    bootloaderName: midiReportedBootloaderName || installedBootloaderName || 'bootloader',
+    firmwareName: midiReportedFirmwareName || detectedFirmwareName || '',
+    firmwareVersion: midiReportedFirmwareVersion || detectedFirmwareVersion || '',
   };
 }
 
@@ -854,8 +882,134 @@ async function scanPreviouslyConnectedDeviceNotices() {
   }
 }
 
+function isGohoUsbMidiPort(port) {
+  const label = `${port?.manufacturer || ''} ${port?.name || ''}`;
+  return /goho/i.test(label) && !/(?:\bBLE\b|Bluetooth|\bC6\b)/i.test(label);
+}
+
+function midiPortVersionKey(port) {
+  return `${port?.type || 'port'}:${port?.id || port?.name || 'unknown'}`;
+}
+
+function applyGohoMidiVersionRecord(record, sourceKey) {
+  const version = `${record.major}.${record.minor}.${record.patch}`;
+  if (record.type === 1) {
+    const identity = GOHO_BOOTLOADER_IDS[record.bootloaderId];
+    if (!identity) return;
+    midiReportedBootloaderName = identity.name;
+    midiReportedBootloaderVersion = version;
+    midiBootloaderSourceKey = sourceKey;
+  } else if (record.type === 2 && record.bootloaderId === 0) {
+    midiReportedFirmwareName = firmwareNameFromDeviceLabels([record.name])
+      || formatFirmwareName(record.name)
+      || record.name;
+    midiReportedFirmwareVersion = version;
+    midiFirmwareSourceKey = sourceKey;
+  } else {
+    return;
+  }
+  updateFirmwareStatusRows();
+}
+
+function finishGohoMidiVersionRecord(input, state) {
+  const record = state.record;
+  state.active = false;
+  if (!record || record.protocol !== 1 || ![1, 2].includes(record.type)
+    || !Number.isInteger(record.bootloaderId)
+    || ![record.major, record.minor, record.patch].every((part) => Number.isInteger(part) && part >= 0 && part <= 127)
+    || !Number.isInteger(record.nameLength) || record.nameLength < 1 || record.nameLength > 32
+    || record.nameBytes.length !== record.nameLength
+    || record.nameBytes.some((byte) => byte < 0x20 || byte > 0x7E)) return;
+  const name = String.fromCharCode(...record.nameBytes);
+  applyGohoMidiVersionRecord({ ...record, name }, midiPortVersionKey(input));
+}
+
+function handleGohoMidiVersionMessage(input, event) {
+  const data = event.data;
+  if (!data || data.length < 3 || data[0] !== USB_MIDI_VERSION_CHANNEL_STATUS) return;
+  const [, controller, value] = data;
+  let state = midiVersionReceiverStates.get(input);
+  if (controller === USB_MIDI_VERSION_CC.queryOrMarker && value === 2) {
+    state = { active: true, record: { nameBytes: [] } };
+    midiVersionReceiverStates.set(input, state);
+    return;
+  }
+  if (!state?.active) return;
+  if (controller === USB_MIDI_VERSION_CC.queryOrMarker && value === 3) {
+    finishGohoMidiVersionRecord(input, state);
+    return;
+  }
+  const record = state.record;
+  if (controller === USB_MIDI_VERSION_CC.protocol) record.protocol = value;
+  else if (controller === USB_MIDI_VERSION_CC.recordType) record.type = value;
+  else if (controller === USB_MIDI_VERSION_CC.bootloaderId) record.bootloaderId = value;
+  else if (controller === USB_MIDI_VERSION_CC.major) record.major = value;
+  else if (controller === USB_MIDI_VERSION_CC.minor) record.minor = value;
+  else if (controller === USB_MIDI_VERSION_CC.patch) record.patch = value;
+  else if (controller === USB_MIDI_VERSION_CC.nameLength) record.nameLength = value;
+  else if (controller === USB_MIDI_VERSION_CC.nameByte && record.nameBytes.length < 32) record.nameBytes.push(value);
+}
+
+function attachGohoMidiVersionInput(input) {
+  if (!input || watchedMidiVersionInputs.has(input)) return Promise.resolve();
+  watchedMidiVersionInputs.add(input);
+  input.addEventListener('midimessage', (event) => handleGohoMidiVersionMessage(input, event));
+  return input.open().catch(() => {});
+}
+
+async function queryGohoMidiVersions(midiAccess) {
+  if (!midiAccess) return;
+  const inputs = [...midiAccess.inputs.values()].filter((port) => port.state === 'connected' && isGohoUsbMidiPort(port));
+  if (!inputs.length) return;
+  await Promise.all(inputs.map(attachGohoMidiVersionInput));
+  const outputs = [...midiAccess.outputs.values()].filter((port) => port.state === 'connected' && isGohoUsbMidiPort(port));
+  for (const output of outputs) {
+    const key = midiPortVersionKey(output);
+    const lastSent = midiVersionQueryTimes.get(key) || 0;
+    if (Date.now() - lastSent < 2000) continue;
+    midiVersionQueryTimes.set(key, Date.now());
+    try {
+      await output.open();
+      output.send([USB_MIDI_VERSION_CHANNEL_STATUS, USB_MIDI_VERSION_CC.queryOrMarker, 1]);
+    } catch {
+      // MIDI permission or an endpoint may disappear while connecting.
+    }
+  }
+}
+
+async function requestGohoMidiVersionAccess() {
+  if (typeof navigator.requestMIDIAccess !== 'function') return;
+  try {
+    const midiAccess = await navigator.requestMIDIAccess({ sysex: false });
+    watchMidiDeviceConnections(midiAccess, true);
+    await queryGohoMidiVersions(midiAccess);
+  } catch {
+    // The site keeps working when Web MIDI is unsupported or permission is denied.
+  }
+}
+
+function clearGohoMidiVersionForPort(port) {
+  if (!port || port.type !== 'input') return;
+  const sourceKey = midiPortVersionKey(port);
+  if (midiBootloaderSourceKey === sourceKey) {
+    midiReportedBootloaderName = '';
+    midiReportedBootloaderVersion = '';
+    midiBootloaderSourceKey = '';
+  }
+  if (midiFirmwareSourceKey === sourceKey) {
+    midiReportedFirmwareName = '';
+    midiReportedFirmwareVersion = '';
+    midiFirmwareSourceKey = '';
+  }
+  updateFirmwareStatusRows();
+}
+
 function watchMidiDeviceConnections(midiAccess, reportExisting = false) {
-  if (!midiAccess || watchedMidiAccesses.has(midiAccess)) return;
+  if (!midiAccess) return;
+  if (watchedMidiAccesses.has(midiAccess)) {
+    void queryGohoMidiVersions(midiAccess);
+    return;
+  }
   watchedMidiAccesses.add(midiAccess);
   const ports = [...midiAccess.inputs.values(), ...midiAccess.outputs.values()];
   for (const port of ports) {
@@ -876,13 +1030,17 @@ function watchMidiDeviceConnections(midiAccess, reportExisting = false) {
     midiDeviceConnectionStates.set(key, port.state);
     if (port.state === 'disconnected' && previousState === 'connected') {
       queueDeviceDisconnectNotice({ source: 'midi', identity: `midi:${key}` });
+      clearGohoMidiVersionForPort(port);
+      void queryGohoMidiVersions(midiAccess);
       return;
     }
     if (port.state !== 'connected' || previousState === 'connected') return;
     const names = [port.manufacturer, port.name].filter(Boolean);
     if (/(?:\bBLE\b|Bluetooth|\bC6\b)/i.test(names.join(' '))) return;
     queueDeviceConnectionNotice({ source: 'midi', identity: `midi:${key}`, names });
+    void queryGohoMidiVersions(midiAccess);
   });
+  void queryGohoMidiVersions(midiAccess);
 }
 
 async function watchPreviouslyGrantedMidiAccess() {
@@ -1877,12 +2035,27 @@ function isReadmeName(name) {
   return String(name || '').toUpperCase().replace(/\s+/g, '') === 'README.TXT';
 }
 
-function parseBootloaderFilename(name) {
-  const match = String(name || '').trim().toUpperCase().match(/^(EX512)?([0-9])([0-9])([0-9])\.TXT$/);
+function parseBootloaderReadmeInfo(text) {
+  const firstLine = String(text || '').split(/\r\n|\n|\r/, 1)[0].trim();
+  const match = firstLine.match(/^GOHO_BOOTLOADER\|id=(\d)\|name=([^|]{1,40})\|capacity_kib=(\d{3})\|version=(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/i);
   if (!match) return undefined;
+  const id = Number(match[1]);
+  const identity = GOHO_BOOTLOADER_IDS[id];
+  const capacityKiB = Number(match[3]);
+  const versionParts = match.slice(4, 7).map(Number);
+  if (!identity || capacityKiB !== identity.capacityKiB || versionParts.some((part) => part > 127)) return undefined;
+  return { id, name: identity.name, capacityKiB, version: versionParts.join('.') };
+}
+
+function parseBootloaderFilename(name) {
+  const filename = String(name || '').trim().toUpperCase();
+  const match = filename.match(/^(?:(EX)512|(512)EX|(512)|(EX))?([0-9])([0-9])([0-9])\.TXT$/);
+  if (!match) return undefined;
+  const id = match[1] || match[2] ? 4 : match[3] ? 3 : match[4] ? 2 : 1;
   return {
-    name: match[1] ? 'bootloader EX512' : 'bootloader',
-    version: `${match[2]}.${match[3]}.${match[4]}`,
+    id,
+    name: GOHO_BOOTLOADER_IDS[id].name,
+    version: `${match[5]}.${match[6]}.${match[7]}`,
   };
 }
 
@@ -1957,16 +2130,20 @@ async function readDirectoryEntries(directoryHandle) {
 
 async function inspectVirtualDisk(directoryHandle) {
   const entries = await readDirectoryEntries(directoryHandle);
-  const bootloaderInfo = entries
-    .filter(({ handle }) => handle.kind === 'file')
-    .map(({ name }) => parseBootloaderFilename(name))
-    .find(Boolean);
   const readme = entries.find(({ name, handle }) => handle.kind === 'file' && isReadmeName(name));
+  let bootloaderInfo;
   let hasGohoMarker = false;
   if (readme) {
     const readmeFile = await readme.handle.getFile();
-    const text = await readmeFile.slice(0, 128).text();
+    const text = await readmeFile.slice(0, 512).text();
+    bootloaderInfo = parseBootloaderReadmeInfo(text);
     hasGohoMarker = text.includes('GOHO_v1 USB UPDATE');
+  }
+  if (!bootloaderInfo) {
+    bootloaderInfo = entries
+      .filter(({ handle }) => handle.kind === 'file')
+      .map(({ name }) => parseBootloaderFilename(name))
+      .find(Boolean);
   }
   const hasVolumeName = normalizeVolumeName(directoryHandle.name) === VIRTUAL_DISK_VOLUME_NAME;
   if (!hasVolumeName && !hasGohoMarker) {
