@@ -10,7 +10,7 @@
     <title>All about noise</title>
     <link rel="icon" type="image/png" href="./goho-cat.png" />
     <link rel="apple-touch-icon" href="./goho-cat.png" />
-    <link rel="stylesheet" href="./styles.css?v=0.17.12" />
+    <link rel="stylesheet" href="./styles.css?v=0.17.13" />
     <script type="importmap">
       {
         "imports": {
@@ -23,13 +23,16 @@
   <body>
     <div class="space-app">
       <div class="device-notice" id="deviceNotice" role="status" aria-live="polite" aria-atomic="true" hidden>
-        <span class="device-notice-signal" aria-hidden="true"></span>
         <span class="device-notice-content">
           <span class="device-notice-message" id="deviceNoticeText">
+            <span class="device-notice-signal" aria-hidden="true"></span>
             <span class="device-notice-goho" id="deviceNoticeBrand" hidden></span>
             <span class="device-notice-copy" id="deviceNoticeCopy"></span>
           </span>
-          <span class="device-notice-detail" id="deviceNoticeDetail" hidden></span>
+          <span class="device-notice-versions" id="deviceNoticeVersions">
+            <span class="device-notice-firmware-line" id="deviceNoticeBootloader">Boot loader: V???</span>
+            <span class="device-notice-firmware-line" id="deviceNoticeFirmware">??? V???</span>
+          </span>
         </span>
       </div>
       <canvas id="backgroundCanvas" aria-hidden="true"></canvas>
@@ -381,6 +384,6 @@
       </div>
 
     </div>
-    <script src="./app.js?v=0.18.22" type="module"></script>
+    <script src="./app.js?v=0.18.23" type="module"></script>
   </body>
 </html>
