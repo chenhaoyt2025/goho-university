@@ -34,14 +34,13 @@ const baudRate = document.querySelector('#baudRate');
 let adminMode = false;
 let adminKeyBuffer = '';
 
-function enableAdminMode() {
-  if (adminMode) return;
-  adminMode = true;
-  serialPanel.hidden = false;
+function toggleAdminMode() {
+  adminMode = !adminMode;
+  serialPanel.hidden = !adminMode;
+  renderFirmwareCatalog();
 }
 
 document.addEventListener('keydown', (event) => {
-  if (adminMode) return;
   if (event.isComposing || event.repeat || event.metaKey || event.ctrlKey || event.altKey) {
     adminKeyBuffer = '';
     return;
@@ -58,7 +57,7 @@ document.addEventListener('keydown', (event) => {
   adminKeyBuffer = (adminKeyBuffer + event.key.toLowerCase()).slice(-4);
   if (adminKeyBuffer === 'hoho') {
     adminKeyBuffer = '';
-    enableAdminMode();
+    toggleAdminMode();
   }
 });
 const virtualDiskButton = document.querySelector('#virtualDiskButton');
@@ -723,10 +722,15 @@ function defaultUserBootloaderEntry() {
   return bootloaderVersionEntries.find((entry) => bootloaderVariant(entry) === 'user');
 }
 
+function isGohoFirmwareEntry(entry) {
+  const labels = [entry.name, entry.id, entry.product, entry.series, entry.file].filter(Boolean).join(' ');
+  return /\bgoho\b/i.test(labels);
+}
+
 function renderBootloaderVersionMenu() {
   const byVariant = new Map();
   firmwareCatalog.bootloaders
-    .filter((entry) => !entry.type || entry.type === 'bootloader')
+    .filter((entry) => (!entry.type || entry.type === 'bootloader') && (adminMode || isGohoFirmwareEntry(entry)))
     .forEach((entry) => {
       const variant = bootloaderVariant(entry);
       if (!byVariant.has(variant)) byVariant.set(variant, []);
@@ -781,7 +785,9 @@ function renderBootloaderVersionMenu() {
 function renderFirmwareCatalog() {
   diskFirmwareEntries = firmwareCatalog.firmwares.filter((entry) => {
     const source = catalogSource(entry, 'firmware');
-    return source.type === 'application' && source.format === 'bin';
+    return source.type === 'application'
+      && source.format === 'bin'
+      && (adminMode || isGohoFirmwareEntry(entry));
   });
   const grouped = new Map();
   diskFirmwareEntries.forEach((entry) => {
