@@ -2164,3 +2164,41 @@ body.admin-mode #bootloaderVersionMenu .firmware-version-option.is-admin-only:ho
     font-size: 9px;
   }
 }
+
+
+/* Status bar detail rows and version coloring. */
+.device-notice-signal {
+  box-sizing: border-box;
+  width: 8px;
+  height: 8px;
+  min-width: 8px;
+  min-height: 8px;
+  flex: 0 0 8px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  padding: 0;
+}
+.device-notice[data-branded="true"] .device-notice-copy { margin-left: -8px; }
+.device-version-value { color: #78d9ff; }
+.device-version-value.is-unknown { color: #ff7189; }
+.device-notice-connection-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  max-width: 100%;
+  color: rgba(190, 211, 221, .88);
+  font: inherit;
+  line-height: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+  overflow: hidden;
+}
+.device-notice-connection-lines[hidden],
+#dfu-title[hidden] { display: none !important; }
+.dfu-mode-label {
+  margin: 8px 0 0;
+  color: var(--cyan);
+  font: 10px/1 var(--mono);
+  letter-spacing: .16em;
+}
+body.admin-mode .world-panel-dfu .dfu-mode-label { color: #ff8792; }
