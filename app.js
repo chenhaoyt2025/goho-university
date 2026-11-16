@@ -386,6 +386,7 @@ function usbDeviceNoticeIdentity(vendorId, productId) {
 
 const DEVICE_NOTICE_DEBOUNCE_MS = 450;
 const DEVICE_NOTICE_DURATION_MS = 3000;
+const DEVICE_NOTICE_CONNECT_FLASH_MS = 1000;
 const recentDeviceNoticeKeys = new Map();
 const recentDeviceDisconnectKeys = new Map();
 const watchedMidiAccesses = new WeakSet();
@@ -413,38 +414,13 @@ function presentDeviceNotice(kind, source) {
   deviceNotice.hidden = false;
 
   if (kind === 'goho') {
-    const message = 'GOHO device found';
+    const message = 'GOHO connecting';
     const brandLength = 'GOHO'.length;
     let visibleCharacters = 0;
     deviceNoticeBrand.hidden = false;
     deviceNoticeBrand.textContent = '';
     deviceNoticeCopy.hidden = false;
     deviceNoticeCopy.textContent = '';
-
-    const typeConnecting = () => {
-      deviceNotice.dataset.deviceKind = 'connecting';
-      deviceNoticeBrand.hidden = true;
-      deviceNoticeBrand.textContent = '';
-      const connectingMessage = 'connecting';
-      let connectingCharacters = 0;
-      deviceNoticeCopy.textContent = '';
-      deviceNoticeTypingTimer = window.setInterval(() => {
-        connectingCharacters += 1;
-        deviceNoticeCopy.textContent = connectingMessage.slice(0, connectingCharacters);
-        if (connectingCharacters >= connectingMessage.length) {
-          window.clearInterval(deviceNoticeTypingTimer);
-          deviceNoticeTypingTimer = undefined;
-          deviceNoticeTransitionTimer = window.setTimeout(() => {
-            deviceNotice.dataset.deviceKind = 'connected';
-            deviceNoticeBrand.hidden = false;
-            deviceNoticeBrand.textContent = 'goho';
-            deviceNoticeCopy.textContent = ' connected';
-            deviceNoticeTransitionTimer = undefined;
-          }, 400);
-        }
-      }, Math.ceil(1000 / 12));
-    };
-
     deviceNoticeTypingTimer = window.setInterval(() => {
       visibleCharacters += 1;
       deviceNoticeBrand.textContent = message.slice(0, Math.min(visibleCharacters, brandLength));
@@ -454,7 +430,15 @@ function presentDeviceNotice(kind, source) {
       if (visibleCharacters >= message.length) {
         window.clearInterval(deviceNoticeTypingTimer);
         deviceNoticeTypingTimer = undefined;
-        typeConnecting();
+        deviceNotice.dataset.deviceKind = 'connecting-flash';
+        deviceNoticeTransitionTimer = window.setTimeout(() => {
+          if (deviceNotice.dataset.deviceKind !== 'connecting-flash') return;
+          deviceNotice.dataset.deviceKind = 'connected';
+          deviceNoticeBrand.hidden = false;
+          deviceNoticeBrand.textContent = 'GOHO';
+          deviceNoticeCopy.textContent = ' connected';
+          deviceNoticeTransitionTimer = undefined;
+        }, DEVICE_NOTICE_CONNECT_FLASH_MS);
       }
     }, Math.ceil(1000 / 12));
     return;
@@ -561,13 +545,61 @@ async function reportSerialDeviceConnection(port) {
   }
 }
 
-function watchMidiDeviceConnections(midiAccess) {
+async function scanPreviouslyConnectedDeviceNotices() {
+  let usbDevices = [];
+  if ('usb' in navigator) {
+    try {
+      usbDevices = await navigator.usb.getDevices();
+      for (const device of usbDevices) {
+        queueDeviceConnectionNotice({
+          source: 'usb',
+          identity: usbDeviceNoticeIdentity(device.vendorId, device.productId),
+          names: [device.manufacturerName, device.productName],
+        });
+      }
+    } catch { /* Only inspect USB devices this origin has already been allowed to see. */ }
+  }
+
+  if ('serial' in navigator) {
+    try {
+      const ports = await navigator.serial.getPorts();
+      const binding = readGohoCdcBinding();
+      for (const port of ports) {
+        if (port.connected === false || typeof port.getInfo !== 'function') continue;
+        try {
+          const info = port.getInfo();
+          const matchingUsbDevice = usbDevices.find((device) => (
+            device.vendorId === info.usbVendorId && device.productId === info.usbProductId
+          ));
+          const names = [matchingUsbDevice?.manufacturerName, matchingUsbDevice?.productName].filter(Boolean);
+          const bindingMatches = binding
+            && binding.vendorId === info.usbVendorId
+            && binding.productId === info.usbProductId;
+          if (bindingMatches && !names.some((name) => /goho/i.test(name))) names.push('GOHO CDC');
+          queueDeviceConnectionNotice({
+            source: 'cdc',
+            identity: usbDeviceNoticeIdentity(info.usbVendorId, info.usbProductId),
+            names,
+          });
+        } catch { /* Skip ports whose metadata is unavailable. */ }
+      }
+    } catch { /* Previously authorized serial ports are optional. */ }
+  }
+}
+
+function watchMidiDeviceConnections(midiAccess, reportExisting = false) {
   if (!midiAccess || watchedMidiAccesses.has(midiAccess)) return;
   watchedMidiAccesses.add(midiAccess);
   const ports = [...midiAccess.inputs.values(), ...midiAccess.outputs.values()];
   for (const port of ports) {
     const key = `${port.type}:${port.id || port.name || 'port'}`;
     midiDeviceConnectionStates.set(key, port.state);
+    if (reportExisting && port.state === 'connected') {
+      const names = [port.manufacturer, port.name].filter(Boolean);
+      if (!/(?:\bBLE\b|Bluetooth|\bC6\b)/i.test(names.join(' '))) {
+        queueDeviceConnectionNotice({ source: 'midi', identity: `midi:${key}`, names });
+      }
+    }
   }
   midiAccess.addEventListener('statechange', (event) => {
     const port = event.port || event.target;
@@ -591,13 +623,14 @@ async function watchPreviouslyGrantedMidiAccess() {
   try {
     const permission = await navigator.permissions.query({ name: 'midi', sysex: false });
     if (permission.state !== 'granted') return;
-    watchMidiDeviceConnections(await navigator.requestMIDIAccess({ sysex: false }));
+    watchMidiDeviceConnections(await navigator.requestMIDIAccess({ sysex: false }), true);
   } catch { /* Do not request MIDI permission on page load. */ }
 }
 
-function scanConnectedMediaDeviceChanges(notifyChanges) {
+function scanConnectedMediaDeviceChanges(notifyChanges, reportInitialGoho = false) {
   mediaDeviceScan = mediaDeviceScan.then(async () => {
     if (!navigator.mediaDevices?.enumerateDevices) return;
+    const wasInitialized = mediaDeviceSnapshotInitialized;
     const devices = await navigator.mediaDevices.enumerateDevices();
     const nextSnapshot = new Map();
     for (const device of devices) {
@@ -605,6 +638,13 @@ function scanConnectedMediaDeviceChanges(notifyChanges) {
         || ['default', 'communications'].includes(device.deviceId)) continue;
       const key = `${device.kind}:${device.deviceId}`;
       nextSnapshot.set(key, device);
+      if (reportInitialGoho && !wasInitialized && /goho/i.test(device.label || '')) {
+        queueDeviceConnectionNotice({
+          source: 'audio',
+          identity: `media:${device.groupId || key}`,
+          names: [device.label],
+        });
+      }
       if (notifyChanges && mediaDeviceSnapshotInitialized && !mediaDeviceSnapshot.has(key)) {
         queueDeviceConnectionNotice({
           source: 'audio',
@@ -3607,5 +3647,6 @@ import('./space-scene.js?v=0.17.1').then(({ initSpaceScene }) => {
 });
 refreshUsbDevices();
 refreshSerialDevices();
-void scanConnectedMediaDeviceChanges(false);
+void scanConnectedMediaDeviceChanges(false, true);
 void watchPreviouslyGrantedMidiAccess();
+void scanPreviouslyConnectedDeviceNotices();
