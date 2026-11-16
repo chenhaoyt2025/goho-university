@@ -59,8 +59,8 @@ document.addEventListener('keydown', (event) => {
     adminKeyBuffer = '';
     return;
   }
-  adminKeyBuffer = (adminKeyBuffer + event.key.toLowerCase()).slice(-4);
-  if (adminKeyBuffer === 'hoho') {
+  adminKeyBuffer = (adminKeyBuffer + event.key.toLowerCase()).slice(-2);
+  if (adminKeyBuffer === 'ho') {
     adminKeyBuffer = '';
     toggleAdminMode();
   }
@@ -92,6 +92,7 @@ const deviceNoticeCopy = document.querySelector('#deviceNoticeCopy');
 const deviceNoticeVersions = document.querySelector('#deviceNoticeVersions');
 const deviceNoticeBootloader = document.querySelector('#deviceNoticeBootloader');
 const deviceNoticeBootloaderVersion = document.querySelector('#deviceNoticeBootloaderVersion');
+const deviceNoticeBootloaderName = document.querySelector('#deviceNoticeBootloaderName');
 const deviceNoticeFirmware = document.querySelector('#deviceNoticeFirmware');
 const deviceNoticeFirmwareName = document.querySelector('#deviceNoticeFirmwareName');
 const deviceNoticeFirmwareVersion = document.querySelector('#deviceNoticeFirmwareVersion');
@@ -277,6 +278,7 @@ let selectedUsbDevice;
 let selectedBootloader;
 let lastChosenBootloaderLabel = '';
 let installedBootloaderVersion = '';
+let installedBootloaderName = 'bootloader';
 let detectedFirmwareName = '';
 let detectedFirmwareVersion = '';
 let deviceFirmwareNamesByIdentity = new Map();
@@ -487,6 +489,7 @@ function firmwareVersionFromSource(source) {
 function firmwareStatusRows() {
   return {
     bootloader: installedBootloaderVersion || '',
+    bootloaderName: installedBootloaderName || 'bootloader',
     firmwareName: detectedFirmwareName || '',
     firmwareVersion: detectedFirmwareVersion || '',
   };
@@ -529,10 +532,11 @@ function updateFirmwareStatusRows() {
   const rows = firmwareStatusRows();
   deviceNoticeBootloaderVersion.textContent = rows.bootloader || '?/?/?';
   deviceNoticeBootloaderVersion.classList.toggle('is-unknown', !rows.bootloader);
+  deviceNoticeBootloaderName.textContent = rows.bootloaderName || 'bootloader';
   deviceNoticeFirmwareName.textContent = rows.firmwareName || '???';
   deviceNoticeFirmwareVersion.textContent = rows.firmwareVersion || '?/?/?';
   deviceNoticeFirmwareVersion.classList.toggle('is-unknown', !rows.firmwareVersion);
-  deviceNoticeBootloader.title = `ver:${rows.bootloader || '?/?/?'} bootloader`;
+  deviceNoticeBootloader.title = `ver:${rows.bootloader || '?/?/?'} ${rows.bootloaderName || 'bootloader'}`;
   deviceNoticeFirmware.title = `ver:${rows.firmwareVersion || '?/?/?'} ${rows.firmwareName || '???'}`;
   const connectionRows = connectedPeripheralStatusLines();
   deviceNoticeConnectionLines.replaceChildren(...connectionRows.map((line) => {
@@ -1149,7 +1153,7 @@ function renderFirmwareCatalog() {
       adminOnly: !entries.some(isGohoFirmwareEntry),
       entries: entries.sort(sortFirmwareEntriesNewestFirst),
     }))
-    .sort((a, b) => a.name.localeCompare(b.name));
+    .sort((a, b) => Number(b.adminOnly) - Number(a.adminOnly) || a.name.localeCompare(b.name));
   activeFirmwareGroupIndex = -1;
   firmwareModuleList.replaceChildren();
   if (!diskFirmwareGroups.length) {
@@ -1873,6 +1877,15 @@ function isReadmeName(name) {
   return String(name || '').toUpperCase().replace(/\s+/g, '') === 'README.TXT';
 }
 
+function parseBootloaderFilename(name) {
+  const match = String(name || '').trim().toUpperCase().match(/^(EX512)?([0-9])([0-9])([0-9])\.TXT$/);
+  if (!match) return undefined;
+  return {
+    name: match[1] ? 'bootloader EX512' : 'bootloader',
+    version: `${match[2]}.${match[3]}.${match[4]}`,
+  };
+}
+
 function isDiskGoneError(error) {
   return ['AbortError', 'InvalidStateError', 'NotFoundError', 'NotReadableError'].includes(error?.name)
     || /not found|not readable|invalid state|disconnected|no longer available|已移除|不可用/i.test(error?.message || '');
@@ -1944,6 +1957,10 @@ async function readDirectoryEntries(directoryHandle) {
 
 async function inspectVirtualDisk(directoryHandle) {
   const entries = await readDirectoryEntries(directoryHandle);
+  const bootloaderInfo = entries
+    .filter(({ handle }) => handle.kind === 'file')
+    .map(({ name }) => parseBootloaderFilename(name))
+    .find(Boolean);
   const readme = entries.find(({ name, handle }) => handle.kind === 'file' && isReadmeName(name));
   let hasGohoMarker = false;
   if (readme) {
@@ -1955,7 +1972,7 @@ async function inspectVirtualDisk(directoryHandle) {
   if (!hasVolumeName && !hasGohoMarker) {
     throw new Error('没有找到 GOHO UPDATE 或 README.TXT，请先让设备进入虚拟磁盘模式');
   }
-  return { entries, hasGohoMarker, hasVolumeName };
+  return { entries, hasGohoMarker, hasVolumeName, bootloaderInfo };
 }
 
 async function requestVirtualDiskPermission(directoryHandle, { request = false } = {}) {
@@ -2002,6 +2019,9 @@ function validateVirtualDiskImage(bytes) {
 function updateVirtualDiskMount(info) {
   virtualDiskUpdatePending = false;
   clearVirtualDiskUpdateRecoveryTimer();
+  installedBootloaderVersion = info.bootloaderInfo?.version || '';
+  installedBootloaderName = info.bootloaderInfo?.name || 'bootloader';
+  updateFirmwareStatusRows();
   virtualDiskReady = true;
   setVirtualDiskReady(true);
   setVirtualDiskBindingPrompt(false);
