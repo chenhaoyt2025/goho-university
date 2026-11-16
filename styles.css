@@ -2202,3 +2202,64 @@ body.admin-mode #bootloaderVersionMenu .firmware-version-option.is-admin-only:ho
   letter-spacing: .16em;
 }
 body.admin-mode .world-panel-dfu .dfu-mode-label { color: #ff8792; }
+
+
+/* Keep a stable status frame and reserve the lower rows as a left-aligned text area. */
+.device-notice {
+  box-sizing: border-box;
+  display: block;
+  width: min(236px, calc(100vw - 16px));
+  max-width: min(236px, calc(100vw - 16px));
+  padding: 10px 20px;
+}
+.device-notice-content {
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+  margin: 0;
+  text-align: left;
+}
+.device-notice-message {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+.device-notice-versions {
+  align-self: stretch;
+  width: 100%;
+  max-width: none;
+  overflow: visible;
+  white-space: normal;
+  text-align: left;
+}
+.device-notice-firmware-line {
+  width: 100%;
+  max-width: 100%;
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+  text-align: left;
+}
+#deviceNoticeBootloader,
+#deviceNoticeFirmware { text-align: left; }
+.device-notice-connection-lines {
+  width: 100%;
+  max-width: 100%;
+  overflow: visible;
+  text-align: left;
+}
+@media (max-width: 700px) {
+  .device-notice {
+    width: min(236px, calc(100vw - 16px));
+    max-width: min(236px, calc(100vw - 16px));
+    padding: 8px 14px;
+  }
+  .device-notice-content,
+  .device-notice-versions { max-width: 100%; }
+}
