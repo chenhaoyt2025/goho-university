@@ -410,7 +410,7 @@ const GOHO_BOOTLOADER_IDS = Object.freeze({
   1: { name: 'bootloader', capacityKiB: 768 },
   2: { name: 'bootloader EX', capacityKiB: 768 },
   3: { name: '512 bootloader', capacityKiB: 512 },
-  4: { name: '512 EX bootloader', capacityKiB: 512 },
+  4: { name: 'bootloader EX 512', capacityKiB: 512 },
 });
 const USB_MIDI_VERSION_CC = Object.freeze({
   queryOrMarker: 119,
