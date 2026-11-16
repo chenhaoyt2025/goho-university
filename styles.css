@@ -2269,12 +2269,11 @@ body.admin-mode .world-panel-dfu .dfu-mode-label { color: #ff8792; }
 .big-system-backdrop {
   position: fixed;
   z-index: 2;
-  inset: clamp(64px, 7vh, 88px) clamp(16px, 5vw, 78px) clamp(78px, 9vh, 104px) var(--big-system-left, clamp(88px, 9vw, 150px));
+  inset: clamp(74px, 9vh, 104px) 0;
   display: grid;
   place-items: center;
   overflow: hidden;
   pointer-events: none;
-  transition: inset .38s cubic-bezier(.2,.7,.2,1);
 }
 .big-system-backdrop[hidden] { display: none !important; }
 .big-system-backdrop img {
@@ -2291,14 +2290,60 @@ body.admin-mode .world-panel-dfu .dfu-mode-label { color: #ff8792; }
 body[data-world-mode="big-system"] .star-wash,
 body[data-world-mode="big-system"] #worldLabels { display: none; }
 @media (max-width: 700px) {
-  body[data-world-mode="big-system"] .control-system {
-    --panel-size: min(200px, calc(100vw - 142px));
-  }
   .big-system-backdrop {
-    inset: 62px 12px 80px var(--big-system-left, 68px);
+    inset: 64px 0;
   }
   .big-system-backdrop img {
     width: min(100%, 72vw);
     height: min(100%, 62vh);
+  }
+}
+
+/* Keep every left-side tab panel on the same top edge as the MIDI panel. */
+.control-system {
+  --control-system-height: min(700px, calc(100dvh - 76px));
+  height: var(--control-system-height);
+  top: calc((100dvh - var(--control-system-height)) / 2);
+  transform: none;
+}
+.command-rail {
+  --command-rail-anchor-top: clamp(150px, 22vh, 205px);
+  position: fixed;
+  top: var(--command-rail-anchor-top);
+  left: calc(14px + var(--dock-size) + 12px);
+  max-height: min(80dvh, calc(100dvh - var(--command-rail-anchor-top) - 24px));
+  transform: translateX(-15px) scale(.985);
+}
+.control-system[data-expanded="true"] .command-rail { transform: translateX(0) scale(1); }
+
+/* The DFU controls belong to admin mode and sit below the virtual-disk panel. */
+.update-stack > .world-panel-disk { order: 0; }
+.update-stack > .world-panel-dfu { order: 1; }
+
+/* Start detail rows directly under the GOHO word, after the status light. */
+.device-notice-message {
+  position: relative;
+  justify-content: flex-start;
+  padding-left: 16px;
+}
+.device-notice-message .device-notice-signal {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  transform: translateY(-50%);
+}
+.device-notice-versions { padding-left: 16px; }
+
+@media (max-width: 700px) {
+  .control-system {
+    --control-system-height: min(700px, calc(100dvh - 70px));
+    height: var(--control-system-height);
+    top: calc((100dvh - var(--control-system-height)) / 2);
+  }
+  .command-rail {
+    --command-rail-anchor-top: clamp(70px, 11vh, 96px);
+    top: var(--command-rail-anchor-top);
+    left: calc(8px + var(--dock-size) + 8px);
+    max-height: min(80dvh, calc(100dvh - var(--command-rail-anchor-top) - 24px));
   }
 }

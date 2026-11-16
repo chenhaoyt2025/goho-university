@@ -276,6 +276,11 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
   const stars = addPointLayer(farStars, farStarColors, 7.2, .9);
   const midStarsLayer = addPointLayer(midStars, midStarColors, 2.8, .72);
   const dust = addPointLayer(nearDust, dustColors, .8, .38);
+  const bigSystemStarPositions = [];
+  const bigSystemStarColors = [];
+  addSphericalStars(starCount(32000, 12000), 2100, 6400, bigSystemStarPositions, bigSystemStarColors);
+  const bigSystemStars = addPointLayer(bigSystemStarPositions, bigSystemStarColors, 3.4, .95);
+  bigSystemStars.visible = false;
 
   function makeSpiralGalaxy({ position, radius, count, arms, size, opacity, rotation }) {
     const group = new THREE.Group();
@@ -908,25 +913,6 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
   const bigSystemBackdrop = document.querySelector('#bigSystemBackdrop');
   const controlSystemElement = document.querySelector('#controlSystem');
   const commandRailElement = document.querySelector('#commandRail');
-  const dockStackElement = document.querySelector('.dock-stack');
-  const syncBigSystemPanelBoundary = () => {
-    if (!bigSystemBackdrop) return;
-    const compactViewport = window.matchMedia('(max-width: 700px)').matches;
-    const panelOpen = controlSystemElement?.dataset.expanded === 'true';
-    const boundary = panelOpen
-      ? commandRailElement?.getBoundingClientRect()
-      : dockStackElement?.getBoundingClientRect();
-    const gap = compactViewport ? 20 : 22;
-    const fallback = compactViewport ? 68 : 88;
-    const left = (boundary?.right ?? fallback) + gap;
-    bigSystemBackdrop.style.setProperty('--big-system-left', `${Math.ceil(left)}px`);
-  };
-  const controlSystemObserver = new MutationObserver(syncBigSystemPanelBoundary);
-  if (controlSystemElement) {
-    controlSystemObserver.observe(controlSystemElement, { attributes: true, attributeFilter: ['data-expanded'] });
-  }
-  window.addEventListener('resize', syncBigSystemPanelBoundary, { passive: true });
-  syncBigSystemPanelBoundary();
   const themeBodyMeshes = [];
   const biologicalBodyMeshes = [];
   const quantumBodyMeshes = [];
@@ -1673,14 +1659,20 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     worldMode = worldModeKeys.includes(mode) ? mode : 'galaxy';
     const isBigSystem = worldMode === 'big-system';
     if (bigSystemBackdrop) bigSystemBackdrop.hidden = !isBigSystem;
-    canvas.style.pointerEvents = isBigSystem ? 'none' : 'auto';
     const isCosmic = worldMode === 'galaxy' || worldMode === 'cinematic';
     const showSpaceBackdrop = isCosmic || worldMode === 'solar';
     spaceBackdrop.forEach((object) => { object.visible = showSpaceBackdrop; });
     if (isBigSystem) {
       stars.visible = true;
       midStarsLayer.visible = true;
+      dust.visible = true;
     }
+    bigSystemStars.visible = isBigSystem;
+    stars.material.size = isBigSystem ? 9.2 : 7.2;
+    stars.material.opacity = isBigSystem ? 1 : .9;
+    midStarsLayer.material.size = isBigSystem ? 4.2 : 2.8;
+    midStarsLayer.material.opacity = isBigSystem ? .94 : .72;
+    dust.material.opacity = isBigSystem ? .58 : .38;
     spaceObjects.forEach((object) => { object.visible = isCosmic; });
     solarRoot.visible = worldMode === 'solar';
     biologicalRoots.forEach((object) => { object.visible = worldMode === 'microbiology'; });
@@ -1689,7 +1681,8 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
       const themed = themedWorlds.get(mode);
       if (themed) themed.parent.visible = worldMode === mode;
     });
-    const activeMeshes = worldMode === 'solar' ? solarBodyMeshes
+    const activeMeshes = worldMode === 'big-system' ? []
+      : worldMode === 'solar' ? solarBodyMeshes
       : isCosmic ? baseBodyMeshes
       : worldMode === 'microbiology' ? biologicalBodyMeshes
         : worldMode === 'quantum' ? quantumBodyMeshes
@@ -1740,17 +1733,7 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     const miniMapModeLabel = document.querySelector('#miniMapModeLabel');
     if (miniMapReadout) miniMapReadout.textContent = worldMode === 'solar' ? 'SOLAR SYSTEM' : worldMode === 'big-system' ? 'SYSTEM BIG SYSTEM' : 'LOCAL SYSTEM';
     if (miniMapModeLabel) miniMapModeLabel.textContent = worldMode.toUpperCase();
-    if (isBigSystem) {
-      focused = null;
-      externalViewActive = false;
-      yawVelocity = 0;
-      pitchVelocity = 0;
-      camera.position.copy(sceneAnchor);
-      camera.rotation.set(0, 0, 0);
-      camera.updateMatrixWorld();
-      setWorldShortcutFocus('');
-      syncBigSystemPanelBoundary();
-    } else if (worldMode === 'solar' && !wasSolar) {
+    if (worldMode === 'solar' && !wasSolar) {
       focused = null;
       externalViewActive = true;
       externalViewDistance = 7600;
@@ -2160,7 +2143,6 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
   }
 
   function targetForCamera(dt, elapsed) {
-    if (worldMode === 'big-system') return;
     if (!dragging) {
       yaw += yawVelocity * dt;
       yaw = wrapAngle(yaw);
@@ -2291,6 +2273,7 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     dust.rotation.y += dt * .0009;
     stars.rotation.y += dt * .00011;
     midStarsLayer.rotation.y -= dt * .00017;
+    bigSystemStars.rotation.y += dt * .00021;
     distantGalaxies.forEach((galaxy, index) => { galaxy.rotation.y += dt * (.00008 / (index + 1)); });
     biologicalRoots.forEach((cell) => {
       cell.rotation.y += cell.userData.spinSpeed * dt;

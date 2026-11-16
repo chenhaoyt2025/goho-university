@@ -37,6 +37,7 @@ let adminKeyBuffer = '';
 function toggleAdminMode() {
   adminMode = !adminMode;
   document.body.classList.toggle('admin-mode', adminMode);
+  if (dfuPanel) dfuPanel.hidden = !adminMode;
   if (!adminMode && selectedBootloader?.catalog && !isGohoFirmwareEntry(selectedBootloader.catalog)) {
     selectedBootloader = undefined;
   }
@@ -96,6 +97,7 @@ const deviceNoticeFirmwareName = document.querySelector('#deviceNoticeFirmwareNa
 const deviceNoticeFirmwareVersion = document.querySelector('#deviceNoticeFirmwareVersion');
 const deviceNoticeConnectionLines = document.querySelector('#deviceNoticeConnectionLines');
 const dfuTitle = document.querySelector('#dfu-title');
+const dfuPanel = document.querySelector('.world-panel-dfu');
 const bleMidiConnectButton = document.querySelector('#bleMidiConnectButton');
 const bleMidiDisconnectButton = document.querySelector('#bleMidiDisconnectButton');
 const bleMidiDeviceName = document.querySelector('#bleMidiDeviceName');
@@ -3921,7 +3923,7 @@ if ('serial' in navigator) {
 }
 
 
-import('./space-scene.js?v=0.17.5').then(({ initSpaceScene }) => {
+import('./space-scene.js?v=0.17.6').then(({ initSpaceScene }) => {
   initSpaceScene({ worldTabs, activateTab });
 }).catch((error) => {
   console.error('3D scene failed to start:', error);
