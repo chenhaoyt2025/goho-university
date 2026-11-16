@@ -88,7 +88,9 @@ const deviceNotice = document.querySelector('#deviceNotice');
 const deviceNoticeText = document.querySelector('#deviceNoticeText');
 const deviceNoticeBrand = document.querySelector('#deviceNoticeBrand');
 const deviceNoticeCopy = document.querySelector('#deviceNoticeCopy');
-const deviceNoticeDetail = document.querySelector('#deviceNoticeDetail');
+const deviceNoticeVersions = document.querySelector('#deviceNoticeVersions');
+const deviceNoticeBootloader = document.querySelector('#deviceNoticeBootloader');
+const deviceNoticeFirmware = document.querySelector('#deviceNoticeFirmware');
 const bleMidiConnectButton = document.querySelector('#bleMidiConnectButton');
 const bleMidiDisconnectButton = document.querySelector('#bleMidiDisconnectButton');
 const bleMidiDeviceName = document.querySelector('#bleMidiDeviceName');
@@ -263,6 +265,7 @@ const VIRTUAL_DISK_POLL_INTERVAL_MS = 600;
 const VIRTUAL_DISK_POLL_TIMEOUT_MS = 45000;
 const VIRTUAL_DISK_MOUNT_TIMEOUT_MS = 20000;
 const VIRTUAL_DISK_AUTO_SCAN_INTERVAL_MS = 1600;
+const VIRTUAL_DISK_REBOOT_STATUS_RECOVERY_MS = 10000;
 const VIRTUAL_DISK_HANDLE_DB = 'goho-university-device-handles';
 const VIRTUAL_DISK_HANDLE_STORE = 'handles';
 const VIRTUAL_DISK_HANDLE_KEY = 'goho-update-root';
@@ -283,7 +286,10 @@ let usbDevices = [];
 let selectedUsbDevice;
 let selectedBootloader;
 let lastChosenBootloaderLabel = '';
-let selectedApplicationFirmwareLabel = '';
+let installedBootloaderVersion = '';
+let detectedFirmwareName = '';
+let detectedFirmwareVersion = '';
+let deviceFirmwareNamesByIdentity = new Map();
 let dfuModeReady = false;
 let firmwareCatalog = { bootloaders: [], firmwares: [] };
 let bootloaderVersionEntries = [];
@@ -403,21 +409,113 @@ let pendingDeviceNotice;
 let pendingDeviceDisconnect;
 let activeDeviceNotice;
 let deviceDisconnectTimer;
+let virtualDiskUpdateRecoveryTimer;
 let mediaDeviceSnapshot = new Map();
 let mediaDeviceSnapshotInitialized = false;
 let mediaDeviceScan = Promise.resolve();
 
-function firmwareStatusLine() {
-  const defaultBootloader = defaultUserBootloaderEntry();
-  const bootloaderLabel = selectedBootloader?.name
-    || lastChosenBootloaderLabel
-    || (defaultBootloader ? catalogLabel(defaultBootloader) : '—');
-  const applicationLabel = selectedApplicationFirmwareLabel || '—';
-  return 'BL ' + bootloaderLabel + ' · APP ' + applicationLabel;
+function normalizeFirmwareStatusName(value) {
+  return formatFirmwareName(value)
+    .toLowerCase()
+    .replace(/\s*\+\s*/g, ' plus ')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
-function setStatusBarContent(primary, detail, kind, source = '') {
-  if (!deviceNotice || !deviceNoticeBrand || !deviceNoticeCopy || !deviceNoticeDetail) return;
+function firmwareNameFromDeviceLabels(labels) {
+  const candidates = [...new Set(firmwareCatalog.firmwares
+    .map((entry) => formatFirmwareName(entry.name || entry.product || ''))
+    .filter(Boolean))]
+    .sort((a, b) => b.length - a.length);
+  const normalizedLabels = labels.map((value) => normalizeFirmwareStatusName(value)).filter(Boolean);
+  return candidates.find((candidate) => {
+    const normalizedCandidate = normalizeFirmwareStatusName(candidate);
+    return normalizedLabels.some((label) => label.includes(normalizedCandidate));
+  }) || '';
+}
+
+function refreshDetectedFirmwareName() {
+  const labels = [...deviceFirmwareNamesByIdentity.values()].flat();
+  detectedFirmwareName = firmwareNameFromDeviceLabels(labels);
+  const versionMatch = labels.map((label) => String(label).match(
+    /(?:firmware|fw|version|ver)[\s:=._-]*v?(\d+(?:\.\d+){1,3})\b|(?:^|[\s_-])v(\d+(?:\.\d+){1,3})\b/i,
+  )).find(Boolean);
+  detectedFirmwareVersion = detectedFirmwareName
+    ? (versionMatch?.[1] || versionMatch?.[2] || '')
+    : '';
+}
+
+function firmwareVersionFromSource(source) {
+  const catalogVersion = source?.catalog?.version;
+  if (catalogVersion) return String(catalogVersion).trim();
+  const label = source?.file?.name || source?.name || '';
+  const match = String(label).match(/(?:^|[\s._-])v?(\d+(?:\.\d+){1,3})(?=$|[\s._-])/i);
+  return match?.[1] || '';
+}
+
+
+function firmwareStatusRows() {
+  const appName = detectedFirmwareName || '';
+  return {
+    bootloader: `Boot loader: V${installedBootloaderVersion || '???'}`,
+    firmware: `${appName || '???'} V${detectedFirmwareVersion || '???'}`,
+  };
+}
+
+function alignFirmwareStatusRows() {
+  if (!deviceNoticeVersions || !deviceNoticeBootloader || !deviceNoticeFirmware) return;
+  deviceNoticeVersions.style.width = 'max-content';
+  deviceNoticeBootloader.style.width = 'max-content';
+  deviceNoticeFirmware.style.width = 'max-content';
+  deviceNoticeFirmware.style.marginLeft = '0';
+  const bootWidth = deviceNoticeBootloader.getBoundingClientRect().width;
+  const firmwareWidth = deviceNoticeFirmware.getBoundingClientRect().width;
+  const width = Math.min(
+    Math.max(bootWidth, firmwareWidth),
+    Math.max(140, window.innerWidth - 72),
+  );
+  deviceNoticeVersions.style.width = `${width}px`;
+  deviceNoticeBootloader.style.width = '100%';
+  deviceNoticeFirmware.style.marginLeft = `${Math.max(0, (width - bootWidth) / 2)}px`;
+}
+
+function updateFirmwareStatusRows() {
+  if (!deviceNoticeBootloader || !deviceNoticeFirmware) return;
+  refreshDetectedFirmwareName();
+  const rows = firmwareStatusRows();
+  deviceNoticeBootloader.textContent = rows.bootloader;
+  deviceNoticeFirmware.textContent = rows.firmware;
+  deviceNoticeBootloader.title = rows.bootloader;
+  deviceNoticeFirmware.title = rows.firmware;
+  alignFirmwareStatusRows();
+}
+
+window.addEventListener('resize', alignFirmwareStatusRows, { passive: true });
+
+function clearVirtualDiskUpdateRecoveryTimer() {
+  window.clearTimeout(virtualDiskUpdateRecoveryTimer);
+  virtualDiskUpdateRecoveryTimer = undefined;
+}
+
+function scheduleVirtualDiskUpdateRecovery() {
+  clearVirtualDiskUpdateRecoveryTimer();
+  virtualDiskUpdateRecoveryTimer = window.setTimeout(async () => {
+    if (!virtualDiskUpdatePending) return;
+    await Promise.all([
+      scanPreviouslyConnectedDeviceNotices(),
+      scanConnectedMediaDeviceChanges(true, true),
+    ]);
+    await sleep(650);
+    if (!virtualDiskUpdatePending) return;
+    virtualDiskUpdatePending = false;
+    virtualDiskUpdateRecoveryTimer = undefined;
+    activeDeviceNotice = undefined;
+    setVirtualDiskStatus('设备启动未确认；请检查连接');
+  }, VIRTUAL_DISK_REBOOT_STATUS_RECOVERY_MS);
+}
+
+function setStatusBarContent(primary, _detail, kind, source = '') {
+  if (!deviceNotice || !deviceNoticeBrand || !deviceNoticeCopy || !deviceNoticeVersions) return;
   const branded = primary.startsWith('GOHO ');
   deviceNotice.dataset.deviceKind = kind;
   deviceNotice.dataset.deviceSource = source || 'unknown';
@@ -426,21 +524,18 @@ function setStatusBarContent(primary, detail, kind, source = '') {
   deviceNoticeBrand.textContent = branded ? 'GOHO' : '';
   deviceNoticeCopy.hidden = false;
   deviceNoticeCopy.textContent = branded ? primary.slice(4) : primary;
-  deviceNoticeDetail.textContent = detail || '';
-  deviceNoticeDetail.hidden = !detail;
-  deviceNoticeDetail.title = detail || '';
+  updateFirmwareStatusRows();
 }
 
 function updateStatusBar() {
-  if (!deviceNotice || !deviceNoticeDetail) return;
-  const detail = firmwareStatusLine();
+  if (!deviceNotice || !deviceNoticeVersions) return;
 
   if (virtualDiskBusy || virtualDiskSourceLoading || virtualDiskUpdatePending) {
     if (deviceNoticeTypingTimer) window.clearInterval(deviceNoticeTypingTimer);
     if (deviceNoticeTransitionTimer) window.clearTimeout(deviceNoticeTransitionTimer);
     deviceNoticeTypingTimer = undefined;
     deviceNoticeTransitionTimer = undefined;
-    setStatusBarContent('updating', detail, 'updating', 'disk');
+    setStatusBarContent('updating', '', 'updating', 'disk');
     return;
   }
   if (flashing) {
@@ -448,11 +543,11 @@ function updateStatusBar() {
     if (deviceNoticeTransitionTimer) window.clearTimeout(deviceNoticeTransitionTimer);
     deviceNoticeTypingTimer = undefined;
     deviceNoticeTransitionTimer = undefined;
-    setStatusBarContent('dfu mode', detail, 'dfu-mode', 'usb');
+    setStatusBarContent('dfu mode', '', 'dfu-mode', 'usb');
     return;
   }
   if (activeDeviceNotice?.kind === 'disconnect') {
-    setStatusBarContent('disconnect', detail, 'disconnect', activeDeviceNotice.source);
+    setStatusBarContent('disconnect', '', 'disconnect', activeDeviceNotice.source);
     return;
   }
   if (dfuModeReady) {
@@ -460,7 +555,7 @@ function updateStatusBar() {
     if (deviceNoticeTransitionTimer) window.clearTimeout(deviceNoticeTransitionTimer);
     deviceNoticeTypingTimer = undefined;
     deviceNoticeTransitionTimer = undefined;
-    setStatusBarContent('dfu mode', detail, 'dfu-mode', 'usb');
+    setStatusBarContent('dfu mode', '', 'dfu-mode', 'usb');
     return;
   }
   if (virtualDiskEntering) {
@@ -468,42 +563,44 @@ function updateStatusBar() {
     if (deviceNoticeTransitionTimer) window.clearTimeout(deviceNoticeTransitionTimer);
     deviceNoticeTypingTimer = undefined;
     deviceNoticeTransitionTimer = undefined;
-    setStatusBarContent('GOHO connecting', detail, 'goho', 'cdc');
+    setStatusBarContent('GOHO connecting', '', 'goho', 'cdc');
     return;
   }
   if (virtualDiskReady) {
-    setStatusBarContent('GOHO connected', detail, 'connected', 'disk');
+    setStatusBarContent('GOHO connected', '', 'connected', 'disk');
     return;
   }
   if (activeDeviceNotice?.kind === 'goho') {
     if ((deviceNotice.dataset.deviceKind === 'goho' && deviceNoticeTypingTimer)
       || (deviceNotice.dataset.deviceKind === 'connecting-flash' && deviceNoticeTransitionTimer)) return;
-    setStatusBarContent('GOHO connected', detail, 'connected', activeDeviceNotice.source);
+    setStatusBarContent('GOHO connected', '', 'connected', activeDeviceNotice.source);
     return;
   }
   if (activeDeviceNotice) {
     setStatusBarContent(
       activeDeviceNotice.kind === 'disconnect' ? 'disconnect' : 'unknown device',
-      detail,
+      '',
       activeDeviceNotice.kind,
       activeDeviceNotice.source,
     );
     return;
   }
-  setStatusBarContent('disconnect', detail, 'disconnected', '');
+  setStatusBarContent('disconnect', '', 'disconnected', '');
 }
 
 function presentDeviceNotice(kind, source) {
-  if (!deviceNotice || !deviceNoticeText || !deviceNoticeBrand || !deviceNoticeCopy || !deviceNoticeDetail) return;
+  if (!deviceNotice || !deviceNoticeText || !deviceNoticeBrand || !deviceNoticeCopy || !deviceNoticeVersions) return;
   window.clearTimeout(deviceNoticeHideTimer);
   window.clearTimeout(deviceNoticeTransitionTimer);
   window.clearInterval(deviceNoticeTypingTimer);
   deviceNoticeTypingTimer = undefined;
   deviceNoticeTransitionTimer = undefined;
 
-  const detail = firmwareStatusLine();
-  activeDeviceNotice = { kind, source, detail };
-  if (kind === 'goho') virtualDiskUpdatePending = false;
+  activeDeviceNotice = { kind, source };
+  if (kind === 'goho') {
+    virtualDiskUpdatePending = false;
+    clearVirtualDiskUpdateRecoveryTimer();
+  }
 
   if (kind === 'goho') {
     const message = 'GOHO connecting';
@@ -516,9 +613,7 @@ function presentDeviceNotice(kind, source) {
     deviceNoticeBrand.textContent = '';
     deviceNoticeCopy.hidden = false;
     deviceNoticeCopy.textContent = '';
-    deviceNoticeDetail.textContent = detail;
-    deviceNoticeDetail.hidden = !detail;
-    deviceNoticeDetail.title = detail;
+    updateFirmwareStatusRows();
     deviceNoticeTypingTimer = window.setInterval(() => {
       visibleCharacters += 1;
       deviceNoticeBrand.textContent = message.slice(0, Math.min(visibleCharacters, brandLength));
@@ -531,7 +626,7 @@ function presentDeviceNotice(kind, source) {
         deviceNotice.dataset.deviceKind = 'connecting-flash';
         deviceNoticeTransitionTimer = window.setTimeout(() => {
           if (deviceNotice.dataset.deviceKind !== 'connecting-flash') return;
-          setStatusBarContent('GOHO connected', detail, 'connected', source);
+          setStatusBarContent('GOHO connected', '', 'connected', source);
           deviceNoticeTransitionTimer = undefined;
         }, DEVICE_NOTICE_CONNECT_FLASH_MS);
       }
@@ -539,7 +634,7 @@ function presentDeviceNotice(kind, source) {
     return;
   }
 
-  setStatusBarContent(kind === 'disconnect' ? 'disconnect' : 'unknown device', detail, kind, source);
+  setStatusBarContent(kind === 'disconnect' ? 'disconnect' : 'unknown device', '', kind, source);
   const notice = activeDeviceNotice;
   deviceNoticeHideTimer = window.setTimeout(() => {
     if (activeDeviceNotice !== notice) return;
@@ -550,6 +645,9 @@ function presentDeviceNotice(kind, source) {
 
 function queueDeviceDisconnectNotice({ source, identity = '' }) {
   const key = identity || `${source}:unidentified`;
+  if (identity) deviceFirmwareNamesByIdentity.delete(identity);
+  refreshDetectedFirmwareName();
+  updateFirmwareStatusRows();
   const now = Date.now();
   const recent = recentDeviceDisconnectKeys.get(key);
   if (recent && now - recent < 4000) return;
@@ -585,8 +683,23 @@ function queueDeviceConnectionNotice({ source, identity = '', names = [] }) {
   const labelKey = deviceNames.map((name) => name.toLowerCase()).sort().join('|');
   const key = identity || (labelKey ? `name:${labelKey}` : `${source}:unidentified`);
   recentDeviceDisconnectKeys.delete(key);
+  if (deviceNames.length) {
+    const previousNames = deviceFirmwareNamesByIdentity.get(key) || [];
+    deviceFirmwareNamesByIdentity.set(key, [...new Set([...previousNames, ...deviceNames])]);
+  }
+  refreshDetectedFirmwareName();
+  updateFirmwareStatusRows();
+
+  const detectedGoho = deviceNames.some((name) => /goho/i.test(name))
+    || gohoCdcIdentityMatches(identity);
+  const knownGoho = detectedGoho || Boolean(detectedFirmwareName);
+  if (virtualDiskUpdatePending && knownGoho) {
+    virtualDiskUpdatePending = false;
+    clearVirtualDiskUpdateRecoveryTimer();
+    updateStatusBar();
+  }
+
   const now = Date.now();
-  const detectedGoho = deviceNames.some((name) => /goho/i.test(name));
   const recent = recentDeviceNoticeKeys.get(key);
   if (recent && now - recent.time < 4000) {
     if (detectedGoho && recent.kind !== 'goho') {
@@ -630,11 +743,9 @@ async function reportSerialDeviceConnection(port) {
         if (device) names.push(device.manufacturerName, device.productName);
       } catch { /* WebUSB metadata is optional; Web Serial exposes USB IDs only. */ }
     }
-    queueDeviceConnectionNotice({
-      source: 'cdc',
-      identity: usbDeviceNoticeIdentity(info.usbVendorId, info.usbProductId),
-      names,
-    });
+    const identity = usbDeviceNoticeIdentity(info.usbVendorId, info.usbProductId);
+    if (!names.some((name) => /goho/i.test(name)) && gohoCdcIdentityMatches(identity)) names.push('GOHO CDC');
+    queueDeviceConnectionNotice({ source: 'cdc', identity, names });
   } catch {
     queueDeviceConnectionNotice({ source: 'cdc', names: [] });
   }
@@ -733,7 +844,7 @@ function scanConnectedMediaDeviceChanges(notifyChanges, reportInitialGoho = fals
         || ['default', 'communications'].includes(device.deviceId)) continue;
       const key = `${device.kind}:${device.deviceId}`;
       nextSnapshot.set(key, device);
-      if (reportInitialGoho && !wasInitialized && /goho/i.test(device.label || '')) {
+      if (reportInitialGoho && /goho/i.test(device.label || '')) {
         queueDeviceConnectionNotice({
           source: 'audio',
           identity: `media:${device.groupId || key}`,
@@ -768,6 +879,11 @@ function serialPortUsbIdentity(port) {
   return Number.isInteger(info.usbVendorId) && Number.isInteger(info.usbProductId)
     ? { vendorId: info.usbVendorId, productId: info.usbProductId }
     : undefined;
+}
+
+function gohoCdcIdentityMatches(identity) {
+  const binding = readGohoCdcBinding();
+  return Boolean(binding && identity === usbDeviceNoticeIdentity(binding.vendorId, binding.productId));
 }
 
 function readGohoCdcBinding() {
@@ -1135,7 +1251,6 @@ firmwareLocalButton.addEventListener('click', () => {
 async function writeOnlineDiskFirmware(entry) {
   if (!entry || !virtualDiskReady || virtualDiskBusy || virtualDiskSourceLoading) return;
   virtualDiskSourceLoading = true;
-  selectedApplicationFirmwareLabel = catalogLabel(entry);
   updateFirmwareSourceUi();
   setVirtualDiskStatus(`正在下载 ${catalogLabel(entry)}…`);
   try {
@@ -1147,7 +1262,7 @@ async function writeOnlineDiskFirmware(entry) {
     const file = new File([resolved.bytes], fileName, { type: 'application/octet-stream' });
     virtualDiskSourceLoading = false;
     updateFirmwareSourceUi();
-    await loadVirtualDiskFile(file, catalogLabel(entry));
+    await loadVirtualDiskFile(file);
   } catch (error) {
     setVirtualDiskStatus(`在线 APP 失败：${error.message || error}`);
   } finally {
@@ -1642,6 +1757,7 @@ async function flashDfu() {
       }
     }
     flashProgress.value = 100;
+    installedBootloaderVersion = firmwareVersionFromSource(selectedBootloader);
     setDfuStatus('烧录完成，设备正在重启');
   } catch (error) {
     setDfuStatus(`烧录失败：${error.message || error}`);
@@ -1822,6 +1938,7 @@ function validateVirtualDiskImage(bytes) {
 
 function updateVirtualDiskMount(info) {
   virtualDiskUpdatePending = false;
+  clearVirtualDiskUpdateRecoveryTimer();
   virtualDiskReady = true;
   setVirtualDiskReady(true);
   setVirtualDiskBindingPrompt(false);
@@ -1961,7 +2078,7 @@ async function scanRememberedVirtualDisk() {
   }
 }
 
-async function loadVirtualDiskFile(file, firmwareLabel = file?.name || '') {
+async function loadVirtualDiskFile(file) {
   if (!file || virtualDiskBusy) return;
   if (!virtualDiskHandle || !virtualDiskReady) {
     setVirtualDiskStatus(`请先确认 ${VIRTUAL_DISK_VOLUME_NAME} 已进入磁盘模式，再选择 APP`);
@@ -1977,7 +2094,7 @@ async function loadVirtualDiskFile(file, firmwareLabel = file?.name || '') {
     return;
   }
 
-  selectedApplicationFirmwareLabel = firmwareLabel || file.name;
+  clearVirtualDiskUpdateRecoveryTimer();
   virtualDiskBusy = true;
   virtualDiskUpdatePending = false;
   virtualDiskDropZone.classList.add('is-busy');
@@ -2017,16 +2134,21 @@ async function loadVirtualDiskFile(file, firmwareLabel = file?.name || '') {
       setVirtualDiskReady(false);
       setVirtualDiskBindingPrompt(false);
       virtualDiskFileName.textContent = '设备已退出 GOHO UPDATE';
+      deviceFirmwareNamesByIdentity.clear();
+      detectedFirmwareName = '';
       virtualDiskUpdatePending = true;
       setVirtualDiskStatus('设备已退出，正在写入 Flash 并自动重启');
+      scheduleVirtualDiskUpdateRecovery();
     } else {
       virtualDiskUpdatePending = false;
+      clearVirtualDiskUpdateRecoveryTimer();
       setVirtualDiskStatus('已写入，但暂未检测到磁盘退出；请检查设备状态');
     }
   } catch (error) {
     if (writable) {
       try { await writable.abort(); } catch { /* the disk may have disappeared */ }
     }
+    clearVirtualDiskUpdateRecoveryTimer();
     if (isDiskGoneError(error)) {
       virtualDiskUpdatePending = false;
       virtualDiskReady = false;
