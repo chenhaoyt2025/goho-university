@@ -1860,3 +1860,68 @@ body {
   .device-notice-copy { font-size: 12px; }
   .device-notice-signal { width: 10px; height: 10px; flex-basis: 10px; }
 }
+
+/* Administrator mode uses red accents so its exclusive controls are obvious. */
+body.admin-mode .horizon-brand img {
+  filter: brightness(0) saturate(100%) invert(23%) sepia(92%) saturate(5100%) hue-rotate(333deg) brightness(101%) contrast(105%);
+}
+body.admin-mode #serial {
+  border: 1px solid rgba(255, 76, 95, .58);
+  box-shadow: 0 0 24px rgba(255, 54, 78, .16), inset 0 0 22px rgba(255, 54, 78, .06), 0 14px 45px rgba(1, 2, 12, .28);
+}
+body.admin-mode #serial .panel-signal,
+body.admin-mode #serial h3,
+body.admin-mode #serial .card-status,
+body.admin-mode #serial .monitor-header strong {
+  color: #ff8792;
+}
+body.admin-mode #serial .panel-signal span {
+  background: #ff5267;
+  box-shadow: 0 0 10px rgba(255, 67, 88, .86);
+}
+body.admin-mode #serial :is(button, select, input) {
+  border-color: rgba(255, 86, 103, .44);
+}
+body.admin-mode #serial .monitor,
+body.admin-mode #serial .send-row {
+  border-color: rgba(255, 86, 103, .25);
+}
+body.admin-mode .firmware-module-option.is-admin-only,
+body.admin-mode #firmwareVersionMenu.is-admin-only .firmware-version-option,
+body.admin-mode #bootloaderVersionMenu .firmware-version-option.is-admin-only {
+  color: #ff9aa3;
+  border-color: rgba(255, 81, 99, .28);
+  background-color: rgba(255, 53, 75, .07);
+}
+body.admin-mode .firmware-module-option.is-admin-only:hover,
+body.admin-mode .firmware-module-option.is-admin-only.is-active,
+body.admin-mode #firmwareVersionMenu.is-admin-only .firmware-version-option:hover,
+body.admin-mode #bootloaderVersionMenu .firmware-version-option.is-admin-only:hover {
+  color: #ffe2e4;
+  border-color: rgba(255, 103, 117, .56);
+  background-color: rgba(255, 53, 75, .17);
+}
+
+/* A detected GOHO device settles into a soft green connected state. */
+.device-notice[data-device-kind="connect"] {
+  border-color: rgba(89, 239, 155, .54);
+  color: #e0ffed;
+  animation: device-notice-connect-breathe 2.8s ease-in-out infinite;
+}
+.device-notice[data-device-kind="connect"] .device-notice-signal {
+  background: #55ec9b;
+  box-shadow: 0 0 11px rgba(73, 239, 151, .78);
+}
+@keyframes device-notice-connect-breathe {
+  0%, 100% {
+    border-color: rgba(89, 239, 155, .34);
+    box-shadow: 0 0 8px rgba(62, 232, 140, .08), 0 12px 36px rgba(0,0,0,.46), inset 0 1px rgba(255,255,255,.05);
+  }
+  50% {
+    border-color: rgba(89, 239, 155, .8);
+    box-shadow: 0 0 17px rgba(62, 232, 140, .26), 0 12px 36px rgba(0,0,0,.46), inset 0 1px rgba(255,255,255,.08);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .device-notice[data-device-kind="connect"] { animation: none; }
+}
