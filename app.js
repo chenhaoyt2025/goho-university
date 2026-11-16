@@ -423,8 +423,9 @@ function presentDeviceNotice(kind, source) {
 
     const typeConnecting = () => {
       deviceNotice.dataset.deviceKind = 'connecting';
-      deviceNoticeBrand.textContent = 'GOHO';
-      const connectingMessage = ' connecting';
+      deviceNoticeBrand.hidden = true;
+      deviceNoticeBrand.textContent = '';
+      const connectingMessage = 'connecting';
       let connectingCharacters = 0;
       deviceNoticeCopy.textContent = '';
       deviceNoticeTypingTimer = window.setInterval(() => {
@@ -435,6 +436,8 @@ function presentDeviceNotice(kind, source) {
           deviceNoticeTypingTimer = undefined;
           deviceNoticeTransitionTimer = window.setTimeout(() => {
             deviceNotice.dataset.deviceKind = 'connected';
+            deviceNoticeBrand.hidden = false;
+            deviceNoticeBrand.textContent = 'goho';
             deviceNoticeCopy.textContent = ' connected';
             deviceNoticeTransitionTimer = undefined;
           }, 400);
