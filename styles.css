@@ -2095,3 +2095,72 @@ body.admin-mode #bootloaderVersionMenu .firmware-version-option.is-admin-only:ho
   .device-notice-copy { font-size: 16px; }
   .device-notice-detail { font-size: 7px; }
 }
+
+
+/* Keep the signal dot on the status text line and align the two firmware rows. */
+.device-notice {
+  display: block;
+  padding: 10px 24px;
+  white-space: normal;
+}
+.device-notice-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: max-content;
+  max-width: min(70vw, 620px);
+  margin-inline: auto;
+  text-align: center;
+}
+.device-notice-message {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: max-content;
+  font-size: 20px;
+  line-height: 1.12;
+}
+.device-notice-signal {
+  position: relative;
+  inset: auto;
+  transform: none;
+  flex: 0 0 8px;
+  align-self: center;
+  margin: 0;
+}
+.device-notice-copy { font-size: 20px; }
+.device-notice-versions {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  max-width: min(70vw, 620px);
+  overflow: hidden;
+  color: rgba(190, 211, 221, .88);
+  font-family: 'Share Tech Mono', 'SFMono-Regular', Consolas, monospace;
+  font-size: 10px;
+  line-height: 1.22;
+  letter-spacing: .02em;
+  white-space: nowrap;
+}
+.device-notice-firmware-line {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+#deviceNoticeBootloader { text-align: center; }
+#deviceNoticeFirmware { text-align: left; }
+
+@media (max-width: 700px) {
+  .device-notice { padding: 8px 22px; }
+  .device-notice-content { max-width: calc(100vw - 48px); }
+  .device-notice-message,
+  .device-notice-copy { font-size: 16px; }
+  .device-notice-versions {
+    max-width: calc(100vw - 48px);
+    font-size: 9px;
+  }
+}
