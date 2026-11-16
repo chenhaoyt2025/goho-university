@@ -88,6 +88,7 @@ const deviceNotice = document.querySelector('#deviceNotice');
 const deviceNoticeText = document.querySelector('#deviceNoticeText');
 const deviceNoticeBrand = document.querySelector('#deviceNoticeBrand');
 const deviceNoticeCopy = document.querySelector('#deviceNoticeCopy');
+const deviceNoticeDetail = document.querySelector('#deviceNoticeDetail');
 const bleMidiConnectButton = document.querySelector('#bleMidiConnectButton');
 const bleMidiDisconnectButton = document.querySelector('#bleMidiDisconnectButton');
 const bleMidiDeviceName = document.querySelector('#bleMidiDeviceName');
@@ -307,6 +308,7 @@ let flashing = false;
 let virtualDiskHandle;
 let virtualDiskBusy = false;
 let virtualDiskSourceLoading = false;
+let virtualDiskUpdatePending = false;
 let virtualDiskPollToken = 0;
 let virtualDiskReady = false;
 let virtualDiskEntering = false;
@@ -397,30 +399,140 @@ let deviceNoticeTypingTimer;
 let deviceNoticeTransitionTimer;
 let pendingDeviceNotice;
 let pendingDeviceDisconnect;
+let activeDeviceNotice;
 let deviceDisconnectTimer;
 let mediaDeviceSnapshot = new Map();
 let mediaDeviceSnapshotInitialized = false;
 let mediaDeviceScan = Promise.resolve();
 
-function presentDeviceNotice(kind, source) {
-  if (!deviceNotice || !deviceNoticeText || !deviceNoticeBrand || !deviceNoticeCopy) return;
+function formatDeviceNoticeDetail(names, source) {
+  const sourceNames = [...new Set(String(source || '').split(',').map((value) => value.trim().toLowerCase()).filter(Boolean))]
+    .map((value) => ({ usb: 'USB', cdc: 'CDC', midi: 'MIDI', audio: 'USB Audio', disk: 'GOHO UPDATE' }[value] || value.toUpperCase()));
+  const deviceNames = [...new Map(names.map((name) => String(name || '').trim()).filter(Boolean)
+    .map((name) => [name.toLowerCase(), name])).values()];
+  return [...sourceNames, ...deviceNames].join(' · ');
+}
+
+function setStatusBarContent(primary, detail, kind, source = '') {
+  if (!deviceNotice || !deviceNoticeBrand || !deviceNoticeCopy || !deviceNoticeDetail) return;
+  const branded = primary.startsWith('GOHO ');
+  deviceNotice.dataset.deviceKind = kind;
+  deviceNotice.dataset.deviceSource = source || 'unknown';
+  deviceNotice.hidden = false;
+  deviceNoticeBrand.hidden = !branded;
+  deviceNoticeBrand.textContent = branded ? 'GOHO' : '';
+  deviceNoticeCopy.hidden = false;
+  deviceNoticeCopy.textContent = branded ? primary.slice(4) : primary;
+  deviceNoticeDetail.textContent = detail || '';
+  deviceNoticeDetail.hidden = !detail;
+  deviceNoticeDetail.title = detail || '';
+}
+
+function updateStatusBar() {
+  if (!deviceNotice || !deviceNoticeDetail) return;
+  const diskDetail = virtualDiskStatus?.textContent?.trim() || '';
+  const diskFile = virtualDiskFileName?.textContent?.trim() || '';
+  const diskFileLabel = diskFile.includes(' → ') ? diskFile.split(' → ')[0] : diskFile;
+  const dfuDetail = dfuStatus?.textContent?.trim() || '';
+  const dfuDevice = selectedUsbDevice ? deviceName(selectedUsbDevice) : 'DFU in FS Mode';
+  const bootloaderLabel = selectedBootloader?.name || '';
+
+  if (virtualDiskBusy || virtualDiskSourceLoading || virtualDiskUpdatePending) {
+    if (deviceNoticeTypingTimer) window.clearInterval(deviceNoticeTypingTimer);
+    if (deviceNoticeTransitionTimer) window.clearTimeout(deviceNoticeTransitionTimer);
+    deviceNoticeTypingTimer = undefined;
+    deviceNoticeTransitionTimer = undefined;
+    setStatusBarContent('updating', [diskFileLabel, diskDetail].filter(Boolean).join(' · '), 'updating', 'disk');
+    return;
+  }
+  if (flashing) {
+    if (deviceNoticeTypingTimer) window.clearInterval(deviceNoticeTypingTimer);
+    if (deviceNoticeTransitionTimer) window.clearTimeout(deviceNoticeTransitionTimer);
+    deviceNoticeTypingTimer = undefined;
+    deviceNoticeTransitionTimer = undefined;
+    setStatusBarContent('dfu mode', [dfuDevice, bootloaderLabel, dfuDetail].filter(Boolean).join(' · '), 'dfu-mode', 'usb');
+    return;
+  }
+  if (activeDeviceNotice?.kind === 'disconnect') {
+    setStatusBarContent('disconnect', activeDeviceNotice.detail, 'disconnect', activeDeviceNotice.source);
+    return;
+  }
+  if (dfuModeReady) {
+    if (deviceNoticeTypingTimer) window.clearInterval(deviceNoticeTypingTimer);
+    if (deviceNoticeTransitionTimer) window.clearTimeout(deviceNoticeTransitionTimer);
+    deviceNoticeTypingTimer = undefined;
+    deviceNoticeTransitionTimer = undefined;
+    setStatusBarContent('dfu mode', [dfuDevice, bootloaderLabel || dfuDetail].filter(Boolean).join(' · '), 'dfu-mode', 'usb');
+    return;
+  }
+  if (virtualDiskEntering) {
+    if (deviceNoticeTypingTimer) window.clearInterval(deviceNoticeTypingTimer);
+    if (deviceNoticeTransitionTimer) window.clearTimeout(deviceNoticeTransitionTimer);
+    deviceNoticeTypingTimer = undefined;
+    deviceNoticeTransitionTimer = undefined;
+    setStatusBarContent('GOHO connecting', diskDetail, 'goho', 'cdc');
+    return;
+  }
+  if (virtualDiskReady) {
+    const detail = [diskFileLabel, diskDetail].filter(Boolean).join(' · ');
+    setStatusBarContent('GOHO connected', detail, 'connected', 'disk');
+    return;
+  }
+  if (activeDeviceNotice?.kind === 'goho') {
+    if ((deviceNotice.dataset.deviceKind === 'goho' && deviceNoticeTypingTimer)
+      || (deviceNotice.dataset.deviceKind === 'connecting-flash' && deviceNoticeTransitionTimer)) return;
+    setStatusBarContent('GOHO connected', activeDeviceNotice.detail, 'connected', activeDeviceNotice.source);
+    return;
+  }
+  if (activeDeviceNotice) {
+    setStatusBarContent(
+      activeDeviceNotice.kind === 'disconnect' ? 'disconnect' : 'unknown device',
+      activeDeviceNotice.detail,
+      activeDeviceNotice.kind,
+      activeDeviceNotice.source,
+    );
+    return;
+  }
+  if (diskDetail && diskDetail !== '先进入 GOHO UPDATE') {
+    setStatusBarContent('disconnect', diskDetail, 'disconnect', 'disk');
+    return;
+  }
+  if (dfuDetail && dfuDetail !== '等待设备和固件') {
+    setStatusBarContent('disconnect', dfuDetail, 'disconnect', 'usb');
+    return;
+  }
+  setStatusBarContent('disconnect', '等待设备连接', 'disconnected', '');
+}
+
+function presentDeviceNotice(kind, source, names = []) {
+  if (!deviceNotice || !deviceNoticeText || !deviceNoticeBrand || !deviceNoticeCopy || !deviceNoticeDetail) return;
   window.clearTimeout(deviceNoticeHideTimer);
   window.clearTimeout(deviceNoticeTransitionTimer);
   window.clearInterval(deviceNoticeTypingTimer);
   deviceNoticeTypingTimer = undefined;
   deviceNoticeTransitionTimer = undefined;
-  deviceNotice.dataset.deviceKind = kind;
-  deviceNotice.dataset.deviceSource = source || 'unknown';
-  deviceNotice.hidden = false;
+
+  const deviceDetail = formatDeviceNoticeDetail(names, source);
+  const detail = kind === 'goho'
+    ? [deviceDetail, '固件版本未上报'].filter(Boolean).join(' · ')
+    : deviceDetail;
+  activeDeviceNotice = { kind, source, names, detail };
+  if (kind === 'goho') virtualDiskUpdatePending = false;
 
   if (kind === 'goho') {
     const message = 'GOHO connecting';
     const brandLength = 'GOHO'.length;
     let visibleCharacters = 0;
+    deviceNotice.dataset.deviceKind = 'goho';
+    deviceNotice.dataset.deviceSource = source || 'unknown';
+    deviceNotice.hidden = false;
     deviceNoticeBrand.hidden = false;
     deviceNoticeBrand.textContent = '';
     deviceNoticeCopy.hidden = false;
     deviceNoticeCopy.textContent = '';
+    deviceNoticeDetail.textContent = detail;
+    deviceNoticeDetail.hidden = !detail;
+    deviceNoticeDetail.title = detail;
     deviceNoticeTypingTimer = window.setInterval(() => {
       visibleCharacters += 1;
       deviceNoticeBrand.textContent = message.slice(0, Math.min(visibleCharacters, brandLength));
@@ -433,10 +545,7 @@ function presentDeviceNotice(kind, source) {
         deviceNotice.dataset.deviceKind = 'connecting-flash';
         deviceNoticeTransitionTimer = window.setTimeout(() => {
           if (deviceNotice.dataset.deviceKind !== 'connecting-flash') return;
-          deviceNotice.dataset.deviceKind = 'connected';
-          deviceNoticeBrand.hidden = false;
-          deviceNoticeBrand.textContent = 'GOHO';
-          deviceNoticeCopy.textContent = ' connected';
+          setStatusBarContent('GOHO connected', detail, 'connected', source);
           deviceNoticeTransitionTimer = undefined;
         }, DEVICE_NOTICE_CONNECT_FLASH_MS);
       }
@@ -444,12 +553,12 @@ function presentDeviceNotice(kind, source) {
     return;
   }
 
-  deviceNoticeBrand.hidden = true;
-  deviceNoticeBrand.textContent = '';
-  deviceNoticeCopy.hidden = false;
-  deviceNoticeCopy.textContent = kind === 'disconnect' ? 'disconnect' : 'unknown device';
+  setStatusBarContent(kind === 'disconnect' ? 'disconnect' : 'unknown device', detail, kind, source);
+  const notice = activeDeviceNotice;
   deviceNoticeHideTimer = window.setTimeout(() => {
-    deviceNotice.hidden = true;
+    if (activeDeviceNotice !== notice) return;
+    activeDeviceNotice = undefined;
+    updateStatusBar();
   }, DEVICE_NOTICE_DURATION_MS);
 }
 
@@ -497,7 +606,7 @@ function queueDeviceConnectionNotice({ source, identity = '', names = [] }) {
     if (detectedGoho && recent.kind !== 'goho') {
       recent.kind = 'goho';
       recent.time = now;
-      presentDeviceNotice('goho', source);
+      presentDeviceNotice('goho', source, deviceNames);
     }
     return;
   }
@@ -516,7 +625,7 @@ function queueDeviceConnectionNotice({ source, identity = '', names = [] }) {
     for (const [key, value] of recentDeviceNoticeKeys) {
       if (shownAt - value.time > 8000) recentDeviceNoticeKeys.delete(key);
     }
-    presentDeviceNotice(kind, [...batch.sources].join(','));
+    presentDeviceNotice(kind, [...batch.sources].join(','), [...new Set(batch.names)]);
   }, DEVICE_NOTICE_DEBOUNCE_MS);
 }
 
@@ -844,7 +953,7 @@ function renderBootloaderVersionMenu() {
       selectedBootloader = catalogSource(entry, 'bootloader');
       bootloaderVersionMenu.hidden = true;
       gohoBootloaderButton.setAttribute('aria-expanded', 'false');
-      dfuStatus.textContent = `已选择：${selectedBootloader.name}`;
+      setDfuStatus(`已选择：${selectedBootloader.name}`);
       updateFirmwareSourceUi();
     });
     bootloaderVersionMenu.append(option);
@@ -1003,7 +1112,7 @@ async function loadFirmwareCatalog() {
     diskFirmwareEntries = [];
     diskFirmwareGroups = [];
     updateFirmwareSourceUi();
-    dfuStatus.textContent = `在线固件列表：${error.message || error}；仍可使用本地文件`;
+    setDfuStatus(`在线固件列表：${error.message || error}；仍可使用本地文件`);
   }
 }
 
@@ -1126,7 +1235,7 @@ async function refreshUsbDevices() {
         selectedUsbDevice = undefined;
         selectedBootloader = undefined;
         dfuModeReady = false;
-        dfuStatus.textContent = `DFU 接口不可用：${error.message || error}`;
+        setDfuStatus(`DFU 接口不可用：${error.message || error}`);
         updateFirmwareSourceUi();
       }
       return;
@@ -1136,15 +1245,15 @@ async function refreshUsbDevices() {
     selectedUsbDevice = undefined;
     selectedBootloader = undefined;
     dfuModeReady = false;
-    dfuStatus.textContent = wasConnected
+    setDfuStatus(wasConnected
       ? 'DFU 设备已断开'
-      : '等待 DFU in FS Mode；首次使用请点“授权 DFU”';
+      : '等待 DFU in FS Mode；首次使用请点“授权 DFU”');
     updateFirmwareSourceUi();
   } catch (error) {
     selectedUsbDevice = undefined;
     selectedBootloader = undefined;
     dfuModeReady = false;
-    dfuStatus.textContent = `DFU 扫描失败：${error.message || error}`;
+    setDfuStatus(`DFU 扫描失败：${error.message || error}`);
     updateFirmwareSourceUi();
   }
 }
@@ -1177,17 +1286,17 @@ bootloaderFile.addEventListener('change', () => {
   bootloaderFile.value = '';
   const lowerName = file?.name.toLowerCase() || '';
   if (file && !lowerName.endsWith('.bin') && !lowerName.endsWith('.hex')) {
-    dfuStatus.textContent = 'Bootloader 只支持 .bin 或 .hex';
+    setDfuStatus('Bootloader 只支持 .bin 或 .hex');
     return;
   }
   if (!file) return;
   if (!dfuModeReady) {
-    dfuStatus.textContent = '请先确认设备已进入 DFU 模式';
+    setDfuStatus('请先确认设备已进入 DFU 模式');
     updateFirmwareSourceUi();
     return;
   }
   selectedBootloader = localSource(file, 'bootloader');
-  dfuStatus.textContent = `已选择 Bootloader：${file.name}`;
+  setDfuStatus(`已选择 Bootloader：${file.name}`);
   updateFirmwareSourceUi();
 });
 
@@ -1196,7 +1305,7 @@ void loadFirmwareCatalog();
 
 dfuButton.addEventListener('click', async () => {
   if (!('usb' in navigator)) {
-    dfuStatus.textContent = browserMessage('WebUSB');
+    setDfuStatus(browserMessage('WebUSB'));
     return;
   }
   try {
@@ -1210,14 +1319,14 @@ dfuButton.addEventListener('click', async () => {
     setDfuDeviceReady(usbDevices.find(isGohoDfuDevice) || candidate, false);
   } catch (error) {
     if (error.name === 'NotFoundError') {
-      dfuStatus.textContent = '未授权 DFU 设备；以后会自动连接已授权设备';
+      setDfuStatus('未授权 DFU 设备；以后会自动连接已授权设备');
       return;
     }
     selectedUsbDevice = undefined;
     selectedBootloader = undefined;
     dfuModeReady = false;
     updateFirmwareSourceUi();
-    dfuStatus.textContent = `未连接 DFU：${error.message || error}`;
+    setDfuStatus(`未连接 DFU：${error.message || error}`);
   }
 });
 
@@ -1310,7 +1419,7 @@ function setDfuDeviceReady(device, automatic = false) {
     selectedBootloader = defaultEntry ? catalogSource(defaultEntry, 'bootloader') : undefined;
   }
   dfuModeReady = true;
-  dfuStatus.textContent = `${automatic ? '已自动连接' : '已授权并连接'}：${deviceName(device)}；Boot 固件选项已启用`;
+  setDfuStatus(`${automatic ? '已自动连接' : '已授权并连接'}：${deviceName(device)}；Boot 固件选项已启用`);
   updateFirmwareSourceUi();
 }
 
@@ -1472,7 +1581,7 @@ async function eraseDfuMemory(device, intfNumber, address, length, descriptor) {
     current = Math.min(segment.end, start + segment.size);
     erased = Math.min(length, current - address);
     flashProgress.value = Math.round((erased / length) * 20);
-    dfuStatus.textContent = `正在擦除 Flash：${Math.round((erased / length) * 100)}%`;
+    setDfuStatus(`正在擦除 Flash：${Math.round((erased / length) * 100)}%`);
   }
 }
 
@@ -1480,6 +1589,7 @@ async function flashDfu() {
   if (!dfuModeReady || !selectedUsbDevice || !selectedBootloader || flashing) return;
   flashing = true;
   updateFirmwareSourceUi();
+  updateStatusBar();
   flashProgress.hidden = false;
   flashProgress.value = 0;
   let deviceOpened = false;
@@ -1499,7 +1609,7 @@ async function flashDfu() {
     }
     const totalBytes = images.reduce((sum, image) => sum + image.data.length, 0);
     let completedBytes = 0;
-    dfuStatus.textContent = `DFU 已连接 · ${images.map((image) => image.source.name).join(' + ')}`;
+    setDfuStatus(`DFU 已连接 · ${images.map((image) => image.source.name).join(' + ')}`);
     for (const image of images) {
       if (protocol === 0x02) {
         await eraseDfuMemory(selectedUsbDevice, intfNumber, image.address, image.data.length, settings.alternate.interfaceName);
@@ -1512,7 +1622,7 @@ async function flashDfu() {
           sent += chunk.length;
           const overall = completedBytes + sent;
           flashProgress.value = 20 + Math.round((overall / totalBytes) * 75);
-          dfuStatus.textContent = `正在写入 ${image.source.name}：${Math.round((sent / image.data.length) * 100)}%`;
+          setDfuStatus(`正在写入 ${image.source.name}：${Math.round((sent / image.data.length) * 100)}%`);
         }
       } else {
         let sent = 0;
@@ -1523,7 +1633,7 @@ async function flashDfu() {
           await pollDfu(selectedUsbDevice, intfNumber, (state) => state === DFU.STATE_DNLOAD_IDLE);
           sent += chunk.length;
           flashProgress.value = Math.round(((completedBytes + sent) / totalBytes) * 95);
-          dfuStatus.textContent = `正在写入 ${image.source.name}：${Math.round((sent / image.data.length) * 100)}%`;
+          setDfuStatus(`正在写入 ${image.source.name}：${Math.round((sent / image.data.length) * 100)}%`);
         }
         await dfuOut(selectedUsbDevice, intfNumber, DFU.DNLOAD, block, new Uint8Array());
       }
@@ -1542,9 +1652,9 @@ async function flashDfu() {
       }
     }
     flashProgress.value = 100;
-    dfuStatus.textContent = '烧录完成，设备正在重启';
+    setDfuStatus('烧录完成，设备正在重启');
   } catch (error) {
-    dfuStatus.textContent = `烧录失败：${error.message || error}`;
+    setDfuStatus(`烧录失败：${error.message || error}`);
     flashProgress.value = 0;
   } finally {
     if (deviceOpened) {
@@ -1552,13 +1662,20 @@ async function flashDfu() {
     }
     flashing = false;
     updateFirmwareSourceUi();
+    updateStatusBar();
   }
 }
 
 flashButton.addEventListener('click', flashDfu);
 
+function setDfuStatus(message) {
+  dfuStatus.textContent = message;
+  updateStatusBar();
+}
+
 function setVirtualDiskStatus(message) {
   virtualDiskStatus.textContent = message;
+  updateStatusBar();
 }
 
 function setVirtualDiskBindingPrompt(visible, label = '绑定 GOHO UPDATE') {
@@ -1576,6 +1693,7 @@ function setVirtualDiskReady(ready) {
   enterVirtualDiskButton.disabled = ready || virtualDiskEntering;
   virtualDiskDropZone.classList.toggle('is-mounted', ready);
   updateFirmwareSourceUi();
+  updateStatusBar();
 }
 
 function normalizeVolumeName(name) {
@@ -1713,6 +1831,7 @@ function validateVirtualDiskImage(bytes) {
 }
 
 function updateVirtualDiskMount(info) {
+  virtualDiskUpdatePending = false;
   virtualDiskReady = true;
   setVirtualDiskReady(true);
   setVirtualDiskBindingPrompt(false);
@@ -1869,6 +1988,7 @@ async function loadVirtualDiskFile(file) {
   }
 
   virtualDiskBusy = true;
+  virtualDiskUpdatePending = false;
   virtualDiskDropZone.classList.add('is-busy');
   virtualDiskProgress.hidden = false;
   virtualDiskProgress.value = 0;
@@ -1906,8 +2026,10 @@ async function loadVirtualDiskFile(file) {
       setVirtualDiskReady(false);
       setVirtualDiskBindingPrompt(false);
       virtualDiskFileName.textContent = '设备已退出 GOHO UPDATE';
+      virtualDiskUpdatePending = true;
       setVirtualDiskStatus('设备已退出，正在写入 Flash 并自动重启');
     } else {
+      virtualDiskUpdatePending = false;
       setVirtualDiskStatus('已写入，但暂未检测到磁盘退出；请检查设备状态');
     }
   } catch (error) {
@@ -1915,6 +2037,7 @@ async function loadVirtualDiskFile(file) {
       try { await writable.abort(); } catch { /* the disk may have disappeared */ }
     }
     if (isDiskGoneError(error)) {
+      virtualDiskUpdatePending = false;
       virtualDiskReady = false;
       setVirtualDiskReady(false);
       setVirtualDiskBindingPrompt(false);
@@ -3514,6 +3637,7 @@ enterVirtualDiskButton.addEventListener('click', async () => {
     virtualDiskEntering = false;
     enterVirtualDiskButton.textContent = virtualDiskReady ? 'GOHO UPDATE 已连接' : '一键进入 GOHO UPDATE';
     enterVirtualDiskButton.disabled = virtualDiskReady;
+    updateStatusBar();
   }
 });
 
@@ -3647,6 +3771,7 @@ import('./space-scene.js?v=0.17.1').then(({ initSpaceScene }) => {
 });
 refreshUsbDevices();
 refreshSerialDevices();
+updateStatusBar();
 void scanConnectedMediaDeviceChanges(false, true);
 void watchPreviouslyGrantedMidiAccess();
 void scanPreviouslyConnectedDeviceNotices();
