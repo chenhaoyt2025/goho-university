@@ -1,8 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <defs>
-    <filter id="bright-blue" color-interpolation-filters="sRGB">
-      <feColorMatrix values="0 0 0 .12 0  0 0 0 .62 0  0 0 0 1 0  0 0 0 1 0" />
-    </filter>
-  </defs>
-  <image href="./goho-cat.png" x="0" y="7" width="64" height="50" filter="url(#bright-blue)" />
-</svg>
