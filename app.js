@@ -299,6 +299,8 @@ let installedBootloaderVersion = '';
 let detectedFirmwareName = '';
 let detectedFirmwareVersion = '';
 let deviceFirmwareNamesByIdentity = new Map();
+const cdcFirmwareInfoDecoder = new TextDecoder();
+let cdcFirmwareInfoLineBuffer = '';
 let dfuModeReady = false;
 let firmwareCatalog = { bootloaders: [], firmwares: [] };
 let bootloaderVersionEntries = [];
@@ -454,6 +456,44 @@ function refreshDetectedFirmwareName() {
     : '';
 }
 
+function rememberCdcFirmwareVersion(productLabel, version) {
+  if (!serialPort || !version) return;
+  const identity = serialPortNoticeIdentity(serialPort);
+  if (!identity) return;
+  const currentLabels = deviceFirmwareNamesByIdentity.get(identity) || [];
+  const isGohoDevice = /goho/i.test(productLabel)
+    || currentLabels.some((label) => /goho/i.test(label))
+    || gohoCdcIdentityMatches(identity);
+  if (!isGohoDevice) return;
+
+  const moduleName = firmwareNameFromDeviceLabels([...currentLabels, productLabel]) || productLabel || 'GOHO';
+  const retainedLabels = currentLabels.filter((label) => !String(label).startsWith('__GOHO_RUNTIME_VERSION__'));
+  retainedLabels.push(`__GOHO_RUNTIME_VERSION__ ${moduleName} ver:${version}`);
+  deviceFirmwareNamesByIdentity.set(identity, retainedLabels);
+  refreshDetectedFirmwareName();
+  updateFirmwareStatusRows();
+}
+
+function captureCdcFirmwareVersion(bytes) {
+  const text = cdcFirmwareInfoDecoder.decode(bytes, { stream: true });
+  const lines = `${cdcFirmwareInfoLineBuffer}${text}`.split(/\r\n|\n|\r/);
+  cdcFirmwareInfoLineBuffer = lines.pop() || '';
+  for (const line of lines) {
+    const banner = line.match(/^\s*BOOT\s+(.+?)\s+v(\d+(?:\.\d+){1,3})(?:[-\s].*)?\s*$/i);
+    if (banner) {
+      rememberCdcFirmwareVersion(banner[1], banner[2]);
+      continue;
+    }
+    const status = line.match(/\bversion\s*=\s*v?(\d+(?:\.\d+){1,3})\b/i);
+    if (status) rememberCdcFirmwareVersion('', status[1]);
+  }
+}
+
+function resetCdcFirmwareVersionCapture() {
+  cdcFirmwareInfoDecoder.decode();
+  cdcFirmwareInfoLineBuffer = '';
+}
+
 function firmwareVersionFromSource(source) {
   const catalogVersion = source?.catalog?.version;
   if (catalogVersion) return String(catalogVersion).trim();
@@ -506,13 +546,13 @@ function updateFirmwareStatusRows() {
   if (!deviceNoticeBootloader || !deviceNoticeFirmware) return;
   refreshDetectedFirmwareName();
   const rows = firmwareStatusRows();
-  deviceNoticeBootloaderVersion.textContent = rows.bootloader || '???';
+  deviceNoticeBootloaderVersion.textContent = rows.bootloader || '?/?/?';
   deviceNoticeBootloaderVersion.classList.toggle('is-unknown', !rows.bootloader);
   deviceNoticeFirmwareName.textContent = rows.firmwareName || '???';
-  deviceNoticeFirmwareVersion.textContent = rows.firmwareVersion || '???';
+  deviceNoticeFirmwareVersion.textContent = rows.firmwareVersion || '?/?/?';
   deviceNoticeFirmwareVersion.classList.toggle('is-unknown', !rows.firmwareVersion);
-  deviceNoticeBootloader.title = `bootloader ver: ${rows.bootloader || '???'}`;
-  deviceNoticeFirmware.title = `${rows.firmwareName || '???'} ver: ${rows.firmwareVersion || '???'}`;
+  deviceNoticeBootloader.title = `ver:${rows.bootloader || '?/?/?'} bootloader`;
+  deviceNoticeFirmware.title = `ver:${rows.firmwareVersion || '?/?/?'} ${rows.firmwareName || '???'}`;
   const connectionRows = connectedPeripheralStatusLines();
   deviceNoticeConnectionLines.replaceChildren(...connectionRows.map((line) => {
     const row = document.createElement('span');
@@ -1249,6 +1289,7 @@ async function loadFirmwareCatalog() {
       firmwares: Array.isArray(manifest.firmwares) ? manifest.firmwares : [],
     };
     renderFirmwareCatalog();
+    updateFirmwareStatusRows();
     updateStatusBar();
   } catch (error) {
     firmwareCatalogStatus.textContent = '在线列表不可用';
@@ -3604,6 +3645,7 @@ async function readSerial() {
       const { value, done } = await serialReader.read();
       if (done) break;
       if (value) {
+        captureCdcFirmwareVersion(value);
         if (virtualDiskAckResolver) {
           virtualDiskAckBuffer = `${virtualDiskAckBuffer}${virtualDiskAckDecoder.decode(value)}`.slice(-384);
           if (/OK entering virtual disk/i.test(virtualDiskAckBuffer)) {
@@ -3752,12 +3794,14 @@ async function connectGohoSerialAutomatically() {
   serialPort = port;
   if (!serialPort.readable) await serialPort.open({ baudRate: Number(baudRate.value) });
   serialWriter = serialPort.writable.getWriter();
+  resetCdcFirmwareVersionCapture();
   rememberGohoCdcPort(serialPort);
   monitorPanel.hidden = false;
   serialButton.textContent = '断开串口';
   const usbId = serialPortUsbId(serialPort);
   serialStatus.textContent = `已自动连接：${portName(serialPort)}${usbId ? ` · USB ${usbId}` : ''}，等待数据`;
   addMessage(`自动连接 GOHO CDC：${portName(serialPort)}${usbId ? ` · USB ${usbId}` : ''}`);
+  void reportSerialDeviceConnection(serialPort);
   readSerial();
   return serialPort;
 }
@@ -3827,6 +3871,7 @@ serialButton.addEventListener('click', async () => {
     rememberGohoCdcPort(serialPort);
     await serialPort.open({ baudRate: Number(baudRate.value) });
     serialWriter = serialPort.writable.getWriter();
+    resetCdcFirmwareVersionCapture();
     monitorPanel.hidden = false;
     serialButton.textContent = '断开串口';
     const selectedPortInfo = serialPort.getInfo();
@@ -3835,6 +3880,7 @@ serialButton.addEventListener('click', async () => {
       : '';
     serialStatus.textContent = `已连接：${portName(serialPort)}${usbId}，等待数据`;
     addMessage(`串口已连接：${portName(serialPort)}${usbId}，波特率 ${baudRate.value}`);
+    void reportSerialDeviceConnection(serialPort);
     readSerial();
   } catch (error) {
     serialStatus.textContent = error.name === 'NotFoundError' ? '未选择设备' : `连接失败：${error.message}`;

@@ -2179,7 +2179,14 @@ body.admin-mode #bootloaderVersionMenu .firmware-version-option.is-admin-only:ho
   padding: 0;
 }
 .device-notice[data-branded="true"] .device-notice-copy { margin-left: -8px; }
-.device-version-value { color: #78d9ff; }
+.device-version-value {
+  display: inline-block;
+  min-width: 6ch;
+  color: #9aeaff;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  text-shadow: 0 0 7px rgba(120, 217, 255, .38);
+}
 .device-version-value.is-unknown { color: #ff7189; }
 .device-notice-connection-lines {
   display: flex;
