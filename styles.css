@@ -2269,33 +2269,32 @@ body.admin-mode .world-panel-dfu .dfu-mode-label { color: #ff8792; }
 .big-system-backdrop {
   position: fixed;
   z-index: 2;
-  inset: clamp(74px, 9vh, 104px) 0;
-  display: grid;
-  place-items: center;
+  inset: 0;
   overflow: hidden;
   pointer-events: none;
 }
 .big-system-backdrop[hidden] { display: none !important; }
 .big-system-backdrop img {
-  position: relative;
+  position: absolute;
   z-index: 1;
   display: block;
+  left: 50vw;
+  top: calc(50dvh - clamp(22px, 3dvh, 36px));
   width: min(100%, 58vw);
-  height: min(100%, 64vh);
+  height: min(64dvh, 100dvh);
   object-fit: contain;
   object-position: center;
+  transform: translate(-50%, -50%);
   user-select: none;
   -webkit-user-drag: none;
 }
 body[data-world-mode="big-system"] .star-wash,
 body[data-world-mode="big-system"] #worldLabels { display: none; }
 @media (max-width: 700px) {
-  .big-system-backdrop {
-    inset: 64px 0;
-  }
   .big-system-backdrop img {
     width: min(100%, 72vw);
-    height: min(100%, 62vh);
+    height: min(62dvh, 100dvh);
+    top: calc(50dvh - clamp(18px, 3dvh, 28px));
   }
 }
 
