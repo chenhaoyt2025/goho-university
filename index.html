@@ -10,7 +10,7 @@
     <title>All about noise</title>
     <link rel="icon" type="image/svg+xml" href="./assets/images/goho-cat-red.svg?v=2" />
     <link rel="apple-touch-icon" href="./assets/images/goho-cat.png" />
-    <link rel="stylesheet" href="./styles.css?v=0.17.25" />
+    <link rel="stylesheet" href="./styles.css?v=0.17.26" />
     <script type="importmap">
       {
         "imports": {
@@ -368,6 +368,23 @@
         </div>
       </main>
 
+      <aside class="live-chat" id="liveChat" aria-label="GOHO Party public chat">
+        <header class="live-chat-header">
+          <div class="live-chat-title"><i class="live-chat-light" id="chatConnectionLight"></i><span>CHAT</span></div>
+          <span class="live-chat-status" id="chatConnectionStatus">CONNECTING</span>
+        </header>
+        <ol class="live-chat-messages" id="chatMessages" aria-live="polite" aria-relevant="additions">
+          <li class="live-chat-empty" id="chatEmptyState">正在连接聊天室…</li>
+        </ol>
+        <form class="live-chat-compose" id="chatCompose" autocomplete="off">
+          <label class="sr-only" for="chatInput">聊天消息</label>
+          <input id="chatInput" name="message" type="text" maxlength="300" placeholder="输入消息…" disabled />
+          <button id="chatSendButton" type="submit" aria-label="发送消息" title="发送" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 11 18-8-8 18-2.4-7.6L3 11Z"/><path d="m10.6 13.4 5-5"/></svg>
+          </button>
+        </form>
+      </aside>
+
       <div class="horizon-tools" aria-label="Navigation placeholders">
         <button type="button" aria-label="Reserved visual control"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8 14 9l6.2 2-6.2 2-2 6.2L10 13l-6.2-2L10 9l2-6.2Z"/><circle cx="19.5" cy="19.5" r="1.2"/></svg></button>
         <button type="button" aria-label="Reserved visual control"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="m14.8 9.2-2 5.6-5.6 2 2-5.6 5.6-2Z"/></svg></button>
@@ -381,5 +398,6 @@
 
     </div>
     <script src="./app.js?v=0.18.38" type="module"></script>
+    <script src="./chat.js?v=1" type="module"></script>
   </body>
 </html>
