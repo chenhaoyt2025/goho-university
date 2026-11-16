@@ -1903,12 +1903,14 @@ body.admin-mode #bootloaderVersionMenu .firmware-version-option.is-admin-only:ho
 }
 
 /* A detected GOHO device settles into a soft green connected state. */
-.device-notice[data-device-kind="connect"] {
+.device-notice[data-device-kind="connecting"],
+.device-notice[data-device-kind="connected"] {
   border-color: rgba(89, 239, 155, .54);
   color: #e0ffed;
   animation: device-notice-connect-breathe 2.8s ease-in-out infinite;
 }
-.device-notice[data-device-kind="connect"] .device-notice-signal {
+.device-notice[data-device-kind="connecting"] .device-notice-signal,
+.device-notice[data-device-kind="connected"] .device-notice-signal {
   background: #55ec9b;
   box-shadow: 0 0 11px rgba(73, 239, 151, .78);
 }
@@ -1923,5 +1925,6 @@ body.admin-mode #bootloaderVersionMenu .firmware-version-option.is-admin-only:ho
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .device-notice[data-device-kind="connect"] { animation: none; }
+  .device-notice[data-device-kind="connecting"],
+  .device-notice[data-device-kind="connected"] { animation: none; }
 }
