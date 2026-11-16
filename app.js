@@ -36,6 +36,10 @@ let adminKeyBuffer = '';
 
 function toggleAdminMode() {
   adminMode = !adminMode;
+  document.body.classList.toggle('admin-mode', adminMode);
+  if (!adminMode && selectedBootloader?.catalog && !isGohoFirmwareEntry(selectedBootloader.catalog)) {
+    selectedBootloader = undefined;
+  }
   serialPanel.hidden = !adminMode;
   renderFirmwareCatalog();
 }
@@ -422,6 +426,8 @@ function presentDeviceNotice(kind, source) {
       if (visibleCharacters >= message.length) {
         window.clearInterval(deviceNoticeTypingTimer);
         deviceNoticeTypingTimer = undefined;
+        deviceNotice.dataset.deviceKind = 'connect';
+        deviceNoticeCopy.textContent = ' connect';
       }
     }, Math.ceil(1000 / 12));
     return;
@@ -763,6 +769,7 @@ function renderBootloaderVersionMenu() {
     const buildDate = entry.buildDate || entry.date;
     option.type = 'button';
     option.className = 'firmware-version-option';
+    option.classList.toggle('is-admin-only', !isGohoFirmwareEntry(entry));
     option.setAttribute('role', 'menuitem');
     option.textContent = `${variantName} · ${version}${buildDate ? ` · ${buildDate}` : ''}`;
     option.addEventListener('click', () => {
@@ -798,6 +805,7 @@ function renderFirmwareCatalog() {
   diskFirmwareGroups = [...grouped.entries()]
     .map(([name, entries]) => ({
       name,
+      adminOnly: !entries.some(isGohoFirmwareEntry),
       entries: entries.sort(sortFirmwareEntriesNewestFirst),
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
@@ -813,6 +821,7 @@ function renderFirmwareCatalog() {
     const option = document.createElement('button');
     option.type = 'button';
     option.className = 'firmware-module-option';
+    option.classList.toggle('is-admin-only', group.adminOnly);
     option.setAttribute('role', 'option');
     option.setAttribute('aria-selected', 'false');
     option.innerHTML = `<span></span><span aria-hidden="true">›</span>`;
@@ -823,6 +832,7 @@ function renderFirmwareCatalog() {
     option.addEventListener('click', reveal);
     firmwareModuleList.append(option);
   });
+  firmwareVersionMenu.classList.remove('is-admin-only');
   firmwareVersionMenu.replaceChildren();
   const firstHint = document.createElement('span');
   firstHint.className = 'firmware-menu-empty';
@@ -872,6 +882,7 @@ function renderFirmwareVersions(groupIndex) {
     option.classList.toggle('is-active', active);
     option.setAttribute('aria-selected', String(active));
   });
+  firmwareVersionMenu.classList.toggle('is-admin-only', group.adminOnly);
   firmwareVersionMenu.replaceChildren();
   group.entries.forEach((entry) => {
     const option = document.createElement('button');
