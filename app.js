@@ -67,6 +67,7 @@ document.addEventListener('keydown', (event) => {
 });
 const virtualDiskButton = document.querySelector('#virtualDiskButton');
 const virtualDiskFile = document.querySelector('#virtualDiskFile');
+const virtualDiskReadmeFile = document.querySelector('#virtualDiskReadmeFile');
 const virtualDiskDropZone = document.querySelector('#virtualDiskDropZone');
 const virtualDiskProgress = document.querySelector('#virtualDiskProgress');
 const virtualDiskFileName = document.querySelector('#virtualDiskFileName');
@@ -564,8 +565,11 @@ function updateFirmwareStatusRows() {
   deviceNoticeFirmwareName.textContent = rows.firmwareName || '???';
   deviceNoticeFirmwareVersion.textContent = rows.firmwareVersion || '?/?/?';
   deviceNoticeFirmwareVersion.classList.toggle('is-unknown', !rows.firmwareVersion);
-  deviceNoticeBootloader.title = `ver:${rows.bootloader || '?/?/?'} ${rows.bootloaderName || 'bootloader'}`;
-  deviceNoticeFirmware.title = `ver:${rows.firmwareVersion || '?/?/?'} ${rows.firmwareName || '???'}`;
+  const midiUnavailableHint = typeof navigator.requestMIDIAccess === 'function'
+    ? ''
+    : ' · 当前浏览器不能通过 USB MIDI 读取运行时版本';
+  deviceNoticeBootloader.title = `ver:${rows.bootloader || '?/?/?'} ${rows.bootloaderName || 'bootloader'}${midiUnavailableHint}`;
+  deviceNoticeFirmware.title = `ver:${rows.firmwareVersion || '?/?/?'} ${rows.firmwareName || '???'}${midiUnavailableHint}`;
   const connectionRows = connectedPeripheralStatusLines();
   deviceNoticeConnectionLines.replaceChildren(...connectionRows.map((line) => {
     const row = document.createElement('span');
@@ -2209,9 +2213,23 @@ function updateVirtualDiskMount(info) {
     : 'GOHO UPDATE 已连接，等待固件');
 }
 
+async function readBootloaderReadmeFile(file) {
+  if (!file) return;
+  if (!isReadmeName(file.name)) throw new Error('请选择 GOHO UPDATE 里的 README.TXT');
+  const text = await file.slice(0, 512).text();
+  const bootloaderInfo = parseBootloaderReadmeInfo(text);
+  if (!bootloaderInfo) throw new Error('README.TXT 首行没有有效的 Bootloader 信息');
+  installedBootloaderVersion = bootloaderInfo.version;
+  installedBootloaderName = bootloaderInfo.name;
+  updateFirmwareStatusRows();
+  virtualDiskFileName.textContent = 'README.TXT · Bootloader 信息已读取';
+  setVirtualDiskStatus('已读取 Bootloader 信息；当前浏览器不支持自动写入虚拟磁盘');
+}
+
 async function chooseVirtualDisk() {
   if (!('showDirectoryPicker' in window)) {
-    setVirtualDiskStatus(browserMessage('File System Access API'));
+    setVirtualDiskStatus('选择 GOHO UPDATE 里的 README.TXT，只读取 Bootloader 信息');
+    virtualDiskReadmeFile.click();
     return;
   }
   try {
@@ -2243,8 +2261,8 @@ async function chooseVirtualDisk() {
 
 async function restoreRememberedVirtualDisk() {
   if (!('showDirectoryPicker' in window)) {
-    setVirtualDiskStatus(browserMessage('File System Access API'));
-    setVirtualDiskBindingPrompt(true, '浏览器不支持自动连接');
+    setVirtualDiskStatus('此浏览器不支持自动访问磁盘；可选 README.TXT 查看 Bootloader 版本');
+    setVirtualDiskBindingPrompt(true, '选择 README.TXT');
     return;
   }
   const remembered = await loadRememberedVirtualDisk();
@@ -2516,6 +2534,13 @@ async function chooseVirtualDiskFirmwareFile() {
 }
 
 virtualDiskButton.addEventListener('click', chooseVirtualDisk);
+virtualDiskReadmeFile.addEventListener('change', () => {
+  const file = virtualDiskReadmeFile.files?.[0];
+  virtualDiskReadmeFile.value = '';
+  void readBootloaderReadmeFile(file).catch((error) => {
+    setVirtualDiskStatus(`README 读取失败：${error.message || error}`);
+  });
+});
 virtualDiskFile.addEventListener('change', () => {
   const file = virtualDiskFile.files?.[0];
   virtualDiskFile.value = '';
