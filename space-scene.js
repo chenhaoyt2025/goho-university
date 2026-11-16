@@ -813,6 +813,7 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
   registerPlanetLod(solarSun, sunRadius);
   solarSun.userData.focusData = { key: 'sun', type: 'star', object: solarSun, radius: sunRadius, focusDistance: 340 };
   solarRoot.add(solarSun);
+  solarBodyMeshes.push(solarSun);
   const solarSunGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: starGlow, color: 0xffa448, transparent: true, opacity: .42, blending: THREE.AdditiveBlending, depthWrite: false }));
   solarSunGlow.scale.set(300, 300, 1);
   solarRoot.add(solarSunGlow);
@@ -820,6 +821,7 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
   solarRoot.add(solarLight);
   const solarHitTarget = new THREE.Mesh(new THREE.SphereGeometry(sunRadius * 1.22, 24, 18), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide }));
   solarHitTarget.userData.focusData = solarSun.userData.focusData;
+  solarHitTarget.userData.isFocusHitTarget = true;
   solarRoot.add(solarHitTarget);
   solarBodyMeshes.push(solarHitTarget);
   solarFocusEntries.push({ name: 'SUN', key: 'sun', root: solarSun, focusData: solarSun.userData.focusData, color: 0xffb34e, lift: sunRadius * 1.35 });
@@ -845,6 +847,7 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     registerPlanetLod(planet, spec.radius);
     planet.rotation.z = .18 + random() * .4;
     planetGroup.add(planet);
+    solarBodyMeshes.push(planet);
     if (spec.rings) {
       const ring = new THREE.Mesh(
         new THREE.RingGeometry(spec.radius * 1.35, spec.radius * 2.25, 96),
@@ -873,6 +876,7 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
       new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide }),
     );
     hitTarget.userData.focusData = focusData;
+    hitTarget.userData.isFocusHitTarget = true;
     planetGroup.add(hitTarget);
     solarBodyMeshes.push(hitTarget);
     const body = { ...spec, orbitGroup: orbit, object: planetGroup, focusData, hitTarget };
@@ -1800,6 +1804,46 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
   const externalCorner = vec3();
   const externalViewHalfExtent = 1050;
   let externalViewDistance = Math.sqrt(3) * externalViewHalfExtent;
+  const freeDollyOffset = vec3();
+  const zoomForward = vec3();
+
+  function sceneIsFullscreen() {
+    return Boolean(document.fullscreenElement || document.webkitFullscreenElement || document.webkitIsFullScreen);
+  }
+
+  function dollySceneCamera(scale) {
+    if (!Number.isFinite(scale) || scale <= 0) return;
+    const zoomScale = clamp(scale, .84, 1.19);
+    if (focused) {
+      const radius = focused.radius || 3;
+      const minDistance = focused.type === 'galaxy'
+        ? Math.max(22, focusDistance * .08)
+        : Math.max(1.8, radius * 1.08);
+      const baseDistance = focused.focusDistance || focusDistance;
+      const maxDistance = Math.min(12000, Math.max(baseDistance * 8, radius * 10, 240));
+      focusDistance = clamp(focusDistance / zoomScale, minDistance, maxDistance);
+      return;
+    }
+    if (externalViewActive) {
+      const maximum = worldMode === 'solar' ? 12000 : 8000;
+      externalViewDistance = clamp(externalViewDistance / zoomScale, 160, maximum);
+      return;
+    }
+    camera.getWorldDirection(zoomForward);
+    const distance = Math.log(zoomScale) * Math.max(120, camera.position.distanceTo(sceneAnchor) * .45 + 120);
+    freeDollyOffset.addScaledVector(zoomForward, distance).clampLength(0, 6500);
+  }
+
+  function handleSceneWheelZoom(event) {
+    if (!sceneIsFullscreen() || !event.ctrlKey) return;
+    event.preventDefault();
+    const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? window.innerHeight : 1;
+    const delta = event.deltaY * unit;
+    if (Math.abs(delta) < .01) return;
+    dollySceneCamera(Math.exp(-delta * .00115));
+  }
+
+  canvas.addEventListener('wheel', handleSceneWheelZoom, { passive: false });
 
   function setAmbientAudioParam(parameter, value, smoothing = .08) {
     if (!audioContext || !parameter) return;
@@ -2029,7 +2073,9 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     const intersections = raycaster.intersectObjects(bodyMeshes, false);
     for (const intersection of intersections) {
       const data = objectFocusData(intersection.object);
-      if (data) return data;
+      if (!data) continue;
+      if (focused && data.key === focused.key && intersection.object.userData.isFocusHitTarget) continue;
+      return data;
     }
     return null;
   }
@@ -2102,7 +2148,7 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
       return;
     }
     const drift = Math.sin(elapsed * .11) * .85;
-    cameraDesired.set(basePosition.x + drift, basePosition.y + Math.sin(elapsed * .15) * .46, basePosition.z + Math.cos(elapsed * .09) * .72);
+    cameraDesired.set(basePosition.x + drift, basePosition.y + Math.sin(elapsed * .15) * .46, basePosition.z + Math.cos(elapsed * .09) * .72).add(freeDollyOffset);
     camera.position.lerp(cameraDesired, 1 - Math.exp(-dt * 1.1));
     camera.rotation.order = 'YXZ';
     camera.rotation.y = yaw;
@@ -2161,6 +2207,7 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
   canvas.addEventListener('click', (event) => {
     if (suppressClick) { suppressClick = false; return; }
     const data = pick(event.clientX, event.clientY);
+    if (data && focused && data.key === focused.key) return;
     if (data) focusObject(data);
     else focusObject(null);
   });
