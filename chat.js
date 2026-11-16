@@ -5,8 +5,10 @@ const emptyState = document.getElementById("chatEmptyState");
 const form = document.getElementById("chatCompose");
 const input = document.getElementById("chatInput");
 const sendButton = document.getElementById("chatSendButton");
+const dragHandle = document.getElementById("chatDragHandle");
+const resizeHandle = document.getElementById("chatResizeHandle");
 
-if (panel && status && messages && form && input && sendButton) {
+if (panel && status && messages && form && input && sendButton && dragHandle && resizeHandle) {
   const localHost = ["localhost", "127.0.0.1"].includes(window.location.hostname);
   const socketUrl = localHost
     ? "ws://127.0.0.1:8787/api/chat/ws"
@@ -18,6 +20,104 @@ if (panel && status && messages && form && input && sendButton) {
   let reconnectAttempt = 0;
   let connectionId = "";
   let leavingPage = false;
+  let hasSavedLayout = false;
+
+  const layoutStorageKey = "goho-party-chat-layout-v1";
+  const minPanelWidth = 210;
+  const minPanelHeight = 190;
+
+  function clamp(value, min, max) {
+    return Math.min(Math.max(value, min), max);
+  }
+
+  function applyPanelGeometry(left, top, width, height) {
+    const viewportWidth = document.documentElement.clientWidth;
+    const viewportHeight = window.innerHeight;
+    const panelWidth = clamp(width, minPanelWidth, Math.max(minPanelWidth, viewportWidth - 16));
+    const panelHeight = clamp(height, minPanelHeight, Math.max(minPanelHeight, viewportHeight - 16));
+    const panelLeft = clamp(left, 8, Math.max(8, viewportWidth - panelWidth - 8));
+    const panelTop = clamp(top, 8, Math.max(8, viewportHeight - panelHeight - 8));
+
+    panel.style.left = `${panelLeft}px`;
+    panel.style.top = `${panelTop}px`;
+    panel.style.right = "auto";
+    panel.style.bottom = "auto";
+    panel.style.width = `${panelWidth}px`;
+    panel.style.height = `${panelHeight}px`;
+    panel.style.transform = "none";
+  }
+
+  function savePanelGeometry() {
+    const rect = panel.getBoundingClientRect();
+    try {
+      localStorage.setItem(layoutStorageKey, JSON.stringify({ left: rect.left, top: rect.top, width: rect.width, height: rect.height }));
+      hasSavedLayout = true;
+    } catch { /* Keep the current layout for this page even if storage is unavailable. */ }
+  }
+
+  try {
+    const savedLayout = JSON.parse(localStorage.getItem(layoutStorageKey) || "null");
+    if (savedLayout && [savedLayout.left, savedLayout.top, savedLayout.width, savedLayout.height].every(Number.isFinite)) {
+      applyPanelGeometry(savedLayout.left, savedLayout.top, savedLayout.width, savedLayout.height);
+      hasSavedLayout = true;
+    }
+  } catch { /* Use the default responsive position. */ }
+
+  dragHandle.addEventListener("pointerdown", (event) => {
+    if (!event.isPrimary || (event.pointerType === "mouse" && event.button !== 0)) return;
+    event.preventDefault();
+    const rect = panel.getBoundingClientRect();
+    applyPanelGeometry(rect.left, rect.top, rect.width, rect.height);
+    const start = { x: event.clientX, y: event.clientY, left: rect.left, top: rect.top, width: rect.width, height: rect.height };
+    panel.classList.add("is-moving");
+    dragHandle.setPointerCapture(event.pointerId);
+
+    const move = (moveEvent) => {
+      applyPanelGeometry(start.left + moveEvent.clientX - start.x, start.top + moveEvent.clientY - start.y, start.width, start.height);
+    };
+    const finish = () => {
+      dragHandle.removeEventListener("pointermove", move);
+      dragHandle.removeEventListener("pointerup", finish);
+      dragHandle.removeEventListener("pointercancel", finish);
+      panel.classList.remove("is-moving");
+      savePanelGeometry();
+    };
+    dragHandle.addEventListener("pointermove", move);
+    dragHandle.addEventListener("pointerup", finish);
+    dragHandle.addEventListener("pointercancel", finish);
+  });
+
+  resizeHandle.addEventListener("pointerdown", (event) => {
+    if (!event.isPrimary || (event.pointerType === "mouse" && event.button !== 0)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const rect = panel.getBoundingClientRect();
+    applyPanelGeometry(rect.left, rect.top, rect.width, rect.height);
+    const start = { x: event.clientX, y: event.clientY, left: rect.left, top: rect.top, width: rect.width, height: rect.height };
+    panel.classList.add("is-resizing");
+    resizeHandle.setPointerCapture(event.pointerId);
+
+    const move = (moveEvent) => {
+      applyPanelGeometry(start.left, start.top, start.width + moveEvent.clientX - start.x, start.height + moveEvent.clientY - start.y);
+    };
+    const finish = () => {
+      resizeHandle.removeEventListener("pointermove", move);
+      resizeHandle.removeEventListener("pointerup", finish);
+      resizeHandle.removeEventListener("pointercancel", finish);
+      panel.classList.remove("is-resizing");
+      savePanelGeometry();
+    };
+    resizeHandle.addEventListener("pointermove", move);
+    resizeHandle.addEventListener("pointerup", finish);
+    resizeHandle.addEventListener("pointercancel", finish);
+  });
+
+  window.addEventListener("resize", () => {
+    if (!hasSavedLayout) return;
+    const rect = panel.getBoundingClientRect();
+    applyPanelGeometry(rect.left, rect.top, rect.width, rect.height);
+    savePanelGeometry();
+  });
 
   function setConnectionState(label, mode = "") {
     status.textContent = label;

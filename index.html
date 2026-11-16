@@ -10,7 +10,7 @@
     <title>All about noise</title>
     <link rel="icon" type="image/svg+xml" href="./assets/images/goho-cat-red.svg?v=2" />
     <link rel="apple-touch-icon" href="./assets/images/goho-cat.png" />
-    <link rel="stylesheet" href="./styles.css?v=0.17.26" />
+    <link rel="stylesheet" href="./styles.css?v=0.17.27" />
     <script type="importmap">
       {
         "imports": {
@@ -369,7 +369,8 @@
       </main>
 
       <aside class="live-chat" id="liveChat" aria-label="GOHO Party public chat">
-        <header class="live-chat-header">
+        <header class="live-chat-header" id="chatDragHandle" title="拖动移动聊天窗口">
+          <span class="live-chat-move-grip" aria-hidden="true"><svg viewBox="0 0 8 12"><circle cx="2" cy="2" r="1"/><circle cx="6" cy="2" r="1"/><circle cx="2" cy="6" r="1"/><circle cx="6" cy="6" r="1"/><circle cx="2" cy="10" r="1"/><circle cx="6" cy="10" r="1"/></svg></span>
           <div class="live-chat-title"><i class="live-chat-light" id="chatConnectionLight"></i><span>CHAT</span></div>
           <span class="live-chat-status" id="chatConnectionStatus">CONNECTING</span>
         </header>
@@ -383,6 +384,9 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 11 18-8-8 18-2.4-7.6L3 11Z"/><path d="m10.6 13.4 5-5"/></svg>
           </button>
         </form>
+        <button class="live-chat-resize-handle" id="chatResizeHandle" type="button" aria-label="拖动调整聊天窗口大小" title="拖动调整大小">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 17 17 7M12 17l5-5M17 17v-1"/></svg>
+        </button>
       </aside>
 
       <div class="horizon-tools" aria-label="Navigation placeholders">
@@ -398,6 +402,6 @@
 
     </div>
     <script src="./app.js?v=0.18.38" type="module"></script>
-    <script src="./chat.js?v=2" type="module"></script>
+    <script src="./chat.js?v=3" type="module"></script>
   </body>
 </html>
