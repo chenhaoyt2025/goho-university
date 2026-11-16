@@ -10,7 +10,7 @@
     <title>All about noise</title>
     <link rel="icon" type="image/png" href="./assets/images/goho-cat.png" />
     <link rel="apple-touch-icon" href="./assets/images/goho-cat.png" />
-    <link rel="stylesheet" href="./styles.css?v=0.17.22" />
+    <link rel="stylesheet" href="./styles.css?v=0.17.23" />
     <script type="importmap">
       {
         "imports": {
@@ -149,11 +149,7 @@
           <aside class="control-system" id="controlSystem" aria-label="GOHO device controls" data-expanded="false">
             <div class="dock-stack">
             <nav class="command-dock command-dock-primary" role="tablist" aria-label="Main control stations">
-              <button class="top-tab dock-item is-active" type="button" role="tab" data-tab-target="update" aria-controls="tools" aria-label="DFU and virtual disk" aria-selected="true" title="DFU / Virtual Disk">
-                <svg viewBox="0 0 28 28" aria-hidden="true"><path d="M8 4.5h12v6H8zM6 10.5h16v12H6z"/><path d="M14 20v-7m0 0-3 3m3-3 3 3M10 7.5h.01M14 7.5h.01M18 7.5h.01"/></svg>
-                <span class="dock-tip">UPDATE</span>
-              </button>
-              <button class="top-tab dock-item" type="button" role="tab" data-tab-target="usb" aria-controls="usbPanel" aria-label="USB audio and serial" aria-selected="false" title="USB">
+              <button class="top-tab dock-item is-active" type="button" role="tab" data-tab-target="usb" aria-controls="usbPanel" aria-label="USB" aria-selected="true" title="USB">
                 <svg viewBox="0 0 28 28" aria-hidden="true"><path d="M14 23V5m0 0-3 3m3-3 3 3M14 13l-6 5m6-2 6 4"/><circle cx="8" cy="19" r="2"/><path d="M20 20v-3h3v3z"/><path d="M14 5V3"/></svg>
                 <span class="dock-tip">USB</span>
               </button>
@@ -177,9 +173,9 @@
             </div>
             <div class="command-rail" id="commandRail">
 
-            <section class="tab-panel is-active" id="tools" role="tabpanel" data-tab-panel="update" aria-labelledby="update-tab-title">
+            <section class="tab-panel is-active" id="usbPanel" role="tabpanel" data-tab-panel="usb" aria-labelledby="usb-tab-title">
               <div class="section-heading compact-heading">
-                <div><h2 id="update-tab-title">UPDATE</h2></div>
+                <div><h2 id="usb-tab-title">USB</h2></div>
               </div>
 
               <div class="update-stack">
@@ -243,13 +239,6 @@
                   </div>
                 </article>
               </div>
-            </section>
-
-            <section class="tab-panel" id="usbPanel" role="tabpanel" data-tab-panel="usb" aria-labelledby="usb-tab-title" hidden>
-              <div class="section-heading compact-heading">
-                <div><h2 id="usb-tab-title">USB</h2></div>
-              </div>
-
               <div class="control-deck" id="cdc-audio-deck">
                 <article class="world-panel world-panel-serial" id="serial" aria-labelledby="serial-title" hidden>
                   <div class="panel-signal"><span></span> CDC SERIAL</div>
@@ -297,9 +286,8 @@
                       <div class="audio-wheel-group"><label for="audioStereoChannelSelect">STEREO</label><select class="audio-wheel-select" id="audioStereoChannelSelect" aria-label="双声道输入通道" disabled><option value="">OFF</option></select></div>
                     </div>
                     <div class="audio-command-row" aria-label="USB 音频源模式">
-                      <span class="audio-command-label">USB MODE</span>
-                      <button class="button button-ghost audio-mode-button" data-audio-command="USB" type="button" aria-pressed="false">USB</button>
                       <button class="button button-ghost audio-mode-button" data-audio-command="LINE" type="button" aria-pressed="false">LINE</button>
+                      <button class="button button-ghost audio-mode-button" data-audio-command="USB" type="button" aria-pressed="false">USB</button>
                       <button class="button button-ghost audio-mode-button" data-audio-command="SYNTH" type="button" aria-pressed="false">SYNTH</button>
                       <button class="button button-ghost audio-mode-button is-active" data-audio-command="OFF" type="button" aria-pressed="true">OFF</button>
                     </div>
@@ -389,6 +377,6 @@
       </div>
 
     </div>
-    <script src="./app.js?v=0.18.32" type="module"></script>
+    <script src="./app.js?v=0.18.33" type="module"></script>
   </body>
 </html>

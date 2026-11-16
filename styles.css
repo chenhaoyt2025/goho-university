@@ -1608,13 +1608,13 @@ body {
 .control-system .audio-actions > #audioRefreshButton { grid-column: 1 / -1; width: 100%; justify-self: stretch; }
 .control-system .audio-command-row {
   display: grid;
-  grid-template-columns: 40px repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   align-items: center;
   gap: 4px;
   flex-wrap: nowrap;
 }
 .control-system .audio-command-label { margin: 0; font-size: 7px; letter-spacing: .04em; white-space: nowrap; }
-.control-system .audio-mode-button { min-width: 0; min-height: 26px; width: 100%; padding: 0 3px; font-size: 7px; }
+.control-system .audio-mode-button { min-width: 0; min-height: 23px; width: 100%; padding: 0 3px; font-size: 7px; }
 .control-system .audio-reverb,
 .control-system .audio-volume {
   display: grid;
@@ -2322,9 +2322,9 @@ body[data-world-mode="big-system"] #worldLabels { display: none; }
 }
 .control-system[data-expanded="true"] .command-rail { transform: translateX(0) scale(1); }
 
-/* The DFU controls belong to admin mode and sit below the virtual-disk panel. */
-.update-stack > .world-panel-disk { order: 0; }
-.update-stack > .world-panel-dfu { order: 1; }
+/* In admin mode, show the USB tools in DFU, disk, then audio order. */
+.update-stack > .world-panel-dfu { order: 0; }
+.update-stack > .world-panel-disk { order: 1; }
 
 /* Start detail rows directly under the GOHO word, after the status light. */
 .device-notice-message {

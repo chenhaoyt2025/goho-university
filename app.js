@@ -122,8 +122,6 @@ const tabButtons = Array.from(document.querySelectorAll('[data-tab-target]'));
 const tabPanels = Array.from(document.querySelectorAll('[data-tab-panel]'));
 const controlSystem = document.querySelector('#controlSystem');
 const fullscreenToggle = document.querySelector('#fullscreenToggle');
-let dockPointerInside = false;
-let dockCollapseTimer;
 let dockHoverTimer;
 let dockHoverTarget;
 
@@ -153,15 +151,15 @@ document.addEventListener('fullscreenchange', syncFullscreenToggle);
 document.addEventListener('webkitfullscreenchange', syncFullscreenToggle);
 syncFullscreenToggle();
 const worldTabs = Object.freeze({
-  tools: 'update',
-  eurorack: 'update',
+  tools: 'usb',
+  eurorack: 'usb',
   pedal: 'usb',
-  firmware: 'update',
+  firmware: 'usb',
   'usb-audio': 'usb',
   'ble-midi': 'ble',
   'ableton-link': 'ble',
   software: 'ble',
-  satellite: 'update',
+  satellite: 'usb',
   fx: 'usb',
   vst: 'usb',
   max: 'ble',
@@ -170,7 +168,7 @@ const worldTabs = Object.freeze({
 });
 
 function activateTab(name) {
-  const target = tabButtons.some((button) => button.dataset.tabTarget === name) ? name : 'update';
+  const target = tabButtons.some((button) => button.dataset.tabTarget === name) ? name : 'usb';
   tabButtons.forEach((button) => {
     const active = button.dataset.tabTarget === target;
     button.classList.toggle('is-active', active);
@@ -212,37 +210,20 @@ tabButtons.forEach((button) => {
     controlSystem?.setAttribute('data-expanded', 'true');
   });
   button.addEventListener('click', () => {
-    const touchMode = window.matchMedia('(hover: none)').matches;
-    const isSameTab = button.classList.contains('is-active');
-    if (touchMode && isSameTab && controlSystem?.dataset.expanded === 'true') {
-      controlSystem.dataset.expanded = 'false';
-      return;
-    }
     activateTab(button.dataset.tabTarget);
     controlSystem?.setAttribute('data-expanded', 'true');
   });
 });
-activateTab('update');
+activateTab('usb');
 controlSystem?.setAttribute('data-expanded', 'false');
 
-function scheduleDockCollapse() {
-  window.clearTimeout(dockCollapseTimer);
-  if (!controlSystem || dockPointerInside || window.matchMedia('(hover: none)').matches) return;
-  dockCollapseTimer = window.setTimeout(() => {
-    if (!dockPointerInside) controlSystem.dataset.expanded = 'false';
-  }, 1250);
-}
-
-controlSystem?.addEventListener('pointerenter', (event) => {
-  if (event.pointerType === 'touch') return;
-  dockPointerInside = true;
-  window.clearTimeout(dockCollapseTimer);
-  controlSystem.dataset.expanded = 'true';
-});
-controlSystem?.addEventListener('pointerleave', (event) => {
-  if (event.pointerType === 'touch') return;
-  dockPointerInside = false;
-  scheduleDockCollapse();
+document.addEventListener('pointerdown', (event) => {
+  if (controlSystem?.dataset.expanded !== 'true') return;
+  const target = event.target;
+  const insideFirmwareMenu = target instanceof Node && firmwareCascadeMenu.contains(target);
+  if (!(target instanceof Node) || (!controlSystem.contains(target) && !insideFirmwareMenu)) {
+    controlSystem.dataset.expanded = 'false';
+  }
 });
 
 const DFU = {
