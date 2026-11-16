@@ -906,6 +906,27 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
   const worldLabelLayer = document.querySelector('#worldLabels');
   const starWash = document.querySelector('.star-wash');
   const bigSystemBackdrop = document.querySelector('#bigSystemBackdrop');
+  const controlSystemElement = document.querySelector('#controlSystem');
+  const commandRailElement = document.querySelector('#commandRail');
+  const dockStackElement = document.querySelector('.dock-stack');
+  const syncBigSystemPanelBoundary = () => {
+    if (!bigSystemBackdrop) return;
+    const compactViewport = window.matchMedia('(max-width: 700px)').matches;
+    const panelOpen = controlSystemElement?.dataset.expanded === 'true';
+    const boundary = panelOpen
+      ? commandRailElement?.getBoundingClientRect()
+      : dockStackElement?.getBoundingClientRect();
+    const gap = compactViewport ? 20 : 22;
+    const fallback = compactViewport ? 68 : 88;
+    const left = (boundary?.right ?? fallback) + gap;
+    bigSystemBackdrop.style.setProperty('--big-system-left', `${Math.ceil(left)}px`);
+  };
+  const controlSystemObserver = new MutationObserver(syncBigSystemPanelBoundary);
+  if (controlSystemElement) {
+    controlSystemObserver.observe(controlSystemElement, { attributes: true, attributeFilter: ['data-expanded'] });
+  }
+  window.addEventListener('resize', syncBigSystemPanelBoundary, { passive: true });
+  syncBigSystemPanelBoundary();
   const themeBodyMeshes = [];
   const biologicalBodyMeshes = [];
   const quantumBodyMeshes = [];
@@ -1650,10 +1671,16 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
   function setWorldMode(mode) {
     const wasSolar = worldMode === 'solar';
     worldMode = worldModeKeys.includes(mode) ? mode : 'galaxy';
-    if (bigSystemBackdrop) bigSystemBackdrop.hidden = worldMode !== 'big-system';
+    const isBigSystem = worldMode === 'big-system';
+    if (bigSystemBackdrop) bigSystemBackdrop.hidden = !isBigSystem;
+    canvas.style.pointerEvents = isBigSystem ? 'none' : 'auto';
     const isCosmic = worldMode === 'galaxy' || worldMode === 'cinematic';
     const showSpaceBackdrop = isCosmic || worldMode === 'solar';
     spaceBackdrop.forEach((object) => { object.visible = showSpaceBackdrop; });
+    if (isBigSystem) {
+      stars.visible = true;
+      midStarsLayer.visible = true;
+    }
     spaceObjects.forEach((object) => { object.visible = isCosmic; });
     solarRoot.visible = worldMode === 'solar';
     biologicalRoots.forEach((object) => { object.visible = worldMode === 'microbiology'; });
@@ -1713,7 +1740,17 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     const miniMapModeLabel = document.querySelector('#miniMapModeLabel');
     if (miniMapReadout) miniMapReadout.textContent = worldMode === 'solar' ? 'SOLAR SYSTEM' : worldMode === 'big-system' ? 'SYSTEM BIG SYSTEM' : 'LOCAL SYSTEM';
     if (miniMapModeLabel) miniMapModeLabel.textContent = worldMode.toUpperCase();
-    if (worldMode === 'solar' && !wasSolar) {
+    if (isBigSystem) {
+      focused = null;
+      externalViewActive = false;
+      yawVelocity = 0;
+      pitchVelocity = 0;
+      camera.position.copy(sceneAnchor);
+      camera.rotation.set(0, 0, 0);
+      camera.updateMatrixWorld();
+      setWorldShortcutFocus('');
+      syncBigSystemPanelBoundary();
+    } else if (worldMode === 'solar' && !wasSolar) {
       focused = null;
       externalViewActive = true;
       externalViewDistance = 7600;
@@ -1750,8 +1787,8 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     if (!worldLabelLayer) return;
     camera.updateMatrixWorld();
     const dockRect = document.querySelector('.dock-stack')?.getBoundingClientRect();
-    const railRect = controlSystem?.dataset.expanded === 'true'
-      ? document.querySelector('#commandRail')?.getBoundingClientRect()
+    const railRect = controlSystemElement?.dataset.expanded === 'true'
+      ? commandRailElement?.getBoundingClientRect()
       : undefined;
     const labelOverlaps = (x, y, width) => {
       const left = x - width * .5, right = x + width * .5;
@@ -2123,6 +2160,7 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
   }
 
   function targetForCamera(dt, elapsed) {
+    if (worldMode === 'big-system') return;
     if (!dragging) {
       yaw += yawVelocity * dt;
       yaw = wrapAngle(yaw);
