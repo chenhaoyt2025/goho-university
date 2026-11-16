@@ -468,51 +468,33 @@ function firmwareStatusRows() {
 }
 
 function connectedPeripheralStatusLines() {
-  const audioDevices = [...mediaDeviceSnapshot.values(), ...audioInputDevices, ...audioOutputDevices];
-  const groups = new Map();
-  for (const device of audioDevices) {
-    if (!['audioinput', 'audiooutput'].includes(device.kind)) continue;
-    const label = String(device.label || '').trim();
-    if (!label || !/(goho|usb)/i.test(label)) continue;
-    const key = device.groupId || `${device.kind}:${device.deviceId || label}`;
-    let group = groups.get(key);
-    if (!group) {
-      group = { label, directions: new Set(), channels: 0 };
-      groups.set(key, group);
-    }
-    group.directions.add(device.kind === 'audioinput' ? 'IN' : 'OUT');
-    if (device.kind === 'audioinput') {
-      group.channels = Math.max(group.channels, Number(audioChannelInfo.get(device.deviceId)?.availableChannels) || 0);
-    }
+  const lines = [];
+  const inputDevice = audioInputDevices.find((device) => device.deviceId === audioInputSelect.value);
+  const label = String(inputDevice?.label || audioInputSelect.selectedOptions[0]?.textContent || '').trim();
+  const monoChannel = audioMonoChannelSelect.value === '' ? null : Number(audioMonoChannelSelect.value);
+  const stereoChannel = audioStereoChannelSelect.value === '' ? null : Number(audioStereoChannelSelect.value);
+  const audioIsRunning = Boolean(audioStream && audioContext && audioContext.state !== 'closed');
+  if (audioIsRunning && label && /(goho|usb)/i.test(label)) {
+    const channel = monoChannel !== null
+      ? `MONO CH${monoChannel + 1}→L/R`
+      : stereoChannel !== null
+        ? `STEREO CH${stereoChannel + 1}-${stereoChannel + 2}→L/R`
+        : '';
+    if (channel) lines.push(`USB AUDIO · ${label} · ${channel}`);
   }
-  const lines = [...groups.values()].slice(0, 3).map((group) => {
-    const channels = group.channels ? ` · ${group.channels}CH` : '';
-    return `USB AUDIO · ${[...group.directions].join('/')}${channels} · ${group.label}`;
-  });
   if (bleMidiCharacteristic) lines.push(`BLE MIDI · ${bleMidiDevice?.name || 'CONNECTED'}`);
   return lines;
 }
 
 function alignFirmwareStatusRows() {
   if (!deviceNoticeVersions || !deviceNoticeBootloader || !deviceNoticeFirmware) return;
-  deviceNoticeVersions.style.width = 'max-content';
-  deviceNoticeBootloader.style.width = 'max-content';
-  deviceNoticeFirmware.style.width = 'max-content';
+  deviceNoticeVersions.style.width = '100%';
+  deviceNoticeBootloader.style.width = '100%';
+  deviceNoticeFirmware.style.width = '100%';
   deviceNoticeFirmware.style.marginLeft = '0';
   if (deviceNoticeConnectionLines) {
-    deviceNoticeConnectionLines.style.width = 'max-content';
+    deviceNoticeConnectionLines.style.width = '100%';
     deviceNoticeConnectionLines.style.marginLeft = '0';
-  }
-  const bootWidth = deviceNoticeBootloader.getBoundingClientRect().width;
-  const firmwareWidth = deviceNoticeFirmware.getBoundingClientRect().width;
-  const width = Math.min(Math.max(bootWidth, firmwareWidth), Math.max(140, window.innerWidth - 72));
-  const firmwareOffset = Math.max(0, (width - bootWidth) / 2);
-  deviceNoticeVersions.style.width = `${width}px`;
-  deviceNoticeBootloader.style.width = '100%';
-  deviceNoticeFirmware.style.marginLeft = `${firmwareOffset}px`;
-  if (deviceNoticeConnectionLines) {
-    deviceNoticeConnectionLines.style.marginLeft = `${firmwareOffset}px`;
-    deviceNoticeConnectionLines.style.width = `${Math.max(0, width - firmwareOffset)}px`;
   }
 }
 
@@ -2714,6 +2696,7 @@ async function stopUsbAudioMonitor() {
   }
   updateAudioControls();
   setAudioStatus(`监听已停止 · 输出 ${selectedAudioOutputLabel()} 2ch`);
+  updateFirmwareStatusRows();
 }
 
 async function startUsbAudioMonitor() {
@@ -2771,6 +2754,7 @@ async function startUsbAudioMonitor() {
     const channelText = mode === 'mono' ? `MONO ${startChannel + 1}→L/R` : `STEREO ${startChannel + 1}-${startChannel + 2}→L/R`;
     audioChannelSummary.textContent = `输入 ${actualChannels}ch · ${channelText} · 输出 ${selectedAudioOutputLabel()} 2ch`;
     setAudioStatus(`正在监听：${audioInputSelect.selectedOptions[0]?.textContent || 'USB Audio'} · ${channelText} · ${selectedAudioOutputLabel()}${rate}`);
+    updateFirmwareStatusRows();
   } catch (error) {
     await stopUsbAudioMonitor();
     setAudioStatus(`打开 USB Audio 失败：${error.message || error}`);
