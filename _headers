@@ -1,0 +1,23 @@
+/
+  Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+  Expires: 0
+
+/index.html
+  Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+  Expires: 0
+
+/app.js
+  Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+  Expires: 0
+
+/space-scene.js
+  Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+  Expires: 0
+
+/styles.css
+  Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+  Expires: 0
+
+/firmware-manifest.json
+  Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+  Expires: 0
