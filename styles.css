@@ -2346,3 +2346,26 @@ body[data-world-mode="big-system"] #worldLabels { display: none; }
     max-height: min(80dvh, calc(100dvh - var(--command-rail-anchor-top) - 24px));
   }
 }
+
+/* Align the panel top exactly with the mini-map's horizontal centerline. */
+:root {
+  --mini-map-top: 16px;
+  --mini-map-height: 143px;
+  --mini-map-center-y: 87.5px;
+}
+.mini-map-frame {
+  top: var(--mini-map-top);
+  height: var(--mini-map-height);
+}
+.command-rail {
+  --command-rail-anchor-top: var(--mini-map-center-y);
+  top: var(--command-rail-anchor-top);
+  max-height: min(80dvh, calc(100dvh - var(--command-rail-anchor-top) - 24px));
+}
+@media (max-width: 700px) {
+  :root {
+    --mini-map-top: 9px;
+    --mini-map-height: 120px;
+    --mini-map-center-y: 69px;
+  }
+}
