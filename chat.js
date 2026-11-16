@@ -14,8 +14,10 @@ if (panel && status && messages && form && input && sendButton) {
   const messageById = new Map();
   let socket;
   let reconnectTimer;
+  let connectTimeout;
   let reconnectAttempt = 0;
   let connectionId = "";
+  let leavingPage = false;
 
   function setConnectionState(label, mode = "") {
     status.textContent = label;
@@ -24,6 +26,13 @@ if (panel && status && messages && form && input && sendButton) {
     const ready = mode === "connected";
     input.disabled = !ready;
     sendButton.disabled = !ready;
+  }
+
+  function setEmptyState(text) {
+    if (!messageById.size && emptyState) {
+      emptyState.textContent = text;
+      if (!emptyState.isConnected) messages.replaceChildren(emptyState);
+    }
   }
 
   function normalizeMessage(message) {
@@ -77,15 +86,35 @@ if (panel && status && messages && form && input && sendButton) {
 
   function connect() {
     clearTimeout(reconnectTimer);
-    setConnectionState(reconnectAttempt ? "RECONNECTING" : "CONNECTING");
-    socket = new WebSocket(socketUrl);
+    clearTimeout(connectTimeout);
+    if (leavingPage || document.visibilityState === "hidden") return;
+    if (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) return;
 
-    socket.addEventListener("open", () => {
+    setConnectionState(reconnectAttempt ? "RECONNECTING" : "CONNECTING");
+    setEmptyState(reconnectAttempt ? "连接中断，正在重连…" : "正在连接聊天室…");
+    try {
+      socket = new WebSocket(socketUrl);
+    } catch {
+      setConnectionState("OFFLINE", "error");
+      setEmptyState("连接失败，正在重试…");
+      scheduleReconnect();
+      return;
+    }
+    const currentSocket = socket;
+    connectTimeout = window.setTimeout(() => {
+      if (socket === currentSocket && currentSocket.readyState === WebSocket.CONNECTING) currentSocket.close();
+    }, 15000);
+
+    currentSocket.addEventListener("open", () => {
+      if (socket !== currentSocket) return;
+      clearTimeout(connectTimeout);
       reconnectAttempt = 0;
       setConnectionState("ONLINE", "connected");
+      setEmptyState("已连接，正在载入消息…");
     });
 
-    socket.addEventListener("message", (event) => {
+    currentSocket.addEventListener("message", (event) => {
+      if (socket !== currentSocket) return;
       let payload;
       try { payload = JSON.parse(event.data); } catch { return; }
       if (payload.type === "chat:ready") {
@@ -104,18 +133,33 @@ if (panel && status && messages && form && input && sendButton) {
       if (payload.type === "chat:error") {
         status.textContent = "TRY AGAIN";
         window.setTimeout(() => {
-          if (socket?.readyState === WebSocket.OPEN) status.textContent = "ONLINE";
+          if (currentSocket.readyState === WebSocket.OPEN) status.textContent = "ONLINE";
         }, 1400);
       }
     });
 
-    socket.addEventListener("error", () => setConnectionState("OFFLINE", "error"));
-    socket.addEventListener("close", () => {
-      connectionId = "";
-      setConnectionState("RECONNECTING", "error");
-      reconnectAttempt = Math.min(reconnectAttempt + 1, 5);
-      reconnectTimer = window.setTimeout(connect, Math.min(1000 * 2 ** reconnectAttempt, 10000));
+    currentSocket.addEventListener("error", () => {
+      if (socket !== currentSocket) return;
+      clearTimeout(connectTimeout);
+      setConnectionState("OFFLINE", "error");
+      setEmptyState("连接失败，正在重试…");
     });
+    currentSocket.addEventListener("close", () => {
+      if (socket !== currentSocket) return;
+      clearTimeout(connectTimeout);
+      connectionId = "";
+      if (leavingPage || document.visibilityState === "hidden") return;
+      setConnectionState("RECONNECTING", "error");
+      setEmptyState("连接中断，正在重连…");
+      scheduleReconnect();
+    });
+  }
+
+  function scheduleReconnect() {
+    if (leavingPage || document.visibilityState === "hidden") return;
+    clearTimeout(reconnectTimer);
+    reconnectAttempt = Math.min(reconnectAttempt + 1, 5);
+    reconnectTimer = window.setTimeout(connect, Math.min(1000 * 2 ** reconnectAttempt, 10000));
   }
 
   form.addEventListener("submit", (event) => {
@@ -126,10 +170,25 @@ if (panel && status && messages && form && input && sendButton) {
     input.value = "";
   });
 
-  window.addEventListener("beforeunload", () => {
+  window.addEventListener("pagehide", () => {
+    leavingPage = true;
     clearTimeout(reconnectTimer);
-    socket?.close();
-  }, { once: true });
+    clearTimeout(connectTimeout);
+    if (socket && socket.readyState < WebSocket.CLOSING) socket.close(1000, "page hidden");
+  });
+
+  window.addEventListener("pageshow", () => {
+    leavingPage = false;
+    if (!socket || socket.readyState === WebSocket.CLOSED || socket.readyState === WebSocket.CLOSING) connect();
+  });
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && (!socket || socket.readyState === WebSocket.CLOSED || socket.readyState === WebSocket.CLOSING)) connect();
+  });
+
+  window.addEventListener("online", () => {
+    if (!socket || socket.readyState === WebSocket.CLOSED || socket.readyState === WebSocket.CLOSING) connect();
+  });
 
   connect();
 }
