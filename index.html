@@ -8,9 +8,10 @@
     <meta name="apple-mobile-web-app-title" content="All about noise" />
     <meta name="description" content="All about noise — Eurorack, FX pedal, VST, Max/MSP, macOS app and browser hardware tools." />
     <title>All about noise</title>
+    <link rel="icon" type="image/svg+xml" href="./assets/images/goho-cat-blue.svg?v=1" />
     <link rel="icon" type="image/png" href="./assets/images/goho-cat.png" />
     <link rel="apple-touch-icon" href="./assets/images/goho-cat.png" />
-    <link rel="stylesheet" href="./styles.css?v=0.17.23" />
+    <link rel="stylesheet" href="./styles.css?v=0.17.24" />
     <script type="importmap">
       {
         "imports": {
@@ -30,7 +31,7 @@
             <span class="device-notice-copy" id="deviceNoticeCopy"></span>
           </span>
           <span class="device-notice-versions" id="deviceNoticeVersions">
-            <span class="device-notice-firmware-line" id="deviceNoticeBootloader">ver:<span id="deviceNoticeBootloaderVersion" class="device-version-value is-unknown">?/?/?</span> bootloader</span>
+            <span class="device-notice-firmware-line" id="deviceNoticeBootloader">ver:<span id="deviceNoticeBootloaderVersion" class="device-version-value is-unknown">?/?/?</span> <span id="deviceNoticeBootloaderName">bootloader</span></span>
             <span class="device-notice-firmware-line" id="deviceNoticeFirmware">ver:<span id="deviceNoticeFirmwareVersion" class="device-version-value is-unknown">?/?/?</span> <span id="deviceNoticeFirmwareName">???</span></span>
             <span class="device-notice-connection-lines" id="deviceNoticeConnectionLines" hidden></span>
           </span>
@@ -203,6 +204,36 @@
                   <h3 class="dfu-mode-label" id="dfu-title" hidden>DFU</h3>
                 </article>
 
+                <article class="world-panel world-panel-serial" id="serial" aria-labelledby="serial-title" hidden>
+                  <div class="panel-signal"><span></span> CDC SERIAL</div>
+                  <div class="panel-icon">⌁</div>
+                  <h3 id="serial-title">Serial Monitor</h3>
+                  <div class="serial-controls">
+                    <label>Baud rate <select id="baudRate"><option>115200</option><option>57600</option><option>38400</option><option>9600</option></select></label>
+                    <button class="button button-secondary" id="serialButton" type="button">选择 CDC 设备</button>
+                  </div>
+                  <span class="card-status" id="serialStatus">尚未连接</span>
+
+                  <div class="monitor" id="monitorPanel" hidden>
+                    <div class="monitor-header">
+                      <span>LIVE SERIAL OUTPUT <strong id="monitorState">STOPPED</strong></span>
+                      <div class="monitor-actions">
+                        <label>接收 <select id="receiveFormat"><option value="text">TXT</option><option value="hex">HEX</option></select></label>
+                        <button class="text-button" id="startMonitor" type="button">Start</button>
+                        <button class="text-button" id="stopMonitor" type="button">Stop</button>
+                        <button class="text-button" id="clearLog" type="button">清空</button>
+                      </div>
+                    </div>
+                    <pre id="serialLog" aria-live="polite">等待串口数据…</pre>
+                    <form class="send-row" id="sendForm">
+                      <select id="sendFormat" aria-label="Send format"><option value="text">TXT</option><option value="hex">HEX</option></select>
+                      <select id="lineEnding" aria-label="Line ending"><option value="none">无结尾</option><option value="lf">LF</option><option value="crlf">CRLF</option></select>
+                      <input id="sendInput" placeholder="TXT 文本，或 HEX：01 03 00 00" autocomplete="off" />
+                      <button class="button button-primary" type="submit">发送 ↗</button>
+                    </form>
+                  </div>
+                </article>
+
                 <article class="world-panel world-panel-disk" id="virtualDisk" aria-labelledby="virtual-disk-title">
                   <div class="disk-copy">
                     <div class="panel-signal"><span></span> VIRTUAL DISK</div>
@@ -240,35 +271,7 @@
                 </article>
               </div>
               <div class="control-deck" id="cdc-audio-deck">
-                <article class="world-panel world-panel-serial" id="serial" aria-labelledby="serial-title" hidden>
-                  <div class="panel-signal"><span></span> CDC SERIAL</div>
-                  <div class="panel-icon">⌁</div>
-                  <h3 id="serial-title">Serial Monitor</h3>
-                  <div class="serial-controls">
-                    <label>Baud rate <select id="baudRate"><option>115200</option><option>57600</option><option>38400</option><option>9600</option></select></label>
-                    <button class="button button-secondary" id="serialButton" type="button">选择 CDC 设备</button>
-                  </div>
-                  <span class="card-status" id="serialStatus">尚未连接</span>
-
-                  <div class="monitor" id="monitorPanel" hidden>
-                    <div class="monitor-header">
-                      <span>LIVE SERIAL OUTPUT <strong id="monitorState">STOPPED</strong></span>
-                      <div class="monitor-actions">
-                        <label>接收 <select id="receiveFormat"><option value="text">TXT</option><option value="hex">HEX</option></select></label>
-                        <button class="text-button" id="startMonitor" type="button">Start</button>
-                        <button class="text-button" id="stopMonitor" type="button">Stop</button>
-                        <button class="text-button" id="clearLog" type="button">清空</button>
-                      </div>
-                    </div>
-                    <pre id="serialLog" aria-live="polite">等待串口数据…</pre>
-                    <form class="send-row" id="sendForm">
-                      <select id="sendFormat" aria-label="Send format"><option value="text">TXT</option><option value="hex">HEX</option></select>
-                      <select id="lineEnding" aria-label="Line ending"><option value="none">无结尾</option><option value="lf">LF</option><option value="crlf">CRLF</option></select>
-                      <input id="sendInput" placeholder="TXT 文本，或 HEX：01 03 00 00" autocomplete="off" />
-                      <button class="button button-primary" type="submit">发送 ↗</button>
-                    </form>
-                  </div>
-                </article>
+                
 
                 <article class="world-panel world-panel-audio" id="usb-audio" aria-labelledby="usb-audio-title">
                   <div class="audio-copy">
@@ -377,6 +380,6 @@
       </div>
 
     </div>
-    <script src="./app.js?v=0.18.33" type="module"></script>
+    <script src="./app.js?v=0.18.34" type="module"></script>
   </body>
 </html>
