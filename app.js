@@ -74,10 +74,19 @@ const linkTempoSlider = document.querySelector('#linkTempoSlider');
 const linkTempoSliderValue = document.querySelector('#linkTempoSliderValue');
 const linkBeatGrid = document.querySelector('#linkBeatGrid');
 const bleLinkStatus = document.querySelector('#bleLinkStatus');
+const deviceStatusBar = document.querySelector('#deviceStatusBar');
+const deviceConnectionState = document.querySelector('#deviceConnectionState');
+const bootloaderVersionValue = document.querySelector('#bootloaderVersionValue');
+const bootloaderNameValue = document.querySelector('#bootloaderNameValue');
+const firmwareNameValue = document.querySelector('#firmwareNameValue');
+const firmwareVersionValue = document.querySelector('#firmwareVersionValue');
+const adminOnlyPanels = Array.from(document.querySelectorAll('.admin-only-panel'));
 const tabButtons = Array.from(document.querySelectorAll('[data-tab-target]'));
 const tabPanels = Array.from(document.querySelectorAll('[data-tab-panel]'));
 const controlSystem = document.querySelector('#controlSystem');
 const fullscreenToggle = document.querySelector('#fullscreenToggle');
+let adminMode = false;
+let adminKeyBuffer = '';
 let dockPointerInside = false;
 let dockCollapseTimer;
 let dockHoverTimer;
@@ -89,6 +98,26 @@ function syncFullscreenToggle() {
   fullscreenToggle?.setAttribute('aria-label', active ? '退出全屏' : '进入全屏');
   fullscreenToggle?.setAttribute('title', active ? '退出全屏' : '全屏');
 }
+
+function setAdminMode(enabled) {
+  adminMode = enabled;
+  document.body.dataset.adminMode = String(enabled);
+  adminOnlyPanels.forEach((panel) => { panel.hidden = !enabled; });
+  renderFirmwareCatalog();
+  updateFirmwareSourceUi();
+}
+
+document.addEventListener('keydown', (event) => {
+  if (event.metaKey || event.ctrlKey || event.altKey || event.repeat || event.key.length !== 1) {
+    adminKeyBuffer = '';
+    return;
+  }
+  adminKeyBuffer = `${adminKeyBuffer}${event.key.toLowerCase()}`.slice(-2);
+  if (adminKeyBuffer === 'ho') {
+    setAdminMode(!adminMode);
+    adminKeyBuffer = '';
+  }
+});
 
 fullscreenToggle?.addEventListener('click', async () => {
   try {
@@ -220,6 +249,8 @@ const DFU = {
 const DEFAULT_DFU_TRANSFER_SIZE = 1024;
 const STM32_FLASH_START = 0x08000000;
 const STM32_APPLICATION_START = 0x08020000;
+// GOHO Bootloader DFU application flashing is not hardware-tested; keep it disabled.
+const GOHO_BOOTLOADER_DFU_APP_ENABLED = false;
 const STM32_H7_SECTOR_SIZE = 128 * 1024;
 const VIRTUAL_DISK_VOLUME_NAME = 'GOHO UPDATE';
 const VIRTUAL_DISK_COMMAND = 'XXX';
@@ -245,6 +276,18 @@ const SERIAL_LOG_MAX_ENTRIES = 256;
 const SERIAL_LOG_REFRESH_INTERVAL_MS = 50;
 const FIRMWARE_MANIFEST_URL = 'https://raw.githubusercontent.com/chenhaoyt2025/GOHO-firmware/main/firmware-manifest.json';
 const FIRMWARE_RAW_BASE_URL = 'https://raw.githubusercontent.com/chenhaoyt2025/GOHO-firmware/main/';
+// Version-only USB MIDI protocol: channel 16 CC119 requests/frames the reply;
+// CC118 is protocol=1, then CC117/116/115 carry app major/minor/patch.
+const USB_MIDI_VERSION_CHANNEL_STATUS = 0xbf;
+const USB_MIDI_VERSION_QUERY_CC = 119;
+const USB_MIDI_VERSION_PROTOCOL_CC = 118;
+const USB_MIDI_VERSION_MAJOR_CC = 117;
+const USB_MIDI_VERSION_MINOR_CC = 116;
+const USB_MIDI_VERSION_PATCH_CC = 115;
+const USB_MIDI_VERSION_QUERY_ATTEMPTS = 4;
+const USB_MIDI_VERSION_QUERY_INTERVAL_MS = 1400;
+const USB_MIDI_VERSION_QUERY_RETRIES = 1;
+const USB_MIDI_PORT_OPEN_RETRIES = 2;
 
 let usbDevices = [];
 let selectedUsbDevice;
@@ -296,6 +339,21 @@ let audioMerger;
 let audioGain;
 let audioMuted = false;
 let audioRoutingToken = 0;
+let currentBootloaderInfo;
+let currentGohoMidiName = '';
+let currentGohoMidiVersion;
+let usbMidiAccess;
+let usbMidiInput;
+let usbMidiOutput;
+let usbMidiVersionQueryTimer;
+let usbMidiVersionRetryTimer;
+let usbMidiVersionRetryCount = 0;
+let usbMidiVersionQueryCount = 0;
+let usbMidiVersionFrame;
+let usbMidiPortOpenRetryTimer;
+let usbMidiPortOpenRetryCount = 0;
+let usbMidiPortOpenGeneration = 0;
+let usbMidiDiscoveryTimer;
 let bleMidiDevice;
 let bleMidiServer;
 let bleMidiCharacteristic;
@@ -339,6 +397,243 @@ function browserMessage(apiName) {
 
 function deviceName(device) {
   return device.productName || `USB ${device.vendorId.toString(16).padStart(4, '0')}:${device.productId.toString(16).padStart(4, '0')}`;
+}
+
+function setStatusValue(element, value) {
+  const unknown = !value || String(value).includes('?');
+  element.textContent = value || '?/?/?';
+  element.classList.toggle('is-unknown', unknown);
+}
+
+function updateDeviceStatusBar() {
+  const connected = Boolean(currentGohoMidiName);
+  deviceStatusBar.dataset.connected = String(connected);
+  deviceConnectionState.textContent = connected ? 'GOHO CONNECTED' : 'DISCONNECT';
+  setStatusValue(bootloaderVersionValue, currentBootloaderInfo?.version);
+  bootloaderNameValue.textContent = currentBootloaderInfo?.name || 'bootloader';
+  firmwareNameValue.textContent = currentGohoMidiName || '???';
+  const appVersion = currentGohoMidiVersion
+    ? currentGohoMidiVersion.join('.')
+    : undefined;
+  setStatusValue(firmwareVersionValue, appVersion);
+}
+
+function normalizeMidiPortName(value) {
+  return String(value || '')
+    .replace(/\bgoho\b/ig, 'GOHO')
+    .replace(/\s+(?:USB\s+)?MIDI\s*(?:(?:IN|OUT|INPUT|OUTPUT)\s*)?\d*$/i, '')
+    .replace(/\s+(?:IN|OUT|INPUT|OUTPUT)\s*\d*$/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function isGohoMidiPort(port) {
+  const info = port.getInfo();
+  const name = `${info.name || port.name || ''} ${info.manufacturer || ''}`;
+  if (!/goho/i.test(name)) return false;
+  if (bleMidiDevice?.name && normalizeMidiPortName(port.name) === normalizeMidiPortName(bleMidiDevice.name)) return false;
+  return port.state === 'connected'
+    && Number.isInteger(info.usbVendorId)
+    && Number.isInteger(info.usbProductId);
+}
+
+function midiPortsMatch(input, output) {
+  const inputInfo = input.getInfo();
+  const outputInfo = output.getInfo();
+  if (inputInfo.usbVendorId && outputInfo.usbVendorId
+      && inputInfo.usbProductId && outputInfo.usbProductId) {
+    return inputInfo.usbVendorId === outputInfo.usbVendorId
+      && inputInfo.usbProductId === outputInfo.usbProductId;
+  }
+  const inputName = normalizeMidiPortName(inputInfo.name || input.name);
+  const outputName = normalizeMidiPortName(outputInfo.name || output.name);
+  return Boolean(inputName && outputName && (inputName === outputName
+    || inputName.startsWith(outputName) || outputName.startsWith(inputName)));
+}
+
+function stopUsbMidiVersionQuery() {
+  window.clearTimeout(usbMidiVersionQueryTimer);
+  window.clearTimeout(usbMidiVersionRetryTimer);
+  window.clearTimeout(usbMidiPortOpenRetryTimer);
+  usbMidiVersionQueryTimer = undefined;
+  usbMidiVersionRetryTimer = undefined;
+  usbMidiPortOpenRetryTimer = undefined;
+  usbMidiVersionQueryCount = 0;
+  usbMidiVersionRetryCount = 0;
+  usbMidiPortOpenRetryCount = 0;
+  usbMidiVersionFrame = undefined;
+}
+
+function sendUsbMidiVersionQuery() {
+  if (!usbMidiInput || usbMidiInput.state !== 'connected'
+      || !usbMidiOutput || usbMidiOutput.state !== 'connected'
+      || usbMidiVersionQueryCount >= USB_MIDI_VERSION_QUERY_ATTEMPTS) return;
+  usbMidiVersionQueryCount += 1;
+  try {
+    usbMidiOutput.send([USB_MIDI_VERSION_CHANNEL_STATUS, USB_MIDI_VERSION_QUERY_CC, 1]);
+  } catch (error) {
+    console.warn('GOHO USB MIDI version query failed:', error);
+  }
+  if (usbMidiVersionQueryCount < USB_MIDI_VERSION_QUERY_ATTEMPTS) {
+    usbMidiVersionQueryTimer = window.setTimeout(sendUsbMidiVersionQuery, USB_MIDI_VERSION_QUERY_INTERVAL_MS);
+  } else if (!currentGohoMidiVersion && usbMidiVersionRetryCount < USB_MIDI_VERSION_QUERY_RETRIES) {
+    usbMidiVersionRetryTimer = window.setTimeout(() => {
+      if (currentGohoMidiVersion || !usbMidiInput || !usbMidiOutput) return;
+      usbMidiVersionRetryCount += 1;
+      usbMidiVersionQueryCount = 0;
+      usbMidiVersionFrame = undefined;
+      void openSelectedUsbMidiPortsAndQuery();
+    }, USB_MIDI_VERSION_QUERY_INTERVAL_MS * 2);
+  }
+}
+
+async function openSelectedUsbMidiPortsAndQuery() {
+  const input = usbMidiInput;
+  const output = usbMidiOutput;
+  if (!input || !output) return;
+  const generation = ++usbMidiPortOpenGeneration;
+  input.onmidimessage = receiveUsbMidiVersionMessage;
+  try {
+    await input.open();
+    await output.open();
+    if (generation !== usbMidiPortOpenGeneration || input !== usbMidiInput || output !== usbMidiOutput) return;
+    usbMidiPortOpenRetryCount = 0;
+    if (input.state === 'connected' && output.state === 'connected') sendUsbMidiVersionQuery();
+  } catch (error) {
+    console.info('GOHO USB MIDI ports are not ready yet:', error?.message || error);
+    if (generation === usbMidiPortOpenGeneration && usbMidiPortOpenRetryCount < USB_MIDI_PORT_OPEN_RETRIES) {
+      usbMidiPortOpenRetryCount += 1;
+      usbMidiPortOpenRetryTimer = window.setTimeout(() => {
+        usbMidiPortOpenRetryTimer = undefined;
+        if (input === usbMidiInput && output === usbMidiOutput) void openSelectedUsbMidiPortsAndQuery();
+      }, USB_MIDI_VERSION_QUERY_INTERVAL_MS);
+    }
+  }
+}
+
+function scheduleUsbMidiPortDiscovery() {
+  if (!usbMidiAccess || usbMidiDiscoveryTimer !== undefined) return;
+  let attempts = 0;
+  const scan = () => {
+    usbMidiDiscoveryTimer = undefined;
+    attempts += 1;
+    selectGohoUsbMidiPorts();
+    if ((!usbMidiInput || !usbMidiOutput) && attempts < 10) {
+      usbMidiDiscoveryTimer = window.setTimeout(scan, 400);
+    }
+  };
+  usbMidiDiscoveryTimer = window.setTimeout(scan, 250);
+}
+
+function receiveUsbMidiVersionMessage(event) {
+  const [status, controller, value] = event.data || [];
+  if (status !== USB_MIDI_VERSION_CHANNEL_STATUS || !Number.isInteger(controller) || !Number.isInteger(value)) return;
+  if (controller === USB_MIDI_VERSION_QUERY_CC) {
+    if (value === 2) usbMidiVersionFrame = { protocol: undefined, major: undefined, minor: undefined, patch: undefined };
+    else if (value === 3 && usbMidiVersionFrame?.protocol === 1) {
+      const { major, minor, patch } = usbMidiVersionFrame;
+      if ([major, minor, patch].every((part) => Number.isInteger(part) && part >= 0 && part < 127)) {
+        currentGohoMidiVersion = [major, minor, patch];
+        stopUsbMidiVersionQuery();
+        window.clearTimeout(usbMidiDiscoveryTimer);
+        usbMidiDiscoveryTimer = undefined;
+        updateDeviceStatusBar();
+      }
+      usbMidiVersionFrame = undefined;
+    }
+    return;
+  }
+  if (!usbMidiVersionFrame) return;
+  if (controller === USB_MIDI_VERSION_PROTOCOL_CC) usbMidiVersionFrame.protocol = value;
+  else if (controller === USB_MIDI_VERSION_MAJOR_CC) usbMidiVersionFrame.major = value;
+  else if (controller === USB_MIDI_VERSION_MINOR_CC) usbMidiVersionFrame.minor = value;
+  else if (controller === USB_MIDI_VERSION_PATCH_CC) usbMidiVersionFrame.patch = value;
+}
+
+function selectGohoUsbMidiPorts() {
+  if (!usbMidiAccess) return;
+  const inputs = Array.from(usbMidiAccess.inputs.values()).filter(isGohoMidiPort);
+  const outputs = Array.from(usbMidiAccess.outputs.values()).filter(isGohoMidiPort);
+  let selectedInput;
+  let selectedOutput;
+  for (const output of outputs) {
+    const paired = inputs.find((input) => midiPortsMatch(input, output));
+    if (paired) {
+      selectedInput = paired;
+      selectedOutput = output;
+      break;
+    }
+  }
+  if (!selectedInput && !selectedOutput) {
+    if (inputs.length === 1 && outputs.length === 1) {
+      selectedInput = inputs[0];
+      selectedOutput = outputs[0];
+    } else if (inputs.length) {
+      selectedInput = inputs[0];
+    } else if (outputs.length) {
+      selectedOutput = outputs[0];
+    }
+  }
+  const namePort = selectedInput || selectedOutput;
+  let nextName = '';
+  if (namePort) {
+    const info = namePort.getInfo();
+    nextName = normalizeMidiPortName(info.name || namePort.name);
+    if (info.manufacturer && /goho/i.test(info.manufacturer) && !/goho/i.test(nextName)) {
+      nextName = normalizeMidiPortName(`GOHO ${nextName}`);
+    }
+  }
+  const changed = nextName !== currentGohoMidiName || selectedInput !== usbMidiInput || selectedOutput !== usbMidiOutput;
+  if (!changed) {
+    if (selectedInput && selectedOutput && !currentGohoMidiVersion
+        && usbMidiVersionQueryCount >= USB_MIDI_VERSION_QUERY_ATTEMPTS
+        && usbMidiVersionRetryCount >= USB_MIDI_VERSION_QUERY_RETRIES) {
+      stopUsbMidiVersionQuery();
+      void openSelectedUsbMidiPortsAndQuery();
+    }
+    return;
+  }
+  if (usbMidiInput && usbMidiInput !== selectedInput) {
+    usbMidiInput.onmidimessage = null;
+    void usbMidiInput.close().catch(() => {});
+  }
+  if (usbMidiOutput && usbMidiOutput !== selectedOutput) void usbMidiOutput.close().catch(() => {});
+  usbMidiPortOpenGeneration += 1;
+  stopUsbMidiVersionQuery();
+  usbMidiInput = selectedInput;
+  usbMidiOutput = selectedOutput;
+  currentGohoMidiName = nextName;
+  currentGohoMidiVersion = undefined;
+  if (usbMidiInput) usbMidiInput.onmidimessage = receiveUsbMidiVersionMessage;
+  updateDeviceStatusBar();
+  if (usbMidiInput && usbMidiOutput) void openSelectedUsbMidiPortsAndQuery();
+  else scheduleUsbMidiPortDiscovery();
+}
+
+async function initializeUsbMidiVersionReader() {
+  updateDeviceStatusBar();
+  if (typeof navigator.requestMIDIAccess !== 'function') return;
+  try {
+    usbMidiAccess = await navigator.requestMIDIAccess({ sysex: false });
+    usbMidiAccess.addEventListener('statechange', selectGohoUsbMidiPorts);
+    selectGohoUsbMidiPorts();
+    scheduleUsbMidiPortDiscovery();
+  } catch (error) {
+    console.info('USB MIDI version detection is unavailable:', error?.message || error);
+  }
+}
+
+function refreshUsbMidiVersionAfterPageResume() {
+  if (!usbMidiAccess) return;
+  selectGohoUsbMidiPorts();
+  scheduleUsbMidiPortDiscovery();
+  if (currentGohoMidiName && !currentGohoMidiVersion
+      && usbMidiInput?.state === 'connected' && usbMidiOutput?.state === 'connected'
+      && usbMidiVersionQueryCount >= USB_MIDI_VERSION_QUERY_ATTEMPTS
+      && usbMidiVersionRetryCount >= USB_MIDI_VERSION_QUERY_RETRIES) {
+    stopUsbMidiVersionQuery();
+    void openSelectedUsbMidiPortsAndQuery();
+  }
 }
 
 function portName(port) {
@@ -439,15 +734,15 @@ function updateFirmwareSourceUi() {
   const diskSourceBusy = virtualDiskBusy || virtualDiskSourceLoading;
   const dfuLocked = !dfuModeReady || flashing;
   const firmwareBrowseLocked = diskSourceBusy || !diskFirmwareGroups.length;
-  const useApplicationSource = dfuModeReady && dfuImageKind === 'application';
+  const useApplicationSource = GOHO_BOOTLOADER_DFU_APP_ENABLED && dfuModeReady && dfuImageKind === 'application';
   dfuBootloaderSourceRow.hidden = useApplicationSource;
   dfuApplicationSourceRow.hidden = !useApplicationSource;
   gohoBootloaderButton.disabled = dfuLocked || bootloaderVersionEntries.length === 0;
   bootloaderLocalButton.disabled = dfuLocked;
   bootloaderFile.disabled = dfuLocked;
-  dfuApplicationSelect.disabled = dfuLocked || dfuApplicationEntries.length === 0;
-  dfuApplicationLocalButton.disabled = dfuLocked;
-  dfuApplicationFile.disabled = dfuLocked;
+  dfuApplicationSelect.disabled = !GOHO_BOOTLOADER_DFU_APP_ENABLED || dfuLocked || dfuApplicationEntries.length === 0;
+  dfuApplicationLocalButton.disabled = !GOHO_BOOTLOADER_DFU_APP_ENABLED || dfuLocked;
+  dfuApplicationFile.disabled = !GOHO_BOOTLOADER_DFU_APP_ENABLED || dfuLocked;
   gohoBootloaderButton.closest('.firmware-source-row')?.classList.toggle('is-disabled', dfuLocked);
   dfuApplicationSourceRow.classList.toggle('is-disabled', dfuLocked || dfuApplicationEntries.length === 0);
   if (dfuLocked) {
@@ -542,12 +837,19 @@ function renderDfuApplicationPicker() {
   }
 }
 
+function isGohoFirmwareEntry(entry) {
+  return /\bgoho\b/i.test(`${entry?.name || ''} ${entry?.id || ''} ${entry?.file || ''}`);
+}
+
 function renderFirmwareCatalog() {
   renderDfuApplicationPicker();
-  diskFirmwareEntries = firmwareCatalog.firmwares.filter((entry) => {
+  const availableDiskFirmwareEntries = firmwareCatalog.firmwares.filter((entry) => {
     const source = catalogSource(entry, 'firmware');
     return source.type === 'application' && source.format === 'bin';
   });
+  diskFirmwareEntries = adminMode
+    ? availableDiskFirmwareEntries
+    : availableDiskFirmwareEntries.filter(isGohoFirmwareEntry);
   const grouped = new Map();
   diskFirmwareEntries.forEach((entry) => {
     const name = entry.name || entry.id || '未命名模块';
@@ -557,9 +859,10 @@ function renderFirmwareCatalog() {
   diskFirmwareGroups = [...grouped.entries()]
     .map(([name, entries]) => ({
       name,
+      isGoho: entries.every(isGohoFirmwareEntry),
       entries: entries.sort(sortFirmwareEntriesNewestFirst),
     }))
-    .sort((a, b) => a.name.localeCompare(b.name));
+    .sort((a, b) => Number(a.isGoho) - Number(b.isGoho) || a.name.localeCompare(b.name));
   activeFirmwareGroupIndex = -1;
   firmwareModuleList.replaceChildren();
   if (!diskFirmwareGroups.length) {
@@ -572,6 +875,7 @@ function renderFirmwareCatalog() {
     const option = document.createElement('button');
     option.type = 'button';
     option.className = 'firmware-module-option';
+    if (adminMode && !group.isGoho) option.classList.add('is-admin-only');
     option.setAttribute('role', 'option');
     option.setAttribute('aria-selected', 'false');
     option.innerHTML = `<span></span><span aria-hidden="true">›</span>`;
@@ -636,6 +940,7 @@ function renderFirmwareVersions(groupIndex) {
     const option = document.createElement('button');
     option.type = 'button';
     option.className = 'firmware-version-option';
+    if (adminMode && !group.isGoho) option.classList.add('is-admin-only');
     option.setAttribute('role', 'menuitem');
     option.textContent = formatFirmwareName(entry.version || entry.id || entry.file || '未命名版本');
     option.addEventListener('click', () => {
@@ -713,6 +1018,7 @@ bootloaderLocalButton.addEventListener('click', () => {
 });
 
 dfuApplicationSelect.addEventListener('change', () => {
+  if (!GOHO_BOOTLOADER_DFU_APP_ENABLED) return;
   const entry = dfuApplicationSelect.value === ''
     ? undefined
     : dfuApplicationEntries[Number(dfuApplicationSelect.value)];
@@ -722,7 +1028,7 @@ dfuApplicationSelect.addEventListener('change', () => {
 });
 
 dfuApplicationLocalButton.addEventListener('click', () => {
-  if (dfuModeReady && dfuImageKind === 'application') dfuApplicationFile.click();
+  if (GOHO_BOOTLOADER_DFU_APP_ENABLED && dfuModeReady && dfuImageKind === 'application') dfuApplicationFile.click();
 });
 
 firmwareLocalButton.addEventListener('click', () => {
@@ -866,6 +1172,7 @@ bootloaderFile.addEventListener('change', () => {
 dfuApplicationFile.addEventListener('change', () => {
   const file = dfuApplicationFile.files?.[0];
   dfuApplicationFile.value = '';
+  if (!GOHO_BOOTLOADER_DFU_APP_ENABLED) return;
   if (!file) return;
   const lowerName = file.name.toLowerCase();
   if (!lowerName.endsWith('.bin') && !lowerName.endsWith('.hex')) {
@@ -894,6 +1201,9 @@ dfuButton.addEventListener('click', async () => {
   try {
     const candidate = await navigator.usb.requestDevice({ filters: [] });
     const settings = findDfuInterface(candidate);
+    if (!isDfuSeInterface(settings) && !GOHO_BOOTLOADER_DFU_APP_ENABLED) {
+      throw new Error('GOHO Bootloader DFU APP 烧录方式尚未测试，当前未启用；请用 GOHO UPDATE 虚拟磁盘烧录 APP');
+    }
     await refreshUsbDevices();
     selectedUsbDevice = candidate;
     dfuImageKind = isDfuSeInterface(settings) ? 'bootloader' : 'application';
@@ -1272,8 +1582,13 @@ function normalizeVolumeName(name) {
   return String(name || '').trim().replace(/\s+/g, ' ').toUpperCase();
 }
 
-function isReadmeName(name) {
-  return String(name || '').toUpperCase().replace(/\s+/g, '') === 'README.TXT';
+function parseBootloaderFilename(name) {
+  const match = String(name || '').trim().toUpperCase().match(/^(EX512)?([0-9])([0-9])([0-9])\.TXT$/);
+  if (!match) return undefined;
+  return {
+    name: match[1] ? 'GOHO bootloader EX512' : 'GOHO bootloader',
+    version: `${match[2]}.${match[3]}.${match[4]}`,
+  };
 }
 
 function isDiskGoneError(error) {
@@ -1347,18 +1662,15 @@ async function readDirectoryEntries(directoryHandle) {
 
 async function inspectVirtualDisk(directoryHandle) {
   const entries = await readDirectoryEntries(directoryHandle);
-  const readme = entries.find(({ name, handle }) => handle.kind === 'file' && isReadmeName(name));
-  let hasGohoMarker = false;
-  if (readme) {
-    const readmeFile = await readme.handle.getFile();
-    const text = await readmeFile.slice(0, 128).text();
-    hasGohoMarker = text.includes('GOHO_v1 USB UPDATE');
-  }
+  const bootloaderInfo = entries
+    .filter(({ handle }) => handle.kind === 'file')
+    .map(({ name }) => parseBootloaderFilename(name))
+    .find(Boolean);
   const hasVolumeName = normalizeVolumeName(directoryHandle.name) === VIRTUAL_DISK_VOLUME_NAME;
-  if (!hasVolumeName && !hasGohoMarker) {
-    throw new Error('没有找到 GOHO UPDATE 或 README.TXT，请先让设备进入虚拟磁盘模式');
+  if (!hasVolumeName && !bootloaderInfo) {
+    throw new Error('没有找到 GOHO UPDATE 或有效的 Bootloader TXT 文件，请先让设备进入虚拟磁盘模式');
   }
-  return { entries, hasGohoMarker, hasVolumeName };
+  return { entries, hasVolumeName, bootloaderInfo };
 }
 
 async function requestVirtualDiskPermission(directoryHandle, { request = false } = {}) {
@@ -1404,6 +1716,8 @@ function validateVirtualDiskImage(bytes) {
 
 function updateVirtualDiskMount(info) {
   virtualDiskReady = true;
+  currentBootloaderInfo = info.bootloaderInfo;
+  updateDeviceStatusBar();
   setVirtualDiskReady(true);
   setVirtualDiskBindingPrompt(false);
   const binNames = virtualDiskBinNames(info.entries);
@@ -1624,8 +1938,8 @@ async function loadVirtualDiskFile(file) {
 async function virtualDiskIsMounted(directoryHandle) {
   try {
     const entries = await readDirectoryEntries(directoryHandle);
-    const readme = entries.find(({ name, handle }) => handle.kind === 'file' && isReadmeName(name));
-    if (readme) await readme.handle.getFile();
+    const rootFile = entries.find(({ handle }) => handle.kind === 'file');
+    if (rootFile) await rootFile.handle.getFile();
     return true;
   } catch (error) {
     if (isDiskGoneError(error)) return false;
@@ -3258,6 +3572,13 @@ if ('serial' in navigator) {
   });
 }
 
+window.addEventListener('pageshow', refreshUsbMidiVersionAfterPageResume);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') refreshUsbMidiVersionAfterPageResume();
+});
+
+setAdminMode(false);
+void initializeUsbMidiVersionReader();
 
 import('./space-scene.js?v=0.17.0').then(({ initSpaceScene }) => {
   initSpaceScene({ worldTabs, activateTab });
