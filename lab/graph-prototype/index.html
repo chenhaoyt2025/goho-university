@@ -7,7 +7,7 @@
     <meta name="description" content="GOHO Online Modular graph and hardware integration lab" />
     <title>GOHO Online Modular — Lab</title>
     <link rel="stylesheet" href="./prototype.css" />
-    <script type="module" src="./app.mjs?v=goho-web-online-007"></script>
+    <script type="module" src="./app.mjs?v=goho-web-online-007-hardware-acceptance"></script>
   </head>
   <body>
     <header class="topbar">
@@ -102,11 +102,11 @@
 
           <section class="hardware panel">
             <div class="panel-heading"><span class="eyebrow">GOHO HARDWARE</span><span id="devicePill" class="pending-pill">DISCONNECTED</span></div>
-            <div class="hardware-state"><span class="hardware-orbit">◎</span><div><b id="deviceIdentity">No GOHO device connected</b><div id="deviceDetails" class="device-details"><span>WebUSB · GOHO-H743 only</span></div></div></div>
+            <div class="hardware-state"><span class="hardware-orbit">◎</span><div><b id="deviceIdentity">No GOHO device connected</b><div id="deviceDetails" class="device-details"><span>WebUSB · GOHO Graph Prototype only</span></div></div></div>
             <div id="deviceApplyState" class="device-apply-state">No Web Patch has been applied to the device.</div>
-            <details class="hardware-config-details"><summary>Device capabilities and active config</summary><pre id="deviceProtocolPreview">Not connected.</pre></details>
-            <div class="device-buttons"><button id="connectGoho" type="button" class="button button-connect">Connect GOHO</button><button id="disconnectGoho" type="button" class="button button-secondary" disabled>Disconnect</button><button id="refreshGoho" type="button" class="button button-quiet" disabled>Read Device Info</button><button id="readbackGoho" type="button" class="button button-quiet" disabled>Readback</button></div>
-            <p class="hardware-explain">USB identity is accepted only after HELLO reports GOHO-H743. Browser permission is required once per origin/device.</p>
+            <details class="hardware-config-details"><summary>Capabilities and cached config</summary><pre id="deviceProtocolPreview">Not connected.</pre></details>
+            <div class="device-buttons"><button id="connectGoho" type="button" class="button button-connect">Connect GOHO</button><button id="disconnectGoho" type="button" class="button button-secondary" disabled>Disconnect</button><button id="refreshGoho" type="button" class="button button-quiet" disabled>Read Device Info</button><button id="readbackGoho" type="button" class="button button-quiet" disabled>Config Echo</button></div>
+            <p class="hardware-explain">Only the exact GOHO Graph Prototype USB product and HELLO app ID 16 are accepted. GET_CONFIG reports cached config, not active audio.</p>
             <div id="hardwareMilestones" class="hardware-milestones" aria-live="polite"></div>
             <button id="downloadWebUsbDiagnostics" type="button" class="button button-quiet webusb-diagnostics-button">Download WebUSB Diagnostics</button>
             <details class="panel-reference"><summary>GOHO GIFT panel reference</summary><img src="../../assets/images/GIFT.png" alt="GOHO GIFT module panel reference" /><small>Control IDs below come from the hardware registry. The registry does not define panel x/y hotspots, so this image is not overlaid with guessed hit zones.</small></details>
@@ -124,10 +124,10 @@
             <div id="deviceValidationResult" class="validation-message"></div>
             <div class="device-actions">
               <button id="applyHardware" type="button" class="button button-secondary" disabled>Apply</button>
-              <button id="saveHardware" type="button" class="button button-secondary" disabled title="Locked until GOHO_HARDWARE_ACCEPTANCE_007.md is reviewed">Save to GOHO · Locked</button>
+              <button id="saveHardware" type="button" class="button button-secondary" disabled title="Locked until physical acceptance passes and you explicitly approve persistent writes">Save to GOHO · Locked</button>
               <button id="exportHardware" type="button" class="button button-quiet" disabled>Export device config</button>
             </div>
-            <p class="hardware-save-lock">Flash Save is disabled pending the firmware team's storage safety acceptance. Apply only changes the running configuration.</p>
+            <p class="hardware-save-lock">Flash Save stays disabled until physical nonpersistent checks pass and you explicitly approve it. Apply is staged; GET_CONFIG does not prove active audio.</p>
             <details class="hardware-config-details"><summary>Hardware config preview</summary><pre id="hardwareConfigPreview">Not generated.</pre></details>
           </section>
         </aside>

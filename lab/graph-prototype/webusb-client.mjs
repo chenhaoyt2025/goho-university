@@ -1,6 +1,9 @@
 import { decodeJsonMessage, encodeMessage, MessageAssembler, WEBUSB_PROTOCOL } from "./webusb-protocol.mjs";
 
 export const GOHO_USB_IDS = Object.freeze({ vendorId: 0x0483, productId: 0x5740, boardId: "GOHO-H743" });
+export const GOHO_GRAPH_PRODUCT_NAME = "GOHO Graph Prototype";
+export const GOHO_GRAPH_APP_ID = 16;
+const STAGE_RETRY_DELAYS_MS = Object.freeze([10, 20]);
 const RESPONSE_FOR = new Map(Object.entries(WEBUSB_PROTOCOL.request).map(([name, request]) => [request, WEBUSB_PROTOCOL.response[name]]));
 const COMMAND_NAME = new Map(Object.entries(WEBUSB_PROTOCOL.request).map(([name, value]) => [value, name.toUpperCase()]));
 
@@ -13,18 +16,25 @@ function classifyRequestError(message = "") {
   return "transport_error";
 }
 
-function findVendorInterface(configuration) {
+function findVendorInterfaces(configuration) {
+  const matches = [];
   for (const iface of configuration?.interfaces || []) {
     for (const alternate of iface.alternates || []) {
       const endpoints = alternate.endpoints || [];
       const out = endpoints.find((endpoint) => endpoint.type === "bulk" && endpoint.direction === "out" && endpoint.endpointNumber === 5);
       const input = endpoints.find((endpoint) => endpoint.type === "bulk" && endpoint.direction === "in" && endpoint.endpointNumber === 5);
       if (alternate.interfaceClass === 0xff && out && input) {
-        return { interfaceNumber: iface.interfaceNumber, alternateSetting: alternate.alternateSetting, outEndpoint: out.endpointNumber, inEndpoint: input.endpointNumber };
+        matches.push({ interfaceNumber: iface.interfaceNumber, alternateSetting: alternate.alternateSetting, outEndpoint: out.endpointNumber, inEndpoint: input.endpointNumber });
+        break;
       }
     }
   }
-  return null;
+  return matches;
+}
+
+function findVendorInterface(configuration) {
+  const matches = findVendorInterfaces(configuration);
+  return matches.length === 1 ? matches[0] : null;
 }
 
 function waitWithTimeout(promise, ms, operation) {
@@ -61,21 +71,32 @@ export class WebUSBTransport {
   }
 
   static async open(device) {
+    if (device.vendorId !== GOHO_USB_IDS.vendorId || device.productId !== GOHO_USB_IDS.productId) {
+      throw new Error("Selected USB device does not match the GOHO Graph Prototype USB vendor and product IDs.");
+    }
+    if (device.productName !== GOHO_GRAPH_PRODUCT_NAME) {
+      throw new Error(`Selected USB product is '${device.productName || "unknown"}'. Only '${GOHO_GRAPH_PRODUCT_NAME}' is accepted.`);
+    }
     const openedHere = !device.opened;
     let endpointInfo = null;
     let claimed = false;
     try {
       if (openedHere) await device.open();
-      endpointInfo = findVendorInterface(device.configuration);
+      const scanConfiguration = (configuration) => {
+        const interfaces = findVendorInterfaces(configuration);
+        if (interfaces.length > 1) throw new Error("GOHO Graph Prototype must expose exactly one vendor bulk interface.");
+        return interfaces[0] || null;
+      };
+      endpointInfo = scanConfiguration(device.configuration);
       if (!endpointInfo) {
         const configurations = device.configurations || [];
         for (const configuration of configurations) {
           if (device.configuration?.configurationValue !== configuration.configurationValue) await device.selectConfiguration(configuration.configurationValue);
-          endpointInfo = findVendorInterface(device.configuration);
+          endpointInfo = scanConfiguration(device.configuration);
           if (endpointInfo) break;
         }
       }
-      if (!endpointInfo) throw new Error("GOHO WebUSB vendor bulk interface (0x05 OUT / 0x85 IN) was not found in the device descriptors.");
+      if (!endpointInfo) throw new Error("GOHO Graph Prototype vendor bulk interface (endpoint number 5 OUT/IN) was not found in the selected configuration.");
       await device.claimInterface(endpointInfo.interfaceNumber);
       claimed = true;
       if (endpointInfo.alternateSetting !== 0) await device.selectAlternateInterface(endpointInfo.interfaceNumber, endpointInfo.alternateSetting);
@@ -205,14 +226,30 @@ export class GraphProtocolClient {
     const identity = await this.request(WEBUSB_PROTOCOL.request.hello, {});
     if (identity.board_id !== GOHO_USB_IDS.boardId) throw new Error(`USB device is not a supported GOHO board (board_id: ${identity.board_id || "unknown"}).`);
     if (identity.protocol_version !== WEBUSB_PROTOCOL.version) throw new Error(`GOHO protocol mismatch: device ${identity.protocol_version}, web ${WEBUSB_PROTOCOL.version}.`);
+    if (identity.app?.name !== GOHO_GRAPH_PRODUCT_NAME || identity.app?.product_id !== GOHO_GRAPH_APP_ID) {
+      throw new Error(`GOHO HELLO identity mismatch. Expected app '${GOHO_GRAPH_PRODUCT_NAME}' (product_id ${GOHO_GRAPH_APP_ID}).`);
+    }
     return identity;
   }
 
   capabilities() { return this.request(WEBUSB_PROTOCOL.request.capabilities, {}); }
   getConfig() { return this.request(WEBUSB_PROTOCOL.request.getConfig, {}); }
   validateConfig(config) { return this.request(WEBUSB_PROTOCOL.request.validateConfig, { config }); }
-  applyConfig(config) { return this.request(WEBUSB_PROTOCOL.request.applyConfig, { config }); }
+  applyConfig(config) { return this.#requestStaged(WEBUSB_PROTOCOL.request.applyConfig, { config }); }
   saveConfig() { return this.request(WEBUSB_PROTOCOL.request.saveConfig, {}); }
+
+  async #requestStaged(command, payload) {
+    for (let attempt = 0; ; attempt += 1) {
+      try { return await this.request(command, payload); }
+      catch (error) {
+        const isAudioBusy = /GOHO device error:\s*audio_busy(?:\.|$)/i.test(error.message || "");
+        const delayMs = STAGE_RETRY_DELAYS_MS[attempt];
+        if (!isAudioBusy || delayMs === undefined) throw error;
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+      }
+    }
+  }
+
   setParameter(nodeId, protocolParameterKey, value) {
     if (typeof nodeId !== "string" || !/^[A-Za-z0-9._-]{1,23}$/.test(nodeId)
       || typeof protocolParameterKey !== "string" || !/^[a-z][a-z0-9_]{0,63}$/.test(protocolParameterKey)
@@ -243,7 +280,7 @@ export class GraphProtocolClient {
         entry.dirty = false;
         let response;
         try {
-          response = await this.request(WEBUSB_PROTOCOL.request.setParameter, {
+          response = await this.#requestStaged(WEBUSB_PROTOCOL.request.setParameter, {
             node_id: key.split("\u0000")[0],
             parameter_id: key.split("\u0000")[1],
             value
@@ -266,3 +303,4 @@ export class GraphProtocolClient {
 }
 
 export function findGohoVendorInterface(configuration) { return findVendorInterface(configuration); }
+export function findGohoVendorInterfaces(configuration) { return findVendorInterfaces(configuration); }

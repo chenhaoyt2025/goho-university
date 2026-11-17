@@ -2,9 +2,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   applyHardwareConfigAndReadback,
+  canWriteHardwareParameter,
+  compareCachedConfigEcho,
   collectControlState,
+  deviceParameterIsMapped,
   hardwareConfigsMatch,
-  isParameterSetConfirmed
+  isParameterSetConfirmed,
+  readHardwareConfig,
+  resolveMappedControlChanges
 } from "../hardware-workflow.mjs";
 
 const config = {
@@ -20,6 +25,13 @@ test("hardware config equality ignores JSON object key order but preserves value
   assert.equal(hardwareConfigsMatch(config, reordered), true);
   assert.equal(hardwareConfigsMatch(config, { ...reordered, sample_rate_hz: 48000 }), false);
   assert.equal(hardwareConfigsMatch(null, config), false);
+});
+
+test("initial GET_CONFIG is only a captured cache echo, never an Apply or runtime verification", async () => {
+  const result = await readHardwareConfig({ async getConfig() { return config; } }, null);
+  assert.deepEqual(result, { cachedConfig: config, configEchoStatus: "captured", readbackVerified: false });
+  assert.deepEqual(compareCachedConfigEcho(config, null), { status: "captured", matches: false });
+  assert.deepEqual(compareCachedConfigEcho(config, config), { status: "match", matches: true });
 });
 
 test("Apply requires device acknowledgement and waits for matching GET_CONFIG readback", async () => {
@@ -62,6 +74,20 @@ test("Apply acknowledgement without matching readback stays unverified after bou
   assert.equal(result.appliedConfirmed, true);
   assert.equal(result.readbackVerified, false);
   assert.equal(reads, 2);
+});
+
+test("physical control changes resolve against the last submitted mapping without writing back to hardware", () => {
+  const appliedConfig = {
+    ...config,
+    mappings: [{ control_id: "pot.k3", target: { node_id: "osc-main", parameter_id: "frequency_hz" }, input: { min: 0, max: 1 }, output: { min: 20, max: 2000 }, curve: "linear", invert: false }]
+  };
+  assert.equal(deviceParameterIsMapped(appliedConfig, "osc-main", "frequency_hz"), true);
+  assert.equal(deviceParameterIsMapped(appliedConfig, "osc-main", "resonance"), false);
+  const updates = resolveMappedControlChanges(appliedConfig, [{ id: "pot.k3", value: 0.5 }], (mapping, value) => mapping.output_min + value * (mapping.output_max - mapping.output_min));
+  assert.deepEqual(updates, [{ controlId: "pot.k3", nodeId: "osc-main", parameterId: "frequency_hz", value: 1010 }]);
+  assert.equal(canWriteHardwareParameter({ mode: "hardware", connected: true, configStaged: true, config: appliedConfig, nodeId: "osc-main", parameterId: "frequency_hz" }), false);
+  assert.equal(canWriteHardwareParameter({ mode: "hardware", connected: true, configStaged: true, config: appliedConfig, nodeId: "osc-main", parameterId: "resonance" }), true);
+  assert.equal(canWriteHardwareParameter({ mode: "software", connected: true, configStaged: true, config: appliedConfig, nodeId: "osc-main", parameterId: "resonance" }), false);
 });
 
 test("GET_CONTROL_STATE establishes a baseline, then only reports bounded control changes", () => {
