@@ -18,7 +18,7 @@
 
 - 项目：`GOHO_Web` 隔离 worktree `/private/tmp/goho-next019-webusb-graph-prototype`
 - 分支：`feature/goho-next019-webusb-graph-prototype`
-- 修改范围：`lab/graph-prototype/` 与本报告
+- 修改范围：程序侧 ONLINE handoff 原样存档于 `docs/goho/interop/`、网页集成位于 `lab/graph-prototype/`，并更新本报告。
 - 未修改正式 Pages 部署、主站资源、GOHO 固件源码仓库或库/SDK/第三方目录。
 - 未操作用户正在使用的 Safari，也未部署到 `goho.party`。
 
