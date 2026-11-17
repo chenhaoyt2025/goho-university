@@ -114,11 +114,10 @@ export class GohoAudioHost {
   async start({ patch } = {}) {
     if (this.started) return { sampleRate: this.context?.sampleRate };
     this.onStatus({ state: "starting" });
-    if (!globalThis.AudioContext || !globalThis.WebAssembly || !globalThis.isSecureContext) {
-      throw new Error("AudioWorklet and WebAssembly require a supported browser in a secure context.");
-    }
-
     try {
+      if (!globalThis.AudioContext || !globalThis.WebAssembly || !globalThis.isSecureContext) {
+        throw new Error("AudioWorklet and WebAssembly require a supported browser in a secure context.");
+      }
       // Construct and resume synchronously from the Start Audio click before any network await.
       this.context = new AudioContext({ latencyHint: "interactive" });
       const context = this.context;
@@ -138,7 +137,7 @@ export class GohoAudioHost {
       const wasm = verified[REQUIRED_RUNTIME_PATHS[0]];
       const buildCommit = status.manifest.web_runtime.build_commit;
       const adapterUrl = new URL("./goho-audio-adapter.mjs", import.meta.url);
-      adapterUrl.searchParams.set("v", buildCommit);
+      adapterUrl.searchParams.set("v", new URL(import.meta.url).searchParams.get("v") || buildCommit);
       const adapter = await import(adapterUrl.href);
       if (typeof adapter.createGohoAudioRuntime !== "function") throw new Error("GOHO web adapter has no createGohoAudioRuntime export.");
 
@@ -149,10 +148,14 @@ export class GohoAudioHost {
         wasmUrl: wasm.url.href,
         buildCommit,
         patch,
-        onMetrics: (metrics) => this.onStatus({ state: metrics.state || "running", sampleRate: context.sampleRate, localTest: this.localTest, ...metrics })
+        onMetrics: (metrics) => {
+          if (this.context !== context || context.state === "closed") return;
+          this.onStatus({ state: metrics.state || "running", sampleRate: context.sampleRate, localTest: this.localTest, ...metrics });
+        }
       });
       if (!this.runtime?.node || typeof this.runtime.dispose !== "function") throw new Error("GOHO Web DSP adapter returned an invalid AudioWorklet runtime.");
-      this.runtime.node.connect(context.destination);
+      if (typeof this.runtime.activateOutput === "function") this.runtime.activateOutput();
+      else this.runtime.node.connect(context.destination);
       if (context.state !== "running") await context.resume();
       if (context.state !== "running") throw new Error(`AudioContext did not enter running state (state: ${context.state}).`);
       this.started = true;
@@ -161,8 +164,19 @@ export class GohoAudioHost {
     } catch (error) {
       const pending = error instanceof AudioHandoffPendingError;
       try { await this.stop(); } catch { /* Preserve the initialization failure. */ }
-      if (pending) this.onStatus({ state: "pending", reason: error.message });
-      else this.onStatus({ state: "error", reason: error.message });
+      const details = {
+        state: pending ? "pending" : "error",
+        reason: error.message,
+        message: error.message,
+        requestId: error.requestId ?? null,
+        requestType: error.requestType ?? null,
+        phase: error.phase ?? null,
+        code: error.code ?? null,
+        status: error.status ?? null,
+        stack: error.stack || null,
+        remoteWorkletStack: error.remoteStack || null
+      };
+      this.onStatus(details);
       throw error;
     }
   }
@@ -178,7 +192,33 @@ export class GohoAudioHost {
     this.context = null;
     this.started = false;
     this.localTest = false;
-    try { await runtime?.dispose?.(); } finally { if (context && context.state !== "closed") await context.close(); }
-    this.onStatus({ state: "stopped" });
+    let stopError = null;
+    try { await runtime?.dispose?.(); }
+    catch (error) { stopError = error; }
+    finally { if (context && context.state !== "closed") await context.close(); }
+    this.onStatus({
+      state: "stopped",
+      contextState: "closed",
+      sampleRate: null,
+      blockFrames: null,
+      quantumFramesMin: null,
+      quantumFramesMax: null,
+      timingSource: null,
+      dspMeanMs: null,
+      dspP95Ms: null,
+      dspP99Ms: null,
+      dspMaxMs: null,
+      workletMeanMs: null,
+      workletP95Ms: null,
+      workletP99Ms: null,
+      workletMaxMs: null,
+      budgetMs: null,
+      processErrors: 0,
+      wasmBytes: null,
+      wasmMemoryBytes: null,
+      activeInstances: 0,
+      graphUpdatePending: false
+    });
+    if (stopError) throw stopError;
   }
 }

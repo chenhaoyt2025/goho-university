@@ -7,6 +7,7 @@ import { PARAMETER_IDS } from "../module-catalog.mjs";
 
 class FakePort {
   static parameterDelayMs = 0;
+  static applyBehavior = null;
   listeners = new Set();
   messages = [];
   transfers = [];
@@ -16,9 +17,9 @@ class FakePort {
   postMessage(message, transfer = []) {
     this.messages.push(message);
     this.transfers.push(transfer);
-    const reply = message.type === "initialize" ? { type: "ready", abiVersion: 1 }
-      : message.type === "apply-graph" ? { type: "graph-applied", requestId: message.requestId, status: 0 }
-        : message.type === "set-parameter" ? { type: "parameter-set", requestId: message.requestId, status: 0 }
+    const reply = message.type === "initialize" ? { type: "ready", requestId: 0, abiVersion: 1 }
+      : message.type === "apply-graph" ? (FakePort.applyBehavior ? FakePort.applyBehavior(message) : { type: "graph-applied", requestId: message.requestId, phase: "block-edge", status: 0 })
+        : message.type === "set-parameter" ? { type: "parameter-set", requestId: message.requestId, phase: "block-edge", status: 0 }
           : message.type === "dispose" ? { type: "disposed", requestId: message.requestId }
             : null;
     if (reply) {
@@ -30,9 +31,10 @@ class FakePort {
 }
 
 class FakeAudioWorkletNode {
-  constructor() { this.port = new FakePort(); this.disconnected = false; }
-  connect() {}
-  disconnect() { this.disconnected = true; }
+  static instances = [];
+  constructor() { this.port = new FakePort(); this.disconnected = false; this.connections = []; FakeAudioWorkletNode.instances.push(this); }
+  connect(target) { this.connections.push(target); }
+  disconnect() { this.disconnected = true; this.connections = []; }
 }
 
 test("AudioWorklet adapter initializes, applies graphs, updates parameters, and disposes", async () => {
@@ -119,6 +121,84 @@ test("rapid AudioWorklet parameter changes keep the in-flight value and send onl
   } finally {
     if (runtime) await runtime.dispose();
     FakePort.parameterDelayMs = 0;
+    if (priorNode === undefined) delete globalThis.AudioWorkletNode;
+    else globalThis.AudioWorkletNode = priorNode;
+  }
+});
+
+test("initial Graph Apply runs through a silent keep-alive before output activation", async () => {
+  const priorNode = globalThis.AudioWorkletNode;
+  globalThis.AudioWorkletNode = FakeAudioWorkletNode;
+  const destination = { name: "default output" };
+  const gainNodes = [];
+  const context = {
+    destination,
+    audioWorklet: { async addModule() {} },
+    createGain() {
+      const gain = { gain: { value: 1 }, connections: [], disconnected: false,
+        connect(target) { this.connections.push(target); }, disconnect() { this.disconnected = true; this.connections = []; } };
+      gainNodes.push(gain);
+      return gain;
+    }
+  };
+  const wasmUrl = new URL("../../../docs/goho/interop/artifacts/goho_web_dsp.wasm", import.meta.url).href;
+  let runtime;
+  try {
+    runtime = await createGohoAudioRuntime(context, {
+      wasmBytes: new ArrayBuffer(8), wasmUrl,
+      patch: createGohoDspGraphV1(createDefaultDraft())
+    });
+    const node = runtime.node;
+    assert.equal(node.connections.length, 1);
+    assert.equal(node.connections[0], gainNodes[0]);
+    assert.equal(gainNodes[0].gain.value, 0);
+    assert.deepEqual(gainNodes[0].connections, [destination]);
+    runtime.activateOutput();
+    assert.equal(gainNodes[0].disconnected, true);
+    assert.equal(node.connections.at(-1), destination);
+  } finally {
+    if (runtime) await runtime.dispose();
+    if (priorNode === undefined) delete globalThis.AudioWorkletNode;
+    else globalThis.AudioWorkletNode = priorNode;
+  }
+});
+
+test("Graph Apply failures retain request diagnostics and Stop cancels pending requests", async () => {
+  const priorNode = globalThis.AudioWorkletNode;
+  globalThis.AudioWorkletNode = FakeAudioWorkletNode;
+  const metrics = [];
+  const wasmUrl = new URL("../../../docs/goho/interop/artifacts/goho_web_dsp.wasm", import.meta.url).href;
+  let runtime;
+  try {
+    runtime = await createGohoAudioRuntime({ audioWorklet: { async addModule() {} } }, {
+      wasmBytes: new ArrayBuffer(8), wasmUrl,
+      patch: createGohoDspGraphV1(createDefaultDraft()),
+      onMetrics: (event) => metrics.push(event)
+    });
+    FakePort.applyBehavior = (message) => ({
+      type: "error", requestId: message.requestId, requestType: "apply-graph",
+      phase: "apply-graph", code: "GOHO_DSP_ABI_STATUS", status: -3,
+      message: "Graph rejected by GOHO WASM", stack: "remote test stack"
+    });
+    await runtime.updatePatch(createGohoDspGraphV1(createDefaultDraft()));
+    const rejected = metrics.find((event) => event.state === "error" && event.requestType === "apply-graph");
+    assert.equal(rejected.phase, "apply-graph");
+    assert.equal(rejected.status, -3);
+    assert.match(rejected.remoteWorkletStack, /remote test stack/);
+    assert.ok(metrics.some((event) => event.state === "incompatible" && event.previousGraphActive));
+
+    FakePort.applyBehavior = () => null; // Simulate a Worklet request with no reply.
+    const messageCount = runtime.node.port.messages.filter((message) => message.type === "apply-graph").length;
+    const update = runtime.updatePatch(createGohoDspGraphV1(createDefaultDraft()));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(runtime.node.port.messages.filter((message) => message.type === "apply-graph").length, messageCount + 1);
+    await runtime.dispose();
+    await update;
+    assert.equal(runtime.node.disconnected, true);
+    assert.ok(runtime.node.port.messages.some((message) => message.type === "dispose"));
+  } finally {
+    FakePort.applyBehavior = null;
+    if (runtime && !runtime.node.disconnected) await runtime.dispose();
     if (priorNode === undefined) delete globalThis.AudioWorkletNode;
     else globalThis.AudioWorkletNode = priorNode;
   }

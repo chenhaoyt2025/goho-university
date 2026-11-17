@@ -17,7 +17,6 @@ class TestPort {
   postMessage(message) {
     this.messages.push(message);
     const event = { data: message };
-    this.onmessage?.(event);
     for (const listener of this.listeners) listener(event);
   }
 }
@@ -69,7 +68,7 @@ test("GOHO WASM renders audio and applies real graph and parameter changes throu
     async function command(type, values = {}, responseType) {
       const id = requestId++;
       const response = responseFor(processor.port, (message) => message.requestId === id && message.type === responseType);
-      await processor.port.onmessage({ data: { type, requestId: id, ...values } });
+      processor.port.onmessage({ data: { type, requestId: id, ...values } });
       return response;
     }
     function renderBlock(frames = 128) {
@@ -87,13 +86,15 @@ test("GOHO WASM renders audio and applies real graph and parameter changes throu
       const graph = createGohoDspGraphV1(draft);
       const id = requestId++;
       const ack = responseFor(processor.port, (message) => message.type === "graph-applied" && message.requestId === id);
-      await processor.port.onmessage({ data: { type: "apply-graph", requestId: id, json: JSON.stringify(graph) } });
+      processor.port.onmessage({ data: { type: "apply-graph", requestId: id, json: JSON.stringify(graph) } });
+      renderBlock(); // Graph Apply is acknowledged only after GOHO processes a block edge.
       return { graph, ack: await ack };
     }
     async function setParameter(nodeId, parameterId, value) {
       const id = requestId++;
       const ack = responseFor(processor.port, (message) => message.type === "parameter-set" && message.requestId === id);
-      await processor.port.onmessage({ data: { type: "set-parameter", requestId: id, nodeId, protocolParameterKey: parameterId, value } });
+      processor.port.onmessage({ data: { type: "set-parameter", requestId: id, nodeId, protocolParameterKey: parameterId, value } });
+      renderBlock(); // Parameter updates share the ABI's block-edge activation contract.
       return ack;
     }
 
@@ -160,8 +161,10 @@ test("GOHO WASM renders audio and applies real graph and parameter changes throu
     assert.ok(chainBLowCutRms < noFilterRms * 0.7, `Filter in Chain B should attenuate the merged audio (${noFilterRms} -> ${chainBLowCutRms})`);
     assert.ok(chainBHighCutRms > chainBLowCutRms * 1.5, `Filter cutoff changes should affect Chain B audio (${chainBLowCutRms} -> ${chainBHighCutRms})`);
 
-    const invalidAck = await command("apply-graph", { json: "{}" }, "graph-applied");
-    assert.notEqual(invalidAck.status, 0);
+    const invalidAck = await command("apply-graph", { json: "{}" }, "error");
+    assert.equal(invalidAck.status, -3);
+    assert.equal(invalidAck.phase, "apply-graph");
+    assert.equal(invalidAck.requestId, requestId - 1);
     const afterRejectedGraph = renderMany(8);
     assert.ok(afterRejectedGraph.some((sample) => Math.abs(sample) > 0.001), "invalid graph must not silence the last valid graph");
 
@@ -208,11 +211,13 @@ test("AudioWorklet keeps running when its scope has no performance.now timer", a
     await import(`../audio/goho_web_dsp_worklet_processor.mjs?no-high-resolution-timer=${Date.now()}`);
     const processor = new Processor();
     const initialized = responseFor(processor.port, (message) => message.type === "ready" || message.type === "error");
-    await processor.port.onmessage({ data: { type: "initialize", wasmBytes: wasmBytes.slice(0) } });
+    processor.port.onmessage({ data: { type: "initialize", requestId: 0, wasmBytes: wasmBytes.slice(0) } });
     assert.equal((await initialized).type, "ready");
     const graph = createGohoDspGraphV1(createDefaultDraft());
     const applied = responseFor(processor.port, (message) => message.type === "graph-applied");
-    await processor.port.onmessage({ data: { type: "apply-graph", requestId: 1, json: JSON.stringify(graph) } });
+    processor.port.onmessage({ data: { type: "apply-graph", requestId: 1, json: JSON.stringify(graph) } });
+    assert.equal(processor.port.messages.some((message) => message.type === "graph-applied"), false);
+    processor.process([], [[new Float32Array(128), new Float32Array(128)]]);
     assert.equal((await applied).status, 0);
     for (let block = 0; block < 256; block += 1) {
       assert.equal(processor.process([], [[new Float32Array(128), new Float32Array(128)]]), true);

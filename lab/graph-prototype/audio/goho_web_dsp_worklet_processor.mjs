@@ -1,8 +1,10 @@
 import "./audio-worklet-environment.mjs?v=3f6bff1eeb498cafb8ec0ac80f42b38bf512512a";
+import { encodeUtf8 } from "./utf8.mjs?v=goho-web-online-004";
 import createGohoWebDsp from "../../../docs/goho/interop/artifacts/goho_web_dsp.mjs?v=3f6bff1eeb498cafb8ec0ac80f42b38bf512512a";
 
 const kWasmChunkFrames = 512;
 const kMetricsWindowBlocks = 256;
+const kMaxGraphJsonBytes = 64 * 1024;
 const BUILD_COMMIT = "3f6bff1eeb498cafb8ec0ac80f42b38bf512512a";
 const requestedBuild = import.meta.url.match(/[?&]v=([a-f0-9]{40})(?:&|$)/i)?.[1] || null;
 if (requestedBuild && requestedBuild !== BUILD_COMMIT) {
@@ -14,6 +16,13 @@ function percentile(sortedValues, fraction) {
   return sortedValues[Math.min(sortedValues.length - 1, Math.ceil(fraction * sortedValues.length) - 1)];
 }
 
+function errorFields(error) {
+  return {
+    message: typeof error?.message === "string" ? error.message : String(error),
+    stack: typeof error?.stack === "string" ? error.stack : null
+  };
+}
+
 class GohoWebDspProcessor extends AudioWorkletProcessor {
   constructor() {
     super();
@@ -22,17 +31,60 @@ class GohoWebDspProcessor extends AudioWorkletProcessor {
     this.outputPointer = 0;
     this.ready = false;
     this.disposed = false;
+    this.fatalProcessError = false;
+    this.pendingConfirmations = [];
+    this.activeRequestIds = new Set();
+    this.repliedRequestIds = new Set();
     this.metricBlocks = [];
     this.processErrors = 0;
     const performanceApi = globalThis.performance;
     this.timer = typeof performanceApi?.now === "function"
       ? () => performanceApi.now()
       : null;
-    this.port.onmessage = (event) => this.onMessage(event.data);
+    this.port.onmessage = (event) => {
+      // MessagePort callbacks are async boundaries. Never let a rejected async
+      // handler become an unhandled rejection in AudioWorkletGlobalScope.
+      void this.onMessage(event?.data).catch((error) => {
+        this.replyError(event?.data, "message-dispatch", error, "GOHO_WORKLET_MESSAGE_ERROR");
+      });
+    };
   }
 
-  reportMetrics() {
-    if (!this.metricBlocks.length || !this.module) return;
+  rememberReply(requestId) {
+    if (!Number.isSafeInteger(requestId)) return true;
+    if (this.repliedRequestIds.has(requestId)) return false;
+    this.repliedRequestIds.add(requestId);
+    if (this.repliedRequestIds.size > 2048) {
+      const oldest = this.repliedRequestIds.values().next().value;
+      this.repliedRequestIds.delete(oldest);
+    }
+    return true;
+  }
+
+  postReply(message) {
+    if (!this.rememberReply(message.requestId)) return false;
+    if (Number.isSafeInteger(message.requestId)) this.activeRequestIds.delete(message.requestId);
+    this.port.postMessage(message);
+    return true;
+  }
+
+  replyError(request, phase, error, code = "GOHO_WORKLET_ERROR", status = null, retryable = false) {
+    const details = errorFields(error);
+    this.postReply({
+      type: "error",
+      requestId: Number.isSafeInteger(request?.requestId) ? request.requestId : null,
+      requestType: typeof request?.type === "string" ? request.type : "unknown",
+      phase,
+      code,
+      status,
+      retryable,
+      message: details.message,
+      stack: details.stack
+    });
+  }
+
+  reportMetrics(state = "running", extra = {}) {
+    if (!this.metricBlocks.length && !extra.force && state === "running") return;
     const blocks = this.metricBlocks;
     const dspTimes = blocks.map((block) => block.dspMs).filter(Number.isFinite).sort((a, b) => a - b);
     const workletTimes = blocks.map((block) => block.workletMs).filter(Number.isFinite).sort((a, b) => a - b);
@@ -41,12 +93,12 @@ class GohoWebDspProcessor extends AudioWorkletProcessor {
     const last = blocks.at(-1);
     this.port.postMessage({
       type: "metrics",
-      state: "running",
+      state,
       sampleRate,
       timingSource: this.timer ? "performance.now" : "unavailable",
-      blockFrames: last.frames,
-      quantumFramesMin: Math.min(...frames),
-      quantumFramesMax: Math.max(...frames),
+      blockFrames: last?.frames ?? null,
+      quantumFramesMin: frames.length ? Math.min(...frames) : null,
+      quantumFramesMax: frames.length ? Math.max(...frames) : null,
       windowBlocks: blocks.length,
       dspMeanMs: dspTimes.length ? sum(dspTimes) / dspTimes.length : null,
       dspP95Ms: dspTimes.length ? percentile(dspTimes, 0.95) : null,
@@ -56,136 +108,300 @@ class GohoWebDspProcessor extends AudioWorkletProcessor {
       workletP95Ms: workletTimes.length ? percentile(workletTimes, 0.95) : null,
       workletP99Ms: workletTimes.length ? percentile(workletTimes, 0.99) : null,
       workletMaxMs: workletTimes.at(-1) ?? null,
-      budgetMs: last.budgetMs,
+      budgetMs: last?.budgetMs ?? null,
       processErrors: this.processErrors,
-      wasmMemoryBytes: this.module.HEAPU8.buffer.byteLength,
-      activeInstances: 1
+      wasmMemoryBytes: this.module?.HEAPU8?.buffer?.byteLength ?? null,
+      activeInstances: this.ready ? 1 : 0,
+      ...extra
     });
     this.metricBlocks = [];
   }
 
   async onMessage(message) {
-    if (!message || typeof message.type !== "string") return;
-    if (message.type === "initialize") {
-      try {
-        if (!(message.wasmBytes instanceof ArrayBuffer) || message.wasmBytes.byteLength === 0) {
-          throw new Error("Verified GOHO WASM bytes were not transferred to the AudioWorklet.");
-        }
-        if (message.buildCommit && message.buildCommit !== BUILD_COMMIT) {
-          throw new Error(`GOHO runtime version mismatch: expected ${message.buildCommit}, loaded ${BUILD_COMMIT || "unversioned"}.`);
-        }
-        this.module = await createGohoWebDsp({ wasmBinary: new Uint8Array(message.wasmBytes) });
-        this.handle = this.module._goho_web_dsp_create(sampleRate);
-        this.outputPointer = this.module._malloc(
-          kWasmChunkFrames * 2 * Float32Array.BYTES_PER_ELEMENT,
-        );
-        this.ready = this.handle !== 0 && this.outputPointer !== 0;
-        if (!this.ready) {
-          if (this.handle) this.module._goho_web_dsp_destroy(this.handle);
-          if (this.outputPointer) this.module._free(this.outputPointer);
-          this.handle = 0;
-          this.outputPointer = 0;
-          throw new Error("GOHO Web DSP runtime allocation failed");
-        }
-        this.port.postMessage({ type: "ready", abiVersion: this.module._goho_web_dsp_abi_version(), buildCommit: BUILD_COMMIT });
-      } catch (error) {
-      this.port.postMessage({ type: "error", message: String(error) });
-      }
+    if (!message || typeof message.type !== "string") {
+      this.replyError(message, "validate-message", new TypeError("AudioWorklet request must include a message type."), "GOHO_INVALID_MESSAGE");
       return;
     }
-    if (!this.ready) return;
-    if (message.type === "apply-graph") {
-      const bytes = new TextEncoder().encode(message.json);
-      const pointer = this.module._malloc(bytes.length);
-      if (!pointer) return this.port.postMessage({ type: "error", requestId: message.requestId, message: "graph buffer allocation failed" });
-      this.module.HEAPU8.set(bytes, pointer);
-      const status = this.module._goho_web_dsp_apply_graph(this.handle, pointer, bytes.length);
-      this.module._free(pointer);
-      this.port.postMessage({ type: "graph-applied", requestId: message.requestId, status });
-      return;
-    }
-    if (message.type === "set-parameter") {
-      const encode = (value) => {
-        const bytes = new TextEncoder().encode(`${value}\0`);
-        const pointer = this.module._malloc(bytes.length);
-        if (!pointer) return 0;
-        this.module.HEAPU8.set(bytes, pointer);
-        return { pointer, length: bytes.length };
-      };
-      const node = encode(message.nodeId);
-      const protocolParameterKey = message.protocolParameterKey ?? message.parameterId;
-      const parameter = encode(protocolParameterKey);
-      if (!node || !parameter) {
-        if (node) this.module._free(node.pointer);
-        if (parameter) this.module._free(parameter.pointer);
-        this.port.postMessage({ type: "parameter-set", requestId: message.requestId, status: -6 });
+    const phase = message.type === "initialize" ? "initialize"
+      : message.type === "apply-graph" ? "encode-graph"
+        : message.type === "set-parameter" ? "encode-parameter"
+          : message.type === "dispose" ? "dispose" : "dispatch";
+    try {
+      if (message.type === "initialize") {
+        await this.initialize(message);
         return;
       }
-      const status = this.module._goho_web_dsp_set_parameter(
-        this.handle, node.pointer, parameter.pointer, message.value,
-      );
-      this.module._free(node.pointer);
-      this.module._free(parameter.pointer);
-      this.port.postMessage({ type: "parameter-set", requestId: message.requestId, status });
+      if (message.type === "dispose") {
+        this.dispose(message);
+        return;
+      }
+      if (!Number.isSafeInteger(message.requestId)) {
+        this.replyError(message, "validate-request", new TypeError("AudioWorklet request ID must be a safe integer."), "GOHO_INVALID_REQUEST_ID");
+        return;
+      }
+      if (this.activeRequestIds.has(message.requestId) || this.repliedRequestIds.has(message.requestId)) return;
+      if (!this.ready || this.disposed) {
+        this.replyError(message, "validate-state", new Error("GOHO AudioWorklet is not initialized or has been disposed."), "GOHO_WORKLET_NOT_READY");
+        return;
+      }
+      if (message.type === "apply-graph") this.applyGraph(message);
+      else if (message.type === "set-parameter") this.setParameter(message);
+      else this.replyError(message, "dispatch", new Error(`Unsupported AudioWorklet request: ${message.type}`), "GOHO_UNSUPPORTED_REQUEST");
+    } catch (error) {
+      this.replyError(message, error?.phase || phase, error, error?.code || "GOHO_WORKLET_ERROR");
+    }
+  }
+
+  async initialize(message) {
+    try {
+      if (this.disposed) throw new Error("This AudioWorklet instance has already been disposed.");
+      if (this.ready || this.module) throw new Error("GOHO AudioWorklet was initialized more than once.");
+      if (!(message.wasmBytes instanceof ArrayBuffer) || message.wasmBytes.byteLength === 0) {
+        throw new Error("Verified GOHO WASM bytes were not transferred to the AudioWorklet.");
+      }
+      if (message.buildCommit && message.buildCommit !== BUILD_COMMIT) {
+        throw new Error(`GOHO runtime version mismatch: expected ${message.buildCommit}, loaded ${BUILD_COMMIT}.`);
+      }
+      this.module = await createGohoWebDsp({ wasmBinary: new Uint8Array(message.wasmBytes) });
+      this.handle = this.module._goho_web_dsp_create(sampleRate);
+      const outputPointer = this.module._malloc(kWasmChunkFrames * 2 * Float32Array.BYTES_PER_ELEMENT);
+      if (!this.handle || !this.isValidHeapRange(outputPointer, kWasmChunkFrames * 2 * Float32Array.BYTES_PER_ELEMENT)) {
+        if (this.handle) this.module._goho_web_dsp_destroy(this.handle);
+        if (this.isValidHeapRange(outputPointer, kWasmChunkFrames * 2 * Float32Array.BYTES_PER_ELEMENT)) this.module._free(outputPointer);
+        this.handle = 0;
+        this.outputPointer = 0;
+        throw new Error("GOHO Web DSP runtime allocation failed.");
+      }
+      this.outputPointer = outputPointer;
+      this.ready = true;
+      this.postReply({
+        type: "ready",
+        requestId: Number.isSafeInteger(message.requestId) ? message.requestId : 0,
+        requestType: "initialize",
+        phase: "initialize",
+        abiVersion: this.module._goho_web_dsp_abi_version(),
+        buildCommit: BUILD_COMMIT
+      });
+    } catch (error) {
+      this.replyError(message, "initialize", error, "GOHO_WASM_INITIALIZE_FAILED");
+    }
+  }
+
+  isValidHeapRange(pointer, length) {
+    return Number.isSafeInteger(pointer) && pointer > 0
+      && Number.isSafeInteger(length) && length >= 0
+      && pointer + length <= (this.module?.HEAPU8?.byteLength ?? 0);
+  }
+
+  writeWasmBytes(bytes, request, phase) {
+    const pointer = this.module._malloc(bytes.byteLength);
+    if (!this.isValidHeapRange(pointer, bytes.byteLength)) {
+      if (Number.isSafeInteger(pointer) && pointer > 0) this.module._free(pointer);
+      const error = new Error("WASM input allocation failed or exceeded the current linear-memory bounds.");
+      error.code = "GOHO_WASM_INPUT_ALLOCATION_FAILED";
+      error.phase = phase;
+      throw error;
+    }
+    try {
+      this.module.HEAPU8.set(bytes, pointer);
+    } catch (error) {
+      this.module._free(pointer);
+      throw error;
+    }
+    return pointer;
+  }
+
+  applyGraph(message) {
+    if (typeof message.json !== "string") throw new TypeError("Graph Apply payload must be a JSON string.");
+    let bytes;
+    try { bytes = encodeUtf8(message.json, { maxBytes: kMaxGraphJsonBytes }); }
+    catch (error) {
+      error.phase = "encode-graph";
+      error.code = "GOHO_GRAPH_ENCODING_FAILED";
+      throw error;
+    }
+    let pointer = 0;
+    let status;
+    try {
+      pointer = this.writeWasmBytes(bytes, message, "write-graph");
+      try { status = this.module._goho_web_dsp_apply_graph(this.handle, pointer, bytes.byteLength); }
+      catch (error) {
+        error.phase = "apply-graph";
+        error.code = "GOHO_DSP_ABI_EXCEPTION";
+        throw error;
+      }
+    } finally {
+      if (pointer) this.module._free(pointer);
+    }
+    if (status !== 0) {
+      const error = new Error(`GOHO Graph Apply returned ABI status ${status}.`);
+      this.replyError(message, "apply-graph", error, status === -4 ? "GOHO_DSP_BUSY" : "GOHO_DSP_ABI_STATUS", status, status === -4);
       return;
     }
-    if (message.type === "dispose") {
-      if (this.handle) this.module._goho_web_dsp_destroy(this.handle);
-      if (this.outputPointer) this.module._free(this.outputPointer);
-      this.handle = 0;
-      this.outputPointer = 0;
-      this.ready = false;
-      this.disposed = true;
-      this.port.postMessage({ type: "disposed", requestId: message.requestId });
+    this.pendingConfirmations.push({ requestId: message.requestId, type: "graph-applied", requestType: message.type, phase: "block-edge" });
+    this.activeRequestIds.add(message.requestId);
+  }
+
+  setParameter(message) {
+    if (typeof message.nodeId !== "string" || typeof (message.protocolParameterKey ?? message.parameterId) !== "string"
+      || !Number.isFinite(message.value)) {
+      throw new TypeError("Parameter update requires string IDs and a finite numeric value.");
     }
+    const key = message.protocolParameterKey ?? message.parameterId;
+    let nodeBytes;
+    let keyBytes;
+    try {
+      nodeBytes = encodeUtf8(`${message.nodeId}\0`, { maxBytes: 256 });
+      keyBytes = encodeUtf8(`${key}\0`, { maxBytes: 256 });
+    } catch (error) {
+      error.phase = "encode-parameter";
+      error.code = "GOHO_PARAMETER_ENCODING_FAILED";
+      throw error;
+    }
+    let nodePointer = 0;
+    let keyPointer = 0;
+    let status;
+    try {
+      nodePointer = this.writeWasmBytes(nodeBytes, message, "write-parameter-node");
+      keyPointer = this.writeWasmBytes(keyBytes, message, "write-parameter-key");
+      try { status = this.module._goho_web_dsp_set_parameter(this.handle, nodePointer, keyPointer, message.value); }
+      catch (error) {
+        error.phase = "set-parameter";
+        error.code = "GOHO_DSP_ABI_EXCEPTION";
+        throw error;
+      }
+    } finally {
+      if (keyPointer) this.module._free(keyPointer);
+      if (nodePointer) this.module._free(nodePointer);
+    }
+    if (status !== 0) {
+      const error = new Error(`GOHO parameter update returned ABI status ${status}.`);
+      this.replyError(message, "set-parameter", error, status === -4 ? "GOHO_DSP_BUSY" : "GOHO_DSP_ABI_STATUS", status, status === -4);
+      return;
+    }
+    this.pendingConfirmations.push({ requestId: message.requestId, type: "parameter-set", requestType: message.type, phase: "block-edge" });
+    this.activeRequestIds.add(message.requestId);
+  }
+
+  completePendingConfirmations() {
+    for (const confirmation of this.pendingConfirmations.splice(0)) {
+      this.postReply({ ...confirmation, status: 0 });
+    }
+  }
+
+  failPendingConfirmations(error, code, status = null) {
+    const details = errorFields(error);
+    for (const pending of this.pendingConfirmations.splice(0)) {
+      this.activeRequestIds.delete(pending.requestId);
+      this.postReply({
+        type: "error",
+        requestId: pending.requestId,
+        requestType: pending.requestType,
+        phase: "process-block",
+        code,
+        status,
+        retryable: status === -4,
+        message: details.message,
+        stack: details.stack
+      });
+    }
+  }
+
+  releaseWasmResources() {
+    if (!this.module) return;
+    if (this.handle) {
+      try { this.module._goho_web_dsp_destroy(this.handle); } catch { /* Best-effort teardown. */ }
+    }
+    if (this.outputPointer) {
+      try { this.module._free(this.outputPointer); } catch { /* Best-effort teardown. */ }
+    }
+    this.handle = 0;
+    this.outputPointer = 0;
+    this.ready = false;
+  }
+
+  dispose(message) {
+    if (this.disposed) {
+      this.postReply({ type: "disposed", requestId: message.requestId, requestType: "dispose", phase: "dispose" });
+      return;
+    }
+    this.failPendingConfirmations(new Error("Request cancelled because the GOHO AudioWorklet was disposed."), "GOHO_REQUEST_CANCELLED");
+    this.releaseWasmResources();
+    this.metricBlocks = [];
+    this.disposed = true;
+    this.postReply({ type: "disposed", requestId: message.requestId, requestType: "dispose", phase: "dispose" });
+  }
+
+  reportMetricsAfterFailure(message, error) {
+    const details = errorFields(error);
+    this.port.postMessage({
+      type: "metrics",
+      state: "error",
+      message: details.message,
+      stack: details.stack,
+      requestId: Number.isSafeInteger(message?.requestId) ? message.requestId : null,
+      requestType: message?.type || "process",
+      phase: "process-block",
+      processErrors: this.processErrors,
+      activeInstances: this.ready ? 1 : 0,
+      wasmMemoryBytes: this.module?.HEAPU8?.buffer?.byteLength ?? null
+    });
   }
 
   process(_inputs, outputs) {
     if (this.disposed) return false;
     const channels = outputs[0] || [];
-    const frames = channels.length > 0 ? channels[0].length : 0;
-    if (!this.ready) {
-      for (const channel of channels) channel.fill(0);
+    const silence = () => { for (const channel of channels) channel.fill(0); };
+    if (!this.ready || this.fatalProcessError) {
+      silence();
       return true;
     }
 
     const callbackStartedAt = this.timer?.() ?? 0;
     let dspMs = 0;
-    let processFailed = false;
     let offset = 0;
-    while (offset < frames) {
-      const count = Math.min(kWasmChunkFrames, frames - offset);
-      const dspStartedAt = this.timer?.() ?? 0;
-      const status = this.module._goho_web_dsp_process(
-        this.handle, this.outputPointer, count,
-      );
-      if (this.timer) dspMs += this.timer() - dspStartedAt;
-      if (status !== 0) {
-        for (const channel of channels) channel.fill(0);
-        this.processErrors += 1;
-        processFailed = true;
-        break;
+    const frames = channels.length > 0 ? channels[0].length : 0;
+    if (frames <= 0) return true;
+    try {
+      while (offset < frames) {
+        const count = Math.min(kWasmChunkFrames, frames - offset);
+        const dspStartedAt = this.timer?.() ?? 0;
+        const status = this.module._goho_web_dsp_process(this.handle, this.outputPointer, count);
+        if (this.timer) dspMs += this.timer() - dspStartedAt;
+        if (status !== 0) {
+          const error = new Error(`GOHO audio processing returned ABI status ${status}.`);
+          this.processErrors += 1;
+          this.fatalProcessError = true;
+          silence();
+          this.failPendingConfirmations(error, "GOHO_DSP_PROCESS_FAILED", status);
+          this.reportMetricsAfterFailure(null, error);
+          return true;
+        }
+        const start = this.outputPointer >>> 2;
+        if (channels[0]) {
+          for (let frame = 0; frame < count; frame++) channels[0][offset + frame] = this.module.HEAPF32[start + frame * 2];
+        }
+        if (channels[1]) {
+          for (let frame = 0; frame < count; frame++) channels[1][offset + frame] = this.module.HEAPF32[start + frame * 2 + 1];
+        }
+        for (let channel = 2; channel < channels.length; channel++) channels[channel].fill(0, offset, offset + count);
+        offset += count;
       }
-      const start = this.outputPointer >>> 2;
-      if (channels[0]) {
-        for (let frame = 0; frame < count; frame++)
-          channels[0][offset + frame] = this.module.HEAPF32[start + frame * 2];
-      }
-      if (channels[1]) {
-        for (let frame = 0; frame < count; frame++)
-          channels[1][offset + frame] = this.module.HEAPF32[start + frame * 2 + 1];
-      }
-      for (let channel = 2; channel < channels.length; channel++)
-        channels[channel].fill(0, offset, offset + count);
-      offset += count;
+      this.completePendingConfirmations();
+      this.metricBlocks.push({
+        frames,
+        dspMs: this.timer ? dspMs : null,
+        workletMs: this.timer ? this.timer() - callbackStartedAt : null,
+        budgetMs: frames / sampleRate * 1000
+      });
+      if (this.metricBlocks.length >= kMetricsWindowBlocks) this.reportMetrics();
+    } catch (error) {
+      this.processErrors += 1;
+      this.fatalProcessError = true;
+      silence();
+      this.failPendingConfirmations(error, "GOHO_DSP_PROCESS_EXCEPTION");
+      this.reportMetricsAfterFailure(null, error);
     }
-    this.metricBlocks.push({
-      frames,
-      dspMs: this.timer ? dspMs : null,
-      workletMs: this.timer ? this.timer() - callbackStartedAt : null,
-      budgetMs: frames / sampleRate * 1000
-    });
-    if (processFailed || this.metricBlocks.length >= kMetricsWindowBlocks) this.reportMetrics();
     return true;
   }
 }

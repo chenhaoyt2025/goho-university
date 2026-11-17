@@ -20,7 +20,7 @@
   <button id="run">Run browser regression</button>
   <pre id="result" data-result="NOT RUN">NOT RUN</pre>
   <script type="module">
-    import { GohoAudioHost } from "../audio/audio-host.mjs?v=goho-online-003";
+    import { GohoAudioHost } from "../audio/audio-host.mjs?v=goho-online-004";
     import { addNode, createDefaultDraft, setParameter } from "../graph-model.mjs";
     import { createGohoDspGraphV1 } from "../hardware-config.mjs";
 
@@ -89,7 +89,11 @@
         await host.start({ patch: createGohoDspGraphV1(createDefaultDraft()) });
         if (host.context.state !== "running") throw new Error(`AudioContext state is ${host.context.state}.`);
         if (!host.runtime?.node) throw new Error("AudioWorklet node was not created.");
-        pass(`AudioContext running at ${host.context.sampleRate} Hz; GOHO WASM Worklet ready (${latestStatus.buildCommit || "build not reported"}).`);
+        pass(`WASM ready (${latestStatus.buildCommit || "build not reported"}); AudioContext ${host.context.state} at ${host.context.sampleRate} Hz.`);
+        if (latestStatus.graphApplied !== true || latestStatus.graphApplyPhase !== "block-edge") {
+          throw new Error(`Initial Graph Apply was not confirmed at a process block edge: ${JSON.stringify(latestStatus)}`);
+        }
+        pass(`Initial Graph Apply confirmed at ${latestStatus.graphApplyPhase} (ABI status ${latestStatus.graphApplyStatus}).`);
 
         let tap = analyzerFor(host.runtime);
         const startSignal = await measure(tap.analyser);
@@ -108,6 +112,7 @@
         let draft = addNode(createDefaultDraft(), "filter", "chain_a", "browser-filter");
         draft = addNode(draft, "reverb", "chain_a", "browser-reverb");
         await updateGraph(draft);
+        pass(`Updated Graph Apply confirmed at ${latestStatus.graphApplyPhase || "unknown phase"} (ABI status ${latestStatus.graphApplyStatus ?? "unknown"}).`);
         await set("browser-filter", "cutoff_hz", 80);
         const filteredLow = await measure(tap.analyser);
         await set("browser-filter", "cutoff_hz", 6000);
@@ -155,7 +160,7 @@
         log("PASS  Browser regression complete. Check the browser Console for any unrelated errors.");
       } catch (error) {
         output.dataset.result = "FAIL";
-        fail(error?.stack || String(error));
+        fail(`${error?.stack || String(error)}\nLatest audio state: ${JSON.stringify(latestStatus)}`);
         try { await host?.stop(); } catch (stopError) { log(`CLEANUP ERROR  ${stopError}`); }
         button.disabled = false;
       }

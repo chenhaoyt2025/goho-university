@@ -21,7 +21,7 @@ import { createWebPatch, parseWebPatch, restoreDraftFromWebPatch } from "./web-p
 import { GraphProtocolClient, WebUSBTransport } from "./webusb-client.mjs";
 import { loadGohoModuleCatalog } from "./catalog-loader.mjs";
 
-const appVersion = new URL(import.meta.url).searchParams.get("v") || "goho-online-003";
+const appVersion = new URL(import.meta.url).searchParams.get("v") || "goho-online-004";
 const audioHostUrl = new URL("./audio/audio-host.mjs", import.meta.url);
 audioHostUrl.searchParams.set("v", appVersion);
 const { AudioHandoffPendingError, GohoAudioHost, inspectAudioHandoff } = await import(audioHostUrl.href);
@@ -359,26 +359,24 @@ function renderAudioStatus(status) {
     && latestAudioStatus.previousGraphActive && status.graphApplied !== true) {
     status = { ...status, state: "incompatible", reason: latestAudioStatus.reason, previousGraphActive: true };
   }
-  latestAudioStatus = { ...latestAudioStatus, ...status };
-  if (status.state === "starting") {
-    for (const key of ["blockFrames", "quantumFramesMin", "quantumFramesMax", "dspMeanMs", "dspP95Ms", "dspP99Ms", "dspMaxMs", "budgetMs", "processErrors", "wasmMemoryBytes"]) {
+  if (status.state === "starting") latestAudioStatus = { state: "starting", contextState: "starting", ...status };
+  else if (status.state === "stopped") latestAudioStatus = { state: "stopped", contextState: "closed", ...status };
+  else latestAudioStatus = { ...latestAudioStatus, ...status };
+  if (status.graphApplied === true) {
+    latestAudioStatus.graphUpdatePending = false;
+    for (const key of ["reason", "message", "previousGraphActive", "requestId", "requestType", "phase", "code", "status", "stack", "remoteWorkletStack"]) {
       delete latestAudioStatus[key];
     }
   }
-  if (status.graphApplied === true) {
-    latestAudioStatus.graphUpdatePending = false;
-    delete latestAudioStatus.reason;
-    delete latestAudioStatus.previousGraphActive;
-  }
   if (status.state === "incompatible") latestAudioStatus.graphUpdatePending = false;
   if (status.state === "error" || status.state === "incompatible") {
-    recordAudioDiagnosticEvent(status.state, status.reason || status.message || "");
+    recordAudioDiagnosticEvent(status.state, status.reason || status.message || "", status);
   }
   if (Number.isFinite(status.processErrors) && status.processErrors > previousErrors) {
-    recordAudioDiagnosticEvent("dsp-process-error", `Total processing errors: ${status.processErrors}`);
+    recordAudioDiagnosticEvent("dsp-process-error", `Total processing errors: ${status.processErrors}`, status);
   }
   const current = latestAudioStatus;
-  const contextState = audioHost.context?.state || (current.sampleRate ? "closed" : "not created");
+  const contextState = audioHost.context?.state || current.contextState || (current.sampleRate ? "closed" : "not created");
   const formatMs = (value) => Number.isFinite(value) ? `${Number(value).toFixed(3)} ms` : "—";
   $("#audioContextState").textContent = contextState;
   const metrics = {
@@ -414,7 +412,8 @@ function renderAudioStatus(status) {
     $("#stopAudio").disabled = true;
   } else if (current.state === "error") {
     $("#audioState").textContent = "AUDIO ERROR";
-    $("#audioDetails").textContent = current.reason || current.message || "GOHO DSP runtime failed.";
+    const requestDetails = [current.requestType, current.phase, current.code].filter(Boolean).join(" · ");
+    $("#audioDetails").textContent = `${current.reason || current.message || "GOHO DSP runtime failed."}${requestDetails ? ` · ${requestDetails}` : ""}`;
     $("#startAudio").disabled = audioHost.started || mode === "hardware" || !audioHandoff.ready;
     $("#stopAudio").disabled = !audioHost.started;
   } else if (current.state === "incompatible") {
@@ -486,8 +485,19 @@ function showToast(message) {
   toastTimer = setTimeout(() => toast.classList.remove("is-visible"), 3600);
 }
 
-function recordAudioDiagnosticEvent(state, message) {
-  audioDiagnosticEvents.push({ at: new Date().toISOString(), state, message });
+function recordAudioDiagnosticEvent(state, message, details = {}) {
+  const { requestId, requestType, phase, code, status, retryable, stack, remoteWorkletStack } = details;
+  audioDiagnosticEvents.push({
+    at: new Date().toISOString(), state, message,
+    request_id: requestId ?? null,
+    request_type: requestType ?? null,
+    phase: phase ?? null,
+    code: code ?? null,
+    status: status ?? null,
+    retryable: retryable ?? false,
+    stack: stack || null,
+    remote_worklet_stack: remoteWorkletStack || null
+  });
   if (audioDiagnosticEvents.length > 20) audioDiagnosticEvents.shift();
 }
 
@@ -893,7 +903,7 @@ $("#downloadAudioDiagnostics").addEventListener("click", () => {
     },
     audio: {
       started: audioHost.started,
-      context_state: context?.state || latestAudioStatus.sampleRate && "closed" || "not created",
+      context_state: context?.state || latestAudioStatus.contextState || (latestAudioStatus.sampleRate ? "closed" : "not created"),
       ...latestAudioStatus
     },
     graph: {
