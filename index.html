@@ -11,6 +11,7 @@
     <link rel="icon" type="image/svg+xml" href="./assets/images/goho-cat-red.svg?v=2" />
     <link rel="apple-touch-icon" href="./assets/images/goho-cat.png" />
     <link rel="stylesheet" href="./styles.css?v=0.17.28" />
+    <link rel="stylesheet" href="./panel-layout.css?v=3" />
     <script type="importmap">
       {
         "imports": {
@@ -60,6 +61,9 @@
 
       <button class="fullscreen-toggle" id="fullscreenToggle" type="button" aria-label="进入全屏" aria-pressed="false" title="全屏">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" /></svg>
+      </button>
+      <button class="fullscreen-toggle panel-layout-toggle" id="panelLayoutToggle" type="button" aria-label="打开 Eurorack 面板布局器" title="面板布局">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M7 7h10M7 17h10M9 7v10m6-10v10"/><circle cx="9" cy="11" r="1.3"/><circle cx="15" cy="14" r="1.3"/></svg>
       </button>
       <aside class="mini-map-frame" id="miniMapFrame" aria-label="3D star map">
         <div class="mini-map-heading"><span>3D MAP</span><span id="miniMapReadout">LOCAL SYSTEM</span></div>
@@ -412,6 +416,67 @@
         </button>
       </aside>
 
+      <section class="panel-layout-editor" id="panelLayoutEditor" role="dialog" aria-modal="true" aria-labelledby="panelLayoutTitle" hidden>
+        <header class="panel-editor-header">
+          <div class="panel-editor-brand">
+            <span class="panel-editor-brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4zM8 5v14M16 5v14M4 10h16M4 15h16"/></svg></span>
+            <div><h2 id="panelLayoutTitle">PANEL LAB</h2><span>EURORACK LAYOUT</span></div>
+          </div>
+          <div class="panel-editor-formats" role="group" aria-label="面板规格">
+            <button type="button" class="is-active" data-panel-format="3u" aria-pressed="true">3U</button>
+            <button type="button" data-panel-format="1u" aria-pressed="false">1U</button>
+          </div>
+          <div class="panel-editor-width-control">
+            <label for="panelWidthInput">WIDTH</label>
+            <input id="panelWidthInput" type="range" min="4" max="84" step="2" value="42" />
+            <output id="panelWidthValue">42 HP</output>
+          </div>
+          <button class="panel-editor-close" id="panelLayoutClose" type="button" aria-label="关闭面板布局器" title="关闭">×</button>
+        </header>
+        <div class="panel-editor-workspace">
+          <aside class="panel-editor-library" aria-label="面板元件">
+            <div class="panel-editor-side-heading"><span>COMPONENTS</span><small>DRAG / TAP</small></div>
+            <div class="panel-component-list" id="panelComponentList"></div>
+            <div class="panel-library-note"><i></i><span>按 HP 网格吸附 · 自动保存到本机</span></div>
+          </aside>
+          <section class="panel-editor-canvas-area" aria-label="面板画布">
+            <div class="panel-canvas-toolbar">
+              <div><span class="panel-live-dot"></span><span id="panelCanvasFormat">3U FACEPLATE</span><span class="panel-toolbar-divider">/</span><span id="panelCanvasSize">42 HP</span></div>
+              <div class="panel-canvas-actions">
+                <select id="panelThemeSelect" aria-label="整体风格" title="切换面板风格">
+                  <option value="black-gold">黑金 · NOIR</option><option value="mutable">MUTABLE · 彩色</option><option value="maximal">缤纷 · MAXIMAL</option><option value="neon">现代 · NEON</option><option value="cartoon">卡通 · TOY</option><option value="pastel">甜品色 · PASTEL</option>
+                </select>
+                <button id="panelBoundsToggle" type="button" title="显示或隐藏元件占用边框" aria-label="切换元件占用边框" aria-pressed="false">BOUNDS</button>
+                <button id="panelUndoButton" type="button" title="撤销上一步" aria-label="撤销">↶</button>
+                <button id="panelClearButton" type="button" title="清空当前画板">CLEAR</button>
+                <button id="panelExportButton" type="button" title="导出 SVG">EXPORT SVG</button>
+              </div>
+            </div>
+            <div class="panel-board-viewport" id="panelBoardViewport">
+              <div class="panel-board-zoom" id="panelBoardZoom"><div class="panel-board" id="panelBoard" data-format="3u" aria-label="可布局的 Eurorack 面板"></div></div>
+            </div>
+            <div class="panel-canvas-footer"><span id="panelCanvasHint">拖入元件开始布局</span><div class="panel-zoom-control"><button id="panelZoomOut" type="button" aria-label="缩小画板">−</button><input id="panelZoomInput" type="range" min="50" max="200" step="10" value="100" aria-label="画板缩放"/><output id="panelZoomValue">100%</output><button id="panelZoomIn" type="button" aria-label="放大画板">+</button><span>1 HP = 5.08 mm</span></div></div>
+          </section>
+          <aside class="panel-editor-inspector" aria-label="选中元件信息">
+            <div class="panel-editor-side-heading"><span>INSPECTOR</span><small id="panelSelectionIndex">—</small></div>
+            <div class="panel-inspector-empty" id="panelInspectorEmpty"><span class="panel-crosshair">＋</span><span>选择画布中的元件</span></div>
+            <div class="panel-inspector-content" id="panelInspectorContent" hidden>
+              <div class="panel-inspector-preview" id="panelInspectorPreview"></div>
+              <strong id="panelInspectorName">—</strong>
+              <span id="panelInspectorDimensions">—</span>
+              <div class="panel-inspector-position"><span>HP</span><b id="panelInspectorX">—</b><span>Y</span><b id="panelInspectorY">—</b></div>
+              <div class="panel-custom-size" id="panelCustomSize" hidden>
+                <label>WIDTH <span>HP</span><input id="panelPartWidthInput" type="number" min="1" max="84" step="0.5" /></label>
+                <label>LENGTH <span>mm</span><input id="panelPartHeightInput" type="number" min="5" max="120" step="1" /></label>
+                <label class="panel-part-theme-label">COMPONENT STYLE<select id="panelPartThemeSelect" aria-label="当前元件风格"><option value="black-gold">黑金 · NOIR</option><option value="mutable">MUTABLE · 彩色</option><option value="maximal">缤纷 · MAXIMAL</option><option value="neon">现代 · NEON</option><option value="cartoon">卡通 · TOY</option><option value="pastel">甜品色 · PASTEL</option></select></label>
+              </div>
+              <button id="panelDeletePartButton" type="button">REMOVE COMPONENT</button>
+            </div>
+            <div class="panel-inspector-footer"><span>LAYOUT</span><span>LOCAL DRAFT</span></div>
+          </aside>
+        </div>
+      </section>
+
       <div class="horizon-tools" aria-label="Navigation placeholders">
         <button type="button" aria-label="Reserved visual control"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8 14 9l6.2 2-6.2 2-2 6.2L10 13l-6.2-2L10 9l2-6.2Z"/><circle cx="19.5" cy="19.5" r="1.2"/></svg></button>
         <button type="button" aria-label="Reserved visual control"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="m14.8 9.2-2 5.6-5.6 2 2-5.6 5.6-2Z"/></svg></button>
@@ -426,5 +491,6 @@
     </div>
     <script src="./app.js?v=0.18.39" type="module"></script>
     <script src="./chat.js?v=3" type="module"></script>
+    <script src="./panel-layout.js?v=3" type="module"></script>
   </body>
 </html>
