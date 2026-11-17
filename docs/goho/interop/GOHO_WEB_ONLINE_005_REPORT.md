@@ -58,6 +58,6 @@ Open `http://127.0.0.1:8765/lab/graph-prototype/tests/start-audio-browser.html`,
 
 ## Git
 
-- Commit: recorded after final verification.
+- Implementation commit: `c508f69927fbc3736df99b8b9bd266f98eb47dc5`.
 - Branch: `feature/goho-next019-webusb-graph-prototype`.
 - Production deployment: not performed.
