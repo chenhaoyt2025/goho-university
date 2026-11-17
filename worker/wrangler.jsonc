@@ -1,0 +1,33 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "goho-party-api",
+  "main": "src/infra.ts",
+  "compatibility_date": "2026-11-15",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "observability": { "enabled": true },
+  "vars": {
+    "GOHO_ENV": "TEST"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "goho-party-test-db",
+      "database_id": "dd4cdb70-4837-4164-82e8-2c94bca13b07",
+      "migrations_dir": "infra_migrations"
+    }
+  ],
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["RoomHub"] },
+    { "tag": "v2", "new_sqlite_classes": ["CatClashRoom"] }
+  ],
+  "durable_objects": {
+    "bindings": [
+      { "name": "ROOMS", "class_name": "RoomHub" },
+      { "name": "CAT_CLASH", "class_name": "CatClashRoom" }
+    ]
+  },
+  "r2_buckets": [
+    { "binding": "ASSETS", "bucket_name": "goho-party-test-assets" }
+  ]
+}
