@@ -2896,7 +2896,7 @@ function audioScopeXytConfig() {
 async function ensureAudioScopeXyt() {
   configureAudioScopeXytControls();
   if (!audioScopeXytLoad) {
-    audioScopeXytLoad = import('./audio-scope-xyt.js?v=0.18.45')
+    audioScopeXytLoad = import('./audio-scope-xyt.js?v=0.18.46')
       .then(({ AudioScopeXyt }) => {
         audioScopeXyt = new AudioScopeXyt(audioScopeXytCanvas);
         audioScopeXyt.setConfig(audioScopeXytConfig());
@@ -3236,7 +3236,10 @@ function drawAudioScopeFrame(time) {
       time: time / 1000,
       config: { ...audioScopeXytConfig(), mono: String(audioScopeInputMode).startsWith('MONO'), gain: audioScopeDisplayGain },
     };
-    const drawXyt = (renderer) => renderer.render(rendererConfig);
+    const drawXyt = (renderer) => {
+      renderer.render(rendererConfig);
+      if (renderer.shaderError) audioScopeState.textContent = 'XYT GPU FALLBACK';
+    };
     const showXytError = (error) => {
       audioScopeXytFailed = true;
       audioScopeState.textContent = `XYT ERROR · ${error.message || error}`;

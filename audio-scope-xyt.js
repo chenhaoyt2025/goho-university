@@ -11,7 +11,7 @@ const OSCILLATOR_ID = { sine: 0, triangle: 1, saw: 2, square: 3, complex: 4, pm:
 const clamp = (value, lo, hi) => Math.min(hi, Math.max(lo, Number.isFinite(value) ? value : 0));
 
 const VERTEX_SHADER = `
-in vec3 position;
+// ShaderMaterial injects the built-in position attribute in its GLSL prefix.
 uniform sampler2D uHistory;
 uniform sampler2D uMetrics;
 uniform int uHead;
@@ -182,6 +182,13 @@ export class AudioScopeXyt {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.setClearColor('#050505', 1);
+    this.shaderError = '';
+    this.renderer.debug.onShaderError = (gl, program, vertexShader, fragmentShader) => {
+      const details = [gl.getProgramInfoLog(program), gl.getShaderInfoLog(vertexShader), gl.getShaderInfoLog(fragmentShader)]
+        .filter(Boolean).join(' | ');
+      this.shaderError = details || 'WebGL shader compilation failed';
+      console.error('USB Audio XYT shader failed:', this.shaderError);
+    };
     this.geometry = this.createLineGeometry();
     this.material = new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3,
@@ -197,10 +204,29 @@ export class AudioScopeXyt {
     this.lines = new THREE.LineSegments(this.geometry, this.material);
     this.lines.frustumCulled = false;
     this.scene.add(this.lines);
-    this.orbitGrid = new THREE.GridHelper(3.4, 24, 0x3a3a3a, 0x1b1b1b);
+    this.orbitGrid = new THREE.GridHelper(3.4, 24, 0x707070, 0x303030);
     this.orbitGrid.material.transparent = true;
-    this.orbitGrid.material.opacity = 0.2;
+    this.orbitGrid.material.opacity = 0.42;
     this.scene.add(this.orbitGrid);
+
+    const fallbackVertexCount = ROWS * (POINTS - 1) * 2;
+    this.fallbackPositions = new Float32Array(fallbackVertexCount * 3);
+    this.fallbackColors = new Float32Array(fallbackVertexCount * 3);
+    this.fallbackGeometry = new THREE.BufferGeometry();
+    this.fallbackPositionAttribute = new THREE.BufferAttribute(this.fallbackPositions, 3).setUsage(THREE.DynamicDrawUsage);
+    this.fallbackColorAttribute = new THREE.BufferAttribute(this.fallbackColors, 3).setUsage(THREE.DynamicDrawUsage);
+    this.fallbackGeometry.setAttribute('position', this.fallbackPositionAttribute);
+    this.fallbackGeometry.setAttribute('color', this.fallbackColorAttribute);
+    this.fallbackGeometry.setDrawRange(0, 0);
+    this.fallbackGeometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0), 8);
+    this.fallbackMaterial = new THREE.LineBasicMaterial({
+      color: 0xffffff, vertexColors: true, transparent: true, opacity: 0.8,
+      depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
+    });
+    this.fallbackLines = new THREE.LineSegments(this.fallbackGeometry, this.fallbackMaterial);
+    this.fallbackLines.frustumCulled = false;
+    this.fallbackLines.visible = false;
+    this.scene.add(this.fallbackLines);
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.07;
@@ -311,6 +337,34 @@ export class AudioScopeXyt {
     this.lastCapture = now;
   }
 
+  updateFallbackGeometry() {
+    let vertex = 0;
+    for (let age = 0; age < this.historyCount; age += 1) {
+      const row = (this.head - age + ROWS * 2) % ROWS;
+      const ageRatio = age / Math.max(ROWS - 1, 1);
+      const depth = 1.3 - ageRatio * 2.6;
+      const brightness = 0.18 + (1 - ageRatio) * 0.72;
+      for (let point = 0; point < POINTS - 1; point += 1) {
+        for (let endpoint = 0; endpoint < 2; endpoint += 1) {
+          const samplePoint = point + endpoint;
+          const sampleOffset = (row * POINTS + samplePoint) * 4;
+          const outputOffset = vertex * 3;
+          this.fallbackPositions[outputOffset] = this.historyData[sampleOffset];
+          this.fallbackPositions[outputOffset + 1] = this.historyData[sampleOffset + 1];
+          this.fallbackPositions[outputOffset + 2] = depth + (samplePoint / (POINTS - 1) - 0.5) * 0.22;
+          const level = Math.min(1, brightness + (Math.abs(this.historyData[sampleOffset]) + Math.abs(this.historyData[sampleOffset + 1])) * 0.2);
+          this.fallbackColors[outputOffset] = level;
+          this.fallbackColors[outputOffset + 1] = level;
+          this.fallbackColors[outputOffset + 2] = level;
+          vertex += 1;
+        }
+      }
+    }
+    this.fallbackGeometry.setDrawRange(0, vertex);
+    this.fallbackPositionAttribute.needsUpdate = true;
+    this.fallbackColorAttribute.needsUpdate = true;
+  }
+
   render({ left, right, frequencyLeft, frequencyRight, aux, time = 0, config = {} }) {
     this.setConfig({ ...config, mono: Boolean(config.mono) });
     if (!left?.length || !right?.length || !frequencyLeft?.length) return;
@@ -323,6 +377,12 @@ export class AudioScopeXyt {
       ['rotation', 'kaleidoscope', 'tile'].includes(this.config.symmetry) ? clamp(Number(this.config.symmetryCount) || 4, 2, 6) : 2;
     this.controls.update();
     this.renderer.render(this.scene, this.camera);
+    if (this.shaderError) {
+      this.lines.visible = false;
+      this.fallbackLines.visible = true;
+      this.updateFallbackGeometry();
+      this.renderer.render(this.scene, this.camera);
+    }
   }
 
   clear() {
@@ -332,7 +392,9 @@ export class AudioScopeXyt {
     this.metricData.fill(0);
     this.historyTexture.needsUpdate = true;
     this.metricTexture.needsUpdate = true;
+    this.fallbackGeometry.setDrawRange(0, 0);
     this.renderer.clear(true, true, true);
+    this.renderer.render(this.scene, this.camera);
   }
 
   dispose() {
@@ -340,6 +402,8 @@ export class AudioScopeXyt {
     this.controls.dispose();
     this.geometry.dispose();
     this.material.dispose();
+    this.fallbackGeometry.dispose();
+    this.fallbackMaterial.dispose();
     this.historyTexture.dispose();
     this.metricTexture.dispose();
     this.renderer.dispose();
