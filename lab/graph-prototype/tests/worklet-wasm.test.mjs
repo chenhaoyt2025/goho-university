@@ -1,8 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { addNode, createDefaultDraft, moveNode, removeNode, setParameter as setDraftParameter } from "../graph-model.mjs";
 import { createGohoDspGraphV1 } from "../hardware-config.mjs";
+import { analyzePcmFrequency, isStableFrequency } from "../audio/pcm-analysis.mjs";
 
 const wasmBuffer = await readFile(new URL("../../../docs/goho/interop/artifacts/goho_web_dsp.wasm", import.meta.url));
 const wasmBytes = wasmBuffer.buffer.slice(wasmBuffer.byteOffset, wasmBuffer.byteOffset + wasmBuffer.byteLength);
@@ -10,12 +12,14 @@ const wasmBytes = wasmBuffer.buffer.slice(wasmBuffer.byteOffset, wasmBuffer.byte
 class TestPort {
   listeners = new Set();
   messages = [];
+  transfers = [];
   onmessage = null;
   addEventListener(type, listener) { if (type === "message") this.listeners.add(listener); }
   removeEventListener(type, listener) { if (type === "message") this.listeners.delete(listener); }
   start() {}
-  postMessage(message) {
+  postMessage(message, transfer = []) {
     this.messages.push(message);
+    this.transfers.push({ message, transfer });
     const event = { data: message };
     for (const listener of this.listeners) listener(event);
   }
@@ -40,6 +44,18 @@ function countPositiveCrossings(samples) {
   let count = 0;
   for (let i = 1; i < samples.length; i += 1) if (samples[i - 1] <= 0 && samples[i] > 0) count += 1;
   return count;
+}
+
+function legacyRollingAnalyserEstimate(windows, sampleRate) {
+  let crossings = 0;
+  let sampleCount = 0;
+  for (const samples of windows) {
+    for (let index = 1; index < samples.length; index += 1) {
+      if (samples[index - 1] <= 0 && samples[index] > 0) crossings += 1;
+    }
+    sampleCount += samples.length;
+  }
+  return crossings * sampleRate / sampleCount;
 }
 
 test("GOHO WASM renders audio and applies real graph and parameter changes through the worklet protocol", async () => {
@@ -92,13 +108,23 @@ test("GOHO WASM renders audio and applies real graph and parameter changes throu
       renderBlock(); // Graph Apply is acknowledged only after GOHO processes a block edge.
       return { graph, requestId: id, ack: await ack };
     }
-    async function setParameter(nodeId, parameterId, value) {
+    async function setParameter(nodeId, parameterId, value, options = {}) {
       const id = requestId++;
       const ack = responseFor(processor.port, (message) => message.type === "parameter-set" && message.requestId === id);
-      processor.port.onmessage({ data: { type: "set-parameter", requestId: id, nodeId, protocolParameterKey: parameterId, value } });
+      processor.port.onmessage({ data: { type: "set-parameter", requestId: id, nodeId, protocolParameterKey: parameterId, value, ...options } });
       renderBlock(); // Parameter updates share the ABI's block-edge activation contract.
-      return ack;
+      return await ack;
     }
+    async function capturePcm(sampleCount) {
+      const id = requestId++;
+      const captured = responseFor(processor.port, (message) => message.type === "pcm-captured" && message.requestId === id);
+      processor.port.onmessage({ data: { type: "capture-pcm", requestId: id, sampleCount } });
+      while (!processor.port.messages.some((message) => message.type === "pcm-captured" && message.requestId === id)) renderBlock();
+      return await captured;
+    }
+
+    const invalidCapture = await command("capture-pcm", { sampleCount: 16385 }, "error");
+    assert.equal(invalidCapture.code, "GOHO_INVALID_PCM_CAPTURE");
 
     let draft = createDefaultDraft();
     const initialGraph = await applyGraph(draft);
@@ -119,12 +145,90 @@ test("GOHO WASM renders audio and applies real graph and parameter changes throu
     const at220 = renderMany(32);
     assert.ok(at220.some((sample) => Math.abs(sample) > 0.01), "GOHO DSP must emit nonzero OSC samples");
     const crossings220 = countPositiveCrossings(at220);
+    const preUpdate = await capturePcm(8192);
+    const preMeasure = analyzePcmFrequency(preUpdate.pcm, preUpdate.sampleRate);
+    assert.equal(preUpdate.sampleCount, 8192);
+    assert.equal(preUpdate.lastAppliedGraphRequestId, initialGraph.requestId);
+    assert.ok(Math.abs(preMeasure.frequencyHz - 220) <= 2, `pre-update PCM frequency ${preMeasure.frequencyHz} Hz`);
+    assert.equal(processor.port.messages.filter((message) => message.type === "pcm-captured").length, 1,
+      "PCM is transferred once per explicitly requested capture, not once per audio block");
 
-    assert.equal((await setParameter("osc-main", "frequency_hz", 440)).status, 0);
-    renderBlock(); // Activate the staged parameter change at a processing boundary.
+    const priorRollingSamples = renderMany(128);
+    const to440 = await setParameter("osc-main", "frequency_hz", 440, { captureTransitionBlock: true });
+    assert.equal(to440.status, 0);
+    assert.equal(to440.phase, "block-edge");
+    assert.equal(to440.transitionPcmFrames, 128);
+    assert.ok(to440.transitionPcm instanceof Float32Array);
+    const transitionMeasure = analyzePcmFrequency(to440.transitionPcm, to440.sampleRate);
+    assert.equal(transitionMeasure.sampleCount, 128);
+    assert.equal(to440.lastAppliedParameterRequestId, to440.requestId);
+    const oldTimeline = priorRollingSamples.concat(Array.from(to440.transitionPcm));
+    const legacyWindows = [];
+    const appendBlocks = (count) => {
+      for (let index = 0; index < count; index += 1) oldTimeline.push(...renderBlock().left);
+      legacyWindows.push(Float32Array.from(oldTimeline.slice(-16384)));
+    };
+    appendBlocks(68); // The old browser test first sampled after about 180 ms.
+    appendBlocks(15); // It then sampled two more overlapping rolling windows 40 ms apart.
+    appendBlocks(15);
+    const legacyTransitionEstimate = legacyRollingAnalyserEstimate(legacyWindows, 48000);
+    assert.ok(legacyTransitionEstimate < 440 - 20, `the old rolling-window metric should include pre-update samples (${legacyTransitionEstimate} Hz)`);
     const at440 = renderMany(32);
     const crossings440 = countPositiveCrossings(at440);
     assert.ok(crossings440 > crossings220 * 1.7, `frequency update should change measured crossings (${crossings220} -> ${crossings440})`);
+    const settled440 = [];
+    const settledCaptures = [];
+    for (let index = 0; index < 3; index += 1) {
+      const capture = await capturePcm(8192);
+      settledCaptures.push(capture);
+      settled440.push(analyzePcmFrequency(capture.pcm, capture.sampleRate));
+      assert.equal(capture.lastAppliedParameterRequestId, to440.requestId);
+    }
+    assert.ok(isStableFrequency(settled440, 440, 2), `stable 440 Hz windows: ${settled440.map((item) => item.frequencyHz).join(", ")}`);
+    const to220 = await setParameter("osc-main", "frequency_hz", 220, { captureTransitionBlock: true });
+    assert.equal(to220.lastAppliedParameterRequestId, to220.requestId);
+    assert.equal(to220.transitionPcmFrames, 128);
+    const settled220 = [];
+    const settled220Captures = [];
+    for (let index = 0; index < 3; index += 1) {
+      const capture = await capturePcm(8192);
+      settled220Captures.push(capture);
+      settled220.push(analyzePcmFrequency(capture.pcm, 48000));
+    }
+    assert.ok(isStableFrequency(settled220, 220, 2), `stable 220 Hz windows: ${settled220.map((item) => item.frequencyHz).join(", ")}`);
+    const rapid330 = await setParameter("osc-main", "frequency_hz", 330);
+    const rapid440 = await setParameter("osc-main", "frequency_hz", 440);
+    assert.ok(rapid440.requestId > rapid330.requestId);
+    assert.equal(rapid440.lastAppliedParameterRequestId, rapid440.requestId);
+    const rapidPcm = await capturePcm(8192);
+    const rapidMeasure = analyzePcmFrequency(rapidPcm.pcm, rapidPcm.sampleRate);
+    assert.ok(Math.abs(rapidMeasure.frequencyHz - 440) <= 2, `latest rapid update frequency ${rapidMeasure.frequencyHz} Hz`);
+    assert.equal(processor.port.messages.filter((message) => message.type === "pcm-captured").length, 8,
+      "PCM transfers occur only for the eight explicit captures in this test");
+    const capturedReplies = processor.port.transfers.filter((entry) => entry.message.type === "pcm-captured");
+    assert.equal(capturedReplies.length, 8);
+    assert.ok(capturedReplies.every((entry) => entry.transfer.length === 1 && entry.transfer[0] === entry.message.pcm.buffer),
+      "each bounded PCM window transfers its backing ArrayBuffer once");
+    if (process.env.GOHO_PCM_DIAGNOSTICS === "1") {
+      const evidence = (capture, analysis) => ({
+        sampleCount: capture.sampleCount,
+        sampleRate: capture.sampleRate,
+        frequencyHz: analysis.frequencyHz,
+        rms: analysis.rms,
+        positiveCrossings: analysis.positiveCrossings,
+        sha256: createHash("sha256").update(Buffer.from(capture.pcm.buffer, capture.pcm.byteOffset, capture.pcm.byteLength)).digest("hex"),
+        first8: Array.from(capture.pcm.slice(0, 8))
+      });
+      process.stdout.write("GOHO_PCM_EVIDENCE " + JSON.stringify({
+        pre220: evidence(preUpdate, preMeasure),
+        legacyOverlappingWindowEstimateHz: legacyTransitionEstimate,
+        transitionBlock440: evidence({ sampleCount: to440.transitionPcm.length, sampleRate: to440.sampleRate, pcm: to440.transitionPcm }, transitionMeasure),
+        stable440: settledCaptures.map((capture, index) => evidence(capture, settled440[index])),
+        transitionBlock220: evidence({ sampleCount: to220.transitionPcm.length, sampleRate: to220.sampleRate, pcm: to220.transitionPcm }, analyzePcmFrequency(to220.transitionPcm, to220.sampleRate)),
+        stable220: settled220Captures.map((capture, index) => evidence(capture, settled220[index])),
+        rapid440: evidence(rapidPcm, rapidMeasure)
+      }) + "\n");
+    }
     const stereo = renderBlock();
     assert.deepEqual(stereo.left, stereo.right, "mono graph output is duplicated to stereo");
 

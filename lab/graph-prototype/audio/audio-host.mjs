@@ -257,7 +257,9 @@ export class GohoAudioHost {
 
   updatePatch(patch) { return this.runtime?.updatePatch?.(patch); }
 
-  setParameter(nodeId, parameterId, value) { return this.runtime?.setParameter?.(nodeId, parameterId, value); }
+  setParameter(nodeId, parameterId, value, options) { return this.runtime?.setParameter?.(nodeId, parameterId, value, options); }
+
+  capturePcm(sampleCount = 8192) { return this.runtime?.capturePcm?.(sampleCount); }
 
   async stop() {
     const runtime = this.runtime;

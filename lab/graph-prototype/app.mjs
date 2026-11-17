@@ -21,7 +21,7 @@ import { createWebPatch, parseWebPatch, restoreDraftFromWebPatch } from "./web-p
 import { GraphProtocolClient, WebUSBTransport } from "./webusb-client.mjs";
 import { loadGohoModuleCatalog } from "./catalog-loader.mjs";
 
-const appVersion = new URL(import.meta.url).searchParams.get("v") || "goho-web-online-005";
+const appVersion = new URL(import.meta.url).searchParams.get("v") || "goho-web-online-006";
 const audioHostUrl = new URL("./audio/audio-host.mjs", import.meta.url);
 audioHostUrl.searchParams.set("v", appVersion);
 const { AudioHandoffPendingError, GohoAudioHost, inspectAudioHandoff } = await import(audioHostUrl.href);

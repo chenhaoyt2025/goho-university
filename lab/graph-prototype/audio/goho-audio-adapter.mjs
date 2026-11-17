@@ -20,6 +20,7 @@ function workletError(message, defaults = {}) {
 function requestPhase(type) {
   if (type === "apply-graph") return "waiting-for-block-edge";
   if (type === "set-parameter") return "waiting-for-block-edge";
+  if (type === "capture-pcm") return "waiting-for-audio-blocks";
   return type;
 }
 
@@ -45,7 +46,7 @@ export async function createGohoAudioRuntime(context, { manifest, wasmBytes, was
   let latestPatch = null;
   let graphPumpRunning = false;
   let graphPumpPromise = Promise.resolve();
-  const revision = new URL(import.meta.url).searchParams.get("v") || "goho-web-online-005";
+  const revision = new URL(import.meta.url).searchParams.get("v") || "goho-web-online-006";
 
   function emitDiagnostic(eventName, details = {}) {
     try {
@@ -387,9 +388,9 @@ export async function createGohoAudioRuntime(context, { manifest, wasmBytes, was
       while (entry.dirty && !disposed) {
         const update = entry.latest;
         entry.dirty = false;
-        await requestWithBusyRetry("set-parameter", update);
+        const activation = await requestWithBusyRetry("set-parameter", update);
         if (!entry.dirty) {
-          for (const waiter of entry.waiters.splice(0)) waiter.resolve();
+          for (const waiter of entry.waiters.splice(0)) waiter.resolve(activation);
         }
       }
     } catch (error) {
@@ -644,7 +645,7 @@ export async function createGohoAudioRuntime(context, { manifest, wasmBytes, was
         graphPumpPromise = graphPumpPromise.then(pumpGraphUpdates);
         return graphPumpPromise;
       },
-      async setParameter(nodeId, protocolParameterKey, value) {
+      async setParameter(nodeId, protocolParameterKey, value, { captureTransitionBlock = false } = {}) {
         if (typeof nodeId !== "string" || !/^[A-Za-z0-9._-]{1,23}$/.test(nodeId)
           || typeof protocolParameterKey !== "string" || !/^[a-z][a-z0-9_]{0,63}$/.test(protocolParameterKey)
           || !Number.isFinite(value)) {
@@ -653,10 +654,10 @@ export async function createGohoAudioRuntime(context, { manifest, wasmBytes, was
         const key = `${nodeId}\u0000${protocolParameterKey}`;
         let entry = pendingParameters.get(key);
         if (!entry) {
-          entry = { latest: { nodeId, protocolParameterKey, value }, dirty: true, running: false, waiters: [] };
+          entry = { latest: { nodeId, protocolParameterKey, value, captureTransitionBlock }, dirty: true, running: false, waiters: [] };
           pendingParameters.set(key, entry);
         } else {
-          entry.latest = { nodeId, protocolParameterKey, value };
+          entry.latest = { nodeId, protocolParameterKey, value, captureTransitionBlock };
           entry.dirty = true;
         }
         const result = new Promise((resolve, reject) => entry.waiters.push({ resolve, reject }));
@@ -665,6 +666,12 @@ export async function createGohoAudioRuntime(context, { manifest, wasmBytes, was
           queueMicrotask(() => void flushParameter(key, entry));
         }
         return result;
+      },
+      capturePcm(sampleCount = 8192) {
+        if (!Number.isInteger(sampleCount) || sampleCount < 128 || sampleCount > 16384) {
+          return Promise.reject(new RangeError("GOHO PCM capture sampleCount must be between 128 and 16384."));
+        }
+        return request("capture-pcm", { sampleCount });
       },
       dispose
     };

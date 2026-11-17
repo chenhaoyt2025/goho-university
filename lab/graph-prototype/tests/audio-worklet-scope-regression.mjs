@@ -53,7 +53,7 @@ async function loadModule(moduleUrl) {
   return module;
 }
 
-const entry = await loadModule(`${pathToFileURL(fileURLToPath(processorPath)).href}?v=${buildCommit}&rev=goho-web-online-005`);
+const entry = await loadModule(`${pathToFileURL(fileURLToPath(processorPath)).href}?v=${buildCommit}&rev=goho-web-online-006`);
 await entry.link((specifier, referencingModule) => loadModule(new URL(specifier, referencingModule.identifier).href));
 await entry.evaluate();
 assert.equal(vm.runInContext("!!globalThis.AudioWorkletGlobalScope", worklet), true,

@@ -5,6 +5,7 @@ import createGohoWebDsp from "../../../docs/goho/interop/artifacts/goho_web_dsp.
 const kWasmChunkFrames = 512;
 const kMetricsWindowBlocks = 256;
 const kMaxGraphJsonBytes = 64 * 1024;
+const kMaxPcmCaptureFrames = 16384;
 const BUILD_COMMIT = "3f6bff1eeb498cafb8ec0ac80f42b38bf512512a";
 const requestedBuild = import.meta.url.match(/[?&]v=([a-f0-9]{40})(?:&|$)/i)?.[1] || null;
 if (requestedBuild && requestedBuild !== BUILD_COMMIT) {
@@ -33,8 +34,10 @@ class GohoWebDspProcessor extends AudioWorkletProcessor {
     this.disposed = false;
     this.fatalProcessError = false;
     this.pendingConfirmations = [];
+    this.pcmCapture = null;
     this.pendingGraphRequestId = null;
     this.lastAppliedGraphRequestId = null;
+    this.lastAppliedParameterRequestId = null;
     this.lastGraphApplyError = null;
     this.graphGeneration = 0;
     this.renderBlockCount = 0;
@@ -69,10 +72,10 @@ class GohoWebDspProcessor extends AudioWorkletProcessor {
     return true;
   }
 
-  postReply(message) {
+  postReply(message, transfer = []) {
     if (!this.rememberReply(message.requestId)) return false;
     if (Number.isSafeInteger(message.requestId)) this.activeRequestIds.delete(message.requestId);
-    this.port.postMessage(message);
+    this.port.postMessage(message, transfer);
     return true;
   }
 
@@ -201,6 +204,7 @@ class GohoWebDspProcessor extends AudioWorkletProcessor {
       }
       if (message.type === "apply-graph") this.applyGraph(message);
       else if (message.type === "set-parameter") this.setParameter(message);
+      else if (message.type === "capture-pcm") this.startPcmCapture(message);
       else this.replyError(message, "dispatch", new Error(`Unsupported AudioWorklet request: ${message.type}`), "GOHO_UNSUPPORTED_REQUEST");
     } catch (error) {
       if (message.type === "apply-graph") {
@@ -336,7 +340,8 @@ class GohoWebDspProcessor extends AudioWorkletProcessor {
 
   setParameter(message) {
     if (typeof message.nodeId !== "string" || typeof (message.protocolParameterKey ?? message.parameterId) !== "string"
-      || !Number.isFinite(message.value)) {
+      || !Number.isFinite(message.value)
+      || (message.captureTransitionBlock !== undefined && typeof message.captureTransitionBlock !== "boolean")) {
       throw new TypeError("Parameter update requires string IDs and a finite numeric value.");
     }
     const key = message.protocolParameterKey ?? message.parameterId;
@@ -371,8 +376,78 @@ class GohoWebDspProcessor extends AudioWorkletProcessor {
       this.replyError(message, "set-parameter", error, status === -4 ? "GOHO_DSP_BUSY" : "GOHO_DSP_ABI_STATUS", status, status === -4);
       return;
     }
-    this.pendingConfirmations.push({ requestId: message.requestId, type: "parameter-set", requestType: message.type, phase: "block-edge" });
+    this.emitDiagnostic("parameter-request-accepted", {
+      requestId: message.requestId,
+      requestType: message.type,
+      phase: "abi-stage",
+      result: "accepted",
+      status: 0,
+      nodeId: message.nodeId,
+      protocolParameterKey: key,
+      value: message.value
+    });
+    this.pendingConfirmations.push({
+      requestId: message.requestId,
+      type: "parameter-set",
+      requestType: message.type,
+      phase: "block-edge",
+      captureTransitionBlock: message.captureTransitionBlock === true
+    });
     this.activeRequestIds.add(message.requestId);
+  }
+
+  startPcmCapture(message) {
+    if (!Number.isInteger(message.sampleCount) || message.sampleCount < 128
+      || message.sampleCount > kMaxPcmCaptureFrames) {
+      this.replyError(message, "validate-pcm-capture", new RangeError(`PCM capture sampleCount must be between 128 and ${kMaxPcmCaptureFrames}.`), "GOHO_INVALID_PCM_CAPTURE");
+      return;
+    }
+    if (this.pcmCapture) {
+      this.replyError(message, "validate-pcm-capture", new Error("A bounded PCM capture is already active."), "GOHO_PCM_CAPTURE_BUSY");
+      return;
+    }
+    this.pcmCapture = {
+      requestId: message.requestId,
+      samples: new Float32Array(message.sampleCount),
+      offset: 0,
+      startRenderBlockCount: this.renderBlockCount + 1,
+      startGraphGeneration: this.graphGeneration
+    };
+    this.activeRequestIds.add(message.requestId);
+  }
+
+  capturePcmBlock(channel) {
+    const capture = this.pcmCapture;
+    if (!capture || !channel) return;
+    const count = Math.min(channel.length, capture.samples.length - capture.offset);
+    capture.samples.set(channel.subarray(0, count), capture.offset);
+    capture.offset += count;
+    if (capture.offset < capture.samples.length) return;
+    this.pcmCapture = null;
+    this.postReply({
+      type: "pcm-captured",
+      requestId: capture.requestId,
+      requestType: "capture-pcm",
+      phase: "audio-blocks",
+      status: 0,
+      sampleRate,
+      sampleCount: capture.samples.length,
+      startRenderBlockCount: capture.startRenderBlockCount,
+      endRenderBlockCount: this.renderBlockCount,
+      startGraphGeneration: capture.startGraphGeneration,
+      graphGeneration: this.graphGeneration,
+      lastAppliedGraphRequestId: this.lastAppliedGraphRequestId,
+      lastAppliedParameterRequestId: this.lastAppliedParameterRequestId,
+      channel: "left",
+      pcm: capture.samples
+    }, [capture.samples.buffer]);
+  }
+
+  failPcmCapture(error, code = "GOHO_PCM_CAPTURE_FAILED", status = null) {
+    if (!this.pcmCapture) return;
+    const capture = this.pcmCapture;
+    this.pcmCapture = null;
+    this.replyError({ requestId: capture.requestId, type: "capture-pcm" }, "process-block", error, code, status);
   }
 
   completePendingConfirmations() {
@@ -398,6 +473,8 @@ class GohoWebDspProcessor extends AudioWorkletProcessor {
           audioMetricsAvailable: this.metricBlocks.length >= kMetricsWindowBlocks,
           lastAppliedGraphRequestId: this.lastAppliedGraphRequestId
         });
+      } else if (confirmation.type === "parameter-set") {
+        this.lastAppliedParameterRequestId = confirmation.requestId;
       }
       const reply = {
         ...confirmation,
@@ -412,7 +489,11 @@ class GohoWebDspProcessor extends AudioWorkletProcessor {
         audioMetricsAvailable: this.metricBlocks.length >= kMetricsWindowBlocks,
         pendingGraphRequestId: this.pendingGraphRequestId,
         lastAppliedGraphRequestId: this.lastAppliedGraphRequestId,
-        wasmMemoryBytes: this.module?.HEAPU8?.buffer?.byteLength ?? null
+        lastAppliedParameterRequestId: this.lastAppliedParameterRequestId,
+        wasmMemoryBytes: this.module?.HEAPU8?.buffer?.byteLength ?? null,
+        ...(confirmation.type === "parameter-set" && confirmation.captureTransitionBlock
+          ? { transitionPcm: confirmation.transitionPcm ?? null, transitionPcmFrames: confirmation.transitionPcm?.length ?? 0 }
+          : {})
       };
       this.emitDiagnostic("graph-apply-ack-sent", {
         requestId: confirmation.requestId,
@@ -423,7 +504,8 @@ class GohoWebDspProcessor extends AudioWorkletProcessor {
         graphGeneration: this.graphGeneration,
         renderBlockCount: this.renderBlockCount
       });
-      this.postReply(reply);
+      const transfer = reply.transitionPcm instanceof Float32Array ? [reply.transitionPcm.buffer] : [];
+      this.postReply(reply, transfer);
     }
   }
 
@@ -469,6 +551,11 @@ class GohoWebDspProcessor extends AudioWorkletProcessor {
       return;
     }
     this.failPendingConfirmations(new Error("Request cancelled because the GOHO AudioWorklet was disposed."), "GOHO_REQUEST_CANCELLED");
+    if (this.pcmCapture) {
+      const capture = this.pcmCapture;
+      this.pcmCapture = null;
+      this.replyError({ requestId: capture.requestId, type: "capture-pcm" }, "dispose", new Error("PCM capture cancelled because the GOHO AudioWorklet was disposed."), "GOHO_REQUEST_CANCELLED");
+    }
     this.releaseWasmResources();
     this.metricBlocks = [];
     this.disposed = true;
@@ -544,6 +631,7 @@ class GohoWebDspProcessor extends AudioWorkletProcessor {
           this.fatalProcessError = true;
           silence();
           this.failPendingConfirmations(error, "GOHO_DSP_PROCESS_FAILED", status);
+          this.failPcmCapture(error, "GOHO_DSP_PROCESS_FAILED", status);
           this.reportMetricsAfterFailure(null, error);
           return true;
         }
@@ -558,7 +646,13 @@ class GohoWebDspProcessor extends AudioWorkletProcessor {
         offset += count;
       }
       this.successfulProcessBlockCount += 1;
+      for (const confirmation of this.pendingConfirmations) {
+        if (confirmation.type === "parameter-set" && confirmation.captureTransitionBlock && !confirmation.transitionPcm) {
+          confirmation.transitionPcm = new Float32Array(channels[0]?.subarray(0, Math.min(128, frames)) ?? []);
+        }
+      }
       this.completePendingConfirmations();
+      this.capturePcmBlock(channels[0]);
       this.metricBlocks.push({
         frames,
         dspMs: this.timer ? dspMs : null,
@@ -571,6 +665,7 @@ class GohoWebDspProcessor extends AudioWorkletProcessor {
       this.fatalProcessError = true;
       silence();
       this.failPendingConfirmations(error, "GOHO_DSP_PROCESS_EXCEPTION");
+      this.failPcmCapture(error, "GOHO_DSP_PROCESS_EXCEPTION");
       this.reportMetricsAfterFailure(null, error);
     }
     return true;

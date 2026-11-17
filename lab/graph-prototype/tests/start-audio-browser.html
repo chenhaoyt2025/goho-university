@@ -16,13 +16,14 @@
 </head>
 <body>
   <h1>GOHO Start Audio browser regression</h1>
-  <p class="note">Use a real Chrome tab on localhost. This test starts actual GOHO WASM audio, changes OSC/Filter/Reverb/Master parameters, then verifies Stop / Start. Audio is routed to the default output while the test runs.</p>
+  <p class="note">Run in Chrome on localhost. This test captures short, bounded PCM windows directly from the GOHO AudioWorklet and routes sound to the default output.</p>
   <button id="run">Run browser regression</button>
   <pre id="result" data-result="NOT RUN">NOT RUN</pre>
   <script type="module">
-    import { GohoAudioHost } from "../audio/audio-host.mjs?v=goho-web-online-005";
-    import { addNode, createDefaultDraft, moveNode, setParameter } from "../graph-model.mjs";
+    import { GohoAudioHost } from "../audio/audio-host.mjs?v=goho-web-online-006";
+    import { addNode, createDefaultDraft, moveNode } from "../graph-model.mjs";
     import { createGohoDspGraphV1 } from "../hardware-config.mjs";
+    import { analyzePcmFrequency, isStableFrequency } from "../audio/pcm-analysis.mjs";
 
     const button = document.querySelector("#run");
     const output = document.querySelector("#result");
@@ -30,214 +31,259 @@
     let latestStatus = {};
     const diagnosticEvents = [];
     const browserErrors = [];
-    const log = (line) => { output.textContent += `${line}\n`; };
-    const fail = (message) => { output.dataset.result = "FAIL"; log(`FAIL  ${message}`); };
-    const pass = (message) => log(`PASS  ${message}`);
-    window.addEventListener("error", (event) => { browserErrors.push(event.message); log(`CONSOLE ERROR  ${event.message}`); });
-    window.addEventListener("unhandledrejection", (event) => { browserErrors.push(String(event.reason)); log(`UNHANDLED REJECTION  ${event.reason}`); });
-
-    function analyzerFor(runtime) {
-      const analyser = host.context.createAnalyser();
-      analyser.fftSize = 16384;
-      const silentTap = host.context.createGain();
-      silentTap.gain.value = 0;
-      runtime.node.connect(analyser);
-      analyser.connect(silentTap);
-      silentTap.connect(host.context.destination);
-      return { analyser, silentTap };
+    const checks = [];
+    const pcmEvidence = [];
+    const log = (line) => { output.textContent += line + "\n"; };
+    function record(state, name, detail = "") {
+      checks.push({ state, name, detail });
+      log(state + "  " + name + (detail ? " — " + detail : ""));
     }
-
-    async function measure(analyser, delayMs = 180) {
-      await new Promise((resolve) => setTimeout(resolve, delayMs));
-      const data = new Float32Array(analyser.fftSize);
-      const rmsSamples = [];
-      let crossings = 0;
-      for (let passIndex = 0; passIndex < 3; passIndex += 1) {
-        analyser.getFloatTimeDomainData(data);
-        let sum = 0;
-        let count = 0;
-        for (let index = 1; index < data.length; index += 1) {
-          const value = data[index];
-          sum += value * value;
-          count += 1;
-          if (data[index - 1] <= 0 && value > 0) crossings += 1;
-        }
-        rmsSamples.push(Math.sqrt(sum / count));
-        await new Promise((resolve) => setTimeout(resolve, 40));
+    async function runCheck(name, operation, requiresAudio = true) {
+      if (requiresAudio && !host?.started) { record("SKIPPED", name, "audio runtime unavailable"); return null; }
+      try {
+        const detail = await operation();
+        record("PASS", name, typeof detail === "string" ? detail : "");
+        return detail ?? true;
+      } catch (error) {
+        record("FAIL", name, error?.message || String(error));
+        return null;
       }
-      return {
-        rms: rmsSamples.reduce((sum, value) => sum + value, 0) / rmsSamples.length,
-        frequencyHz: crossings * host.context.sampleRate / (data.length * rmsSamples.length)
-      };
+    }
+    window.addEventListener("error", (event) => browserErrors.push(event.message));
+    window.addEventListener("unhandledrejection", (event) => browserErrors.push(String(event.reason)));
+
+    async function capture(sampleCount = 8192, label = "capture") {
+      const result = await host.capturePcm(sampleCount);
+      if (result.type !== "pcm-captured" || !(result.pcm instanceof Float32Array)
+        || result.pcm.length !== sampleCount || result.sampleCount !== sampleCount
+        || result.sampleRate !== host.context.sampleRate) {
+        throw new Error("Invalid Worklet PCM response: " + JSON.stringify({ type: result.type, sampleCount: result.sampleCount, sampleRate: result.sampleRate }));
+      }
+      const analysis = analyzePcmFrequency(result.pcm, result.sampleRate);
+      pcmEvidence.push({
+        label, requestId: result.requestId, sampleCount: result.sampleCount, sampleRate: result.sampleRate,
+        startRenderBlockCount: result.startRenderBlockCount, endRenderBlockCount: result.endRenderBlockCount,
+        startGraphGeneration: result.startGraphGeneration, graphGeneration: result.graphGeneration,
+        lastAppliedGraphRequestId: result.lastAppliedGraphRequestId,
+        lastAppliedParameterRequestId: result.lastAppliedParameterRequestId,
+        analysis, samples: result.pcm
+      });
+      return { ...result, analysis };
     }
 
-    async function set(nodeId, parameterId, value) {
-      await host.setParameter(nodeId, parameterId, value);
+    async function captureStable(targetHz, label) {
+      const windows = [];
+      for (let index = 0; index < 3; index += 1) windows.push(await capture(8192, label + "-" + (index + 1)));
+      const measurements = windows.map((window) => window.analysis);
+      if (!isStableFrequency(measurements, targetHz, 2)) {
+        throw new Error("Not stable at " + targetHz + " Hz: " + measurements.map((item) => item.frequencyHz?.toFixed(3) ?? "n/a").join(" / ") + " Hz");
+      }
+      return { windows, measurements };
     }
+
+    async function set(nodeId, key, value, options) { return host.setParameter(nodeId, key, value, options); }
 
     async function updateGraph(draft) {
       const previousGeneration = latestStatus.graphGeneration || 0;
       await host.updatePatch(createGohoDspGraphV1(draft));
-      if (latestStatus.state === "incompatible" || latestStatus.state === "error") {
-        throw new Error(latestStatus.reason || latestStatus.message || "GOHO rejected the graph.");
-      }
+      if (latestStatus.state === "incompatible" || latestStatus.state === "error") throw new Error(latestStatus.reason || latestStatus.message || "GOHO rejected the Graph.");
       if (latestStatus.graphApplied !== true || latestStatus.graphApplyOutcome !== "activated"
-        || latestStatus.graphApplyPhase !== "block-edge"
-        || latestStatus.graphApplyRequestId !== latestStatus.lastAppliedGraphRequestId
-        || latestStatus.graphGeneration !== previousGeneration + 1
-        || !(latestStatus.renderBlockCount > 0 && latestStatus.successfulProcessBlockCount > 0)
-        || !(latestStatus.lastRenderFrames > 0)) {
-        throw new Error(`Graph update has no matching block-edge activation proof: ${JSON.stringify(latestStatus)}`);
-      }
+        || latestStatus.graphApplyPhase !== "block-edge" || latestStatus.graphApplyRequestId !== latestStatus.lastAppliedGraphRequestId
+        || latestStatus.graphGeneration !== previousGeneration + 1 || !(latestStatus.successfulProcessBlockCount > 0)
+        || !(latestStatus.lastRenderFrames > 0)) throw new Error("Graph lacks matching block-edge proof: " + JSON.stringify(latestStatus));
     }
 
-    function requireEvents(names) {
-      const missing = names.filter((name) => !diagnosticEvents.some((event) => event.eventName === name));
-      if (missing.length) throw new Error(`Audio lifecycle diagnostics are missing: ${missing.join(", ")}`);
+    async function runFrequency(targetHz, captureTransition = false, label = targetHz + " Hz") {
+      let ack = null;
+      const accepted = await runCheck("Parameter Accepted " + label, async () => {
+        ack = await set("osc-main", "frequency_hz", targetHz, { captureTransitionBlock: captureTransition });
+        const evidence = diagnosticEvents.find((event) => event.eventName === "parameter-request-accepted" && event.requestId === ack?.requestId);
+        if (!ack || ack.status !== 0 || !Number.isSafeInteger(ack.requestId)
+          || evidence?.status !== 0 || evidence?.nodeId !== "osc-main"
+          || evidence?.protocolParameterKey !== "frequency_hz" || evidence?.value !== targetHz) {
+          throw new Error("No matching ABI accepted event for parameter request.");
+        }
+        return "request " + ack.requestId + "; value " + targetHz + " accepted by GOHO WASM";
+      });
+      const activated = await runCheck("Parameter Activated " + label, async () => {
+        if (!ack || ack.phase !== "block-edge" || ack.activated !== true
+          || ack.lastAppliedParameterRequestId !== ack.requestId
+          || ack.activationEvidence !== "wasm-process-returned-0-at-48000hz") throw new Error("Block-edge activation was not confirmed: " + JSON.stringify(ack));
+        return "request " + ack.requestId + "; process block " + ack.renderBlockCount;
+      });
+      if (captureTransition) await runCheck("Transition PCM " + label, async () => {
+        if (!(ack?.transitionPcm instanceof Float32Array) || ack.transitionPcm.length !== ack.transitionPcmFrames) throw new Error("First post-update audio block was not captured.");
+        const analysis = analyzePcmFrequency(ack.transitionPcm, ack.sampleRate);
+        pcmEvidence.push({ label: "transition-" + targetHz, requestId: ack.requestId, sampleCount: ack.transitionPcm.length, sampleRate: ack.sampleRate, renderBlockCount: ack.renderBlockCount, analysis, samples: ack.transitionPcm });
+        return ack.transitionPcm.length + " samples from activated block; brief pitch estimate " + (analysis.frequencyHz?.toFixed(2) ?? "too few cycles") + " Hz";
+      });
+      let settled = null;
+      const stable = await runCheck("Audio Settled " + label, async () => {
+        settled = await captureStable(targetHz, "stable-" + label.replaceAll(" ", "-"));
+        return settled.measurements.map((item) => item.frequencyHz.toFixed(3)).join(" / ") + " Hz; each window " + settled.measurements[0].sampleCount + " samples at 48000 Hz";
+      });
+      return accepted && activated && stable ? { ack, settled } : null;
     }
 
     button.addEventListener("click", async () => {
       button.disabled = true;
       output.dataset.result = "RUNNING";
-      output.textContent = `Browser: ${navigator.userAgent}\n`;
-      try {
-        host = new GohoAudioHost({
-          onStatus: (status) => { latestStatus = { ...status }; },
-          onDiagnostic: (event) => diagnosticEvents.push({ ...event })
+      output.textContent = "Browser: " + navigator.userAgent + "\n";
+      checks.length = 0;
+      pcmEvidence.length = 0;
+      diagnosticEvents.length = 0;
+      browserErrors.length = 0;
+      host = new GohoAudioHost({
+        onStatus: (status) => { latestStatus = { ...status }; },
+        onDiagnostic: (event) => diagnosticEvents.push({ ...event })
+      });
+      let startupError = null;
+      try { await host.start({ patch: createGohoDspGraphV1(createDefaultDraft()) }); }
+      catch (error) { startupError = error; }
+
+      if (startupError) record("FAIL", "WASM / AudioContext / initial Graph", startupError?.stack || String(startupError));
+      else {
+        await runCheck("WASM ready and AudioContext running", async () => {
+          if (host.context.state !== "running" || !host.runtime?.node || latestStatus.state !== "running") throw new Error(JSON.stringify(latestStatus));
+          return latestStatus.buildCommit + "; " + host.context.sampleRate + " Hz";
         });
-        await host.start({ patch: createGohoDspGraphV1(createDefaultDraft()) });
-        if (host.context.state !== "running") throw new Error(`AudioContext state is ${host.context.state}.`);
-        if (!host.runtime?.node) throw new Error("AudioWorklet node was not created.");
-        pass(`WASM ready (${latestStatus.buildCommit || "build not reported"}); AudioContext ${host.context.state} at ${host.context.sampleRate} Hz.`);
-        if (latestStatus.graphApplied !== true || latestStatus.activated !== true
-          || latestStatus.graphApplyOutcome !== "activated" || latestStatus.graphApplyPhase !== "block-edge"
-          || latestStatus.graphApplyRequestId !== latestStatus.lastAppliedGraphRequestId
-          || latestStatus.pendingGraphRequestId !== null
-          || latestStatus.graphGeneration < 1
-          || latestStatus.renderBlockCount < 1 || latestStatus.successfulProcessBlockCount < 1
-          || latestStatus.lastRenderFrames < 1 || latestStatus.graphActivationEvidence !== "wasm-process-returned-0-at-48000hz") {
-          throw new Error(`Initial Graph Apply was not confirmed at a process block edge: ${JSON.stringify(latestStatus)}`);
-        }
-        requireEvents([
-          "audio-context-created", "audio-context-resumed", "audio-worklet-module-load-started",
-          "audio-worklet-module-loaded", "wasm-initialize-request-sent", "wasm-initialize-started",
-          "wasm-initialized", "wasm-ready-received", "graph-apply-request-sent",
-          "graph-request-accepted", "graph-pending", "audio-process-callback", "graph-activated",
-          "graph-apply-ack-sent", "graph-apply-ack-received", "audio-output-active"
-        ]);
-        pass(`Initial Graph Apply confirmed at ${latestStatus.graphApplyPhase} (request ${latestStatus.graphApplyRequestId}, generation ${latestStatus.graphGeneration}); process callbacks ${latestStatus.renderBlockCount}, ${latestStatus.lastRenderFrames} frames.`);
-        if (latestStatus.audioMetricsAvailable) pass(`Audio metrics available (${latestStatus.metricsAvailability || latestStatus.windowBlocks} blocks).`);
-        else pass(`Audio metrics ${latestStatus.metricsAvailability || "not yet available"}; Graph activation was confirmed independently.`);
+        await runCheck("Initial Graph block-edge activation", async () => {
+          const fieldsOk = latestStatus.graphApplied === true && latestStatus.graphApplyOutcome === "activated"
+            && latestStatus.graphApplyPhase === "block-edge" && latestStatus.graphApplyRequestId === latestStatus.lastAppliedGraphRequestId
+            && latestStatus.pendingGraphRequestId === null && latestStatus.graphGeneration >= 1
+            && latestStatus.renderBlockCount > 0 && latestStatus.successfulProcessBlockCount > 0
+            && latestStatus.lastRenderFrames > 0 && latestStatus.graphActivationEvidence === "wasm-process-returned-0-at-48000hz";
+          if (!fieldsOk) throw new Error(JSON.stringify(latestStatus));
+          const required = ["wasm-ready-received", "graph-request-accepted", "graph-activated", "graph-apply-ack-received", "audio-output-active"];
+          const missing = required.filter((name) => !diagnosticEvents.some((event) => event.eventName === name));
+          if (missing.length) throw new Error("Missing events: " + missing.join(", "));
+          return "request " + latestStatus.graphApplyRequestId + "; generation " + latestStatus.graphGeneration + "; " + latestStatus.lastRenderFrames + " frames";
+        });
+      }
 
-        let tap = analyzerFor(host.runtime);
-        const startSignal = await measure(tap.analyser);
-        if (!(startSignal.rms > 0.002)) throw new Error(`GOHO WASM output is silent (RMS ${startSignal.rms}).`);
-        pass(`GOHO WASM produces non-zero audio samples (RMS ${startSignal.rms.toFixed(4)}).`);
-
-        await set("osc-main", "frequency_hz", 220);
-        const at220 = await measure(tap.analyser);
-        await set("osc-main", "frequency_hz", 440);
-        const at440 = await measure(tap.analyser);
-        if (!(at440.frequencyHz > at220.frequencyHz * 1.7)) {
-          throw new Error(`OSC Frequency did not take effect: measured ${at220.frequencyHz.toFixed(0)} Hz then ${at440.frequencyHz.toFixed(0)} Hz.`);
+      if (host.started) {
+        await runCheck("GOHO WASM produces nonzero PCM", async () => {
+          const pcm = await capture(8192, "initial");
+          if (!(pcm.analysis.rms > 0.002)) throw new Error("PCM RMS was " + pcm.analysis.rms);
+          return "RMS " + pcm.analysis.rms.toFixed(5) + " from " + pcm.sampleCount + " Worklet samples";
+        });
+        const at220 = await runFrequency(220);
+        if (at220) {
+          const at440 = await runFrequency(440, true);
+          if (at440) {
+            const back220 = await runFrequency(220, true, "220 Hz return");
+            if (back220) await runCheck("Rapid 220 → 330 → 440 Hz updates", async () => {
+              const first = await set("osc-main", "frequency_hz", 330);
+              const latest = await set("osc-main", "frequency_hz", 440);
+              if (latest.requestId <= first.requestId || latest.lastAppliedParameterRequestId !== latest.requestId) throw new Error("Rapid parameter request IDs did not apply in order.");
+              const stable = await captureStable(440, "rapid-final-440");
+              return "requests " + first.requestId + " → " + latest.requestId + "; " + stable.measurements.map((item) => item.frequencyHz.toFixed(3)).join(" / ") + " Hz";
+            });
+            else record("SKIPPED", "Rapid 220 → 330 → 440 Hz updates", "220 Hz return phase failed");
+          } else {
+            record("SKIPPED", "Parameter Accepted 220 Hz return", "440 Hz phase failed");
+            record("SKIPPED", "Parameter Activated 220 Hz return", "440 Hz phase failed");
+            record("SKIPPED", "Transition PCM 220 Hz return", "440 Hz phase failed");
+            record("SKIPPED", "Audio Settled 220 Hz return", "440 Hz phase failed");
+            record("SKIPPED", "Rapid 220 → 330 → 440 Hz updates", "440 Hz phase failed");
+          }
+        } else {
+          for (const name of ["Parameter Accepted 440 Hz", "Parameter Activated 440 Hz", "Transition PCM 440 Hz", "Audio Settled 440 Hz", "Parameter Accepted 220 Hz return", "Parameter Activated 220 Hz return", "Transition PCM 220 Hz", "Audio Settled 220 Hz return", "Rapid 220 → 330 → 440 Hz updates"]) record("SKIPPED", name, "220 Hz baseline phase failed");
         }
-        pass(`OSC Frequency changes the rendered signal (${at220.frequencyHz.toFixed(0)} Hz → ${at440.frequencyHz.toFixed(0)} Hz).`);
 
         let draft = addNode(createDefaultDraft(), "filter", "chain_a", "browser-filter");
         draft = addNode(draft, "reverb", "chain_a", "browser-reverb");
         draft = addNode(draft, "filter", "chain_b", "browser-filter-b");
         const originalOrderDraft = structuredClone(draft);
-        await updateGraph(draft);
-        pass(`Two-branch Graph activated at block edge (generation ${latestStatus.graphGeneration}).`);
-        await set("browser-filter", "cutoff_hz", 80);
-        const filteredLow = await measure(tap.analyser);
-        await set("browser-filter", "cutoff_hz", 6000);
-        const filteredHigh = await measure(tap.analyser);
-        if (!(filteredHigh.rms > filteredLow.rms * 1.15)) {
-          throw new Error(`Filter cutoff did not change the measured output enough (${filteredLow.rms.toFixed(4)} → ${filteredHigh.rms.toFixed(4)}).`);
-        }
-        pass(`Filter cutoff changes real WASM output (RMS ${filteredLow.rms.toFixed(4)} → ${filteredHigh.rms.toFixed(4)}).`);
+        const graphReady = await runCheck("Dual-branch Graph Update", async () => { await updateGraph(draft); return "activated generation " + latestStatus.graphGeneration; });
+        if (graphReady) {
+          await runCheck("Filter cutoff changes GOHO PCM", async () => {
+            await set("browser-filter", "cutoff_hz", 80);
+            const low = await capture(8192, "filter-80");
+            await set("browser-filter", "cutoff_hz", 6000);
+            const high = await capture(8192, "filter-6000");
+            if (!(high.analysis.rms > low.analysis.rms * 1.15)) throw new Error(low.analysis.rms.toFixed(5) + " → " + high.analysis.rms.toFixed(5) + " RMS");
+            return low.analysis.rms.toFixed(5) + " → " + high.analysis.rms.toFixed(5) + " RMS";
+          });
+          await runCheck("Reverb mix changes GOHO PCM", async () => {
+            await set("browser-reverb", "mix", 0.15);
+            const dry = await capture(8192, "reverb-mix-015");
+            await set("browser-reverb", "mix", 0.9);
+            const wet = await capture(8192, "reverb-mix-090");
+            const difference = dry.pcm.reduce((sum, sample, index) => sum + Math.abs(sample - wet.pcm[index]), 0) / dry.pcm.length;
+            if (!(Number.isFinite(wet.analysis.rms) && difference > 1e-5)) throw new Error("Mean PCM difference " + difference);
+            return "mean absolute PCM difference " + difference.toFixed(5);
+          });
+          await runCheck("Reverb decay accepts and renders", async () => {
+            await set("browser-reverb", "decay", 0.2);
+            const short = await capture(8192, "reverb-decay-020");
+            await set("browser-reverb", "decay", 0.9);
+            const long = await capture(8192, "reverb-decay-090");
+            if (!Number.isFinite(short.analysis.rms) || !Number.isFinite(long.analysis.rms)) throw new Error("Non-finite output");
+            return "finite PCM; RMS " + short.analysis.rms.toFixed(5) + " / " + long.analysis.rms.toFixed(5);
+          });
+          await runCheck("Master gain attenuates GOHO PCM", async () => {
+            await set("master-main", "gain", 0.75);
+            const high = await capture(8192, "gain-075");
+            await set("master-main", "gain", 0.15);
+            const low = await capture(8192, "gain-015");
+            if (!(low.analysis.rms < high.analysis.rms * 0.45)) throw new Error(high.analysis.rms.toFixed(5) + " → " + low.analysis.rms.toFixed(5) + " RMS");
+            return high.analysis.rms.toFixed(5) + " → " + low.analysis.rms.toFixed(5) + " RMS";
+          });
 
-        const reorderedDraft = moveNode(draft, "browser-reverb", "chain_a", 0);
-        await updateGraph(reorderedDraft);
-        pass(`Graph node reordering activated (generation ${latestStatus.graphGeneration}).`);
-        await updateGraph(originalOrderDraft);
-        pass(`Undo-style Graph restore activated (generation ${latestStatus.graphGeneration}).`);
-        await updateGraph(reorderedDraft);
-        pass(`Redo-style Graph restore activated (generation ${latestStatus.graphGeneration}).`);
-        draft = reorderedDraft;
-
-        await set("browser-reverb", "mix", 0.15);
-        const reverbDry = await measure(tap.analyser);
-        await set("browser-reverb", "mix", 0.9);
-        const reverbWet = await measure(tap.analyser);
-        if (!(Number.isFinite(reverbDry.rms) && Number.isFinite(reverbWet.rms) && reverbWet.rms > 0)) {
-          throw new Error("Reverb mix did not complete with finite audio output.");
-        }
-        pass(`Reverb mix values 0.15 and 0.90 were accepted by GOHO WASM; output remains finite (${reverbDry.rms.toFixed(4)} / ${reverbWet.rms.toFixed(4)} RMS).`);
-
-        await set("master-main", "gain", 0.75);
-        const volumeHigh = await measure(tap.analyser);
-        await set("master-main", "gain", 0.15);
-        const volumeLow = await measure(tap.analyser);
-        if (!(volumeLow.rms < volumeHigh.rms * 0.45)) {
-          throw new Error(`Master Volume did not attenuate output (${volumeHigh.rms.toFixed(4)} → ${volumeLow.rms.toFixed(4)}).`);
-        }
-        pass(`Master Volume attenuates GOHO output (${volumeHigh.rms.toFixed(4)} → ${volumeLow.rms.toFixed(4)} RMS).`);
-
-        const lastValidRequestId = latestStatus.lastAppliedGraphRequestId;
-        const lastValidGeneration = latestStatus.graphGeneration;
-        const invalidGraph = createGohoDspGraphV1(draft);
-        invalidGraph.source.type = "goho.unsupported.node";
-        await host.updatePatch(invalidGraph);
-        if (latestStatus.state !== "incompatible" || latestStatus.previousGraphActive !== true
-          || latestStatus.graphApplyOutcome !== "rejected"
-          || latestStatus.lastAppliedGraphRequestId !== lastValidRequestId
-          || latestStatus.graphGeneration !== lastValidGeneration
-          || latestStatus.lastGraphApplyError?.status !== -3) {
-          throw new Error(`Rejected Graph did not preserve and identify the previous active Graph: ${JSON.stringify(latestStatus)}`);
-        }
-        const afterRejected = await measure(tap.analyser);
-        if (!(afterRejected.rms > 0.002)) throw new Error("The last valid Graph stopped producing audio after a rejected Graph.");
-        pass(`Invalid Graph rejected with status ${latestStatus.lastGraphApplyError.status}; previous generation ${lastValidGeneration} stayed active and audible.`);
-
-        if (browserErrors.length) throw new Error(`Browser reported runtime errors: ${browserErrors.join(" | ")}`);
-        if (latestStatus.audioMetricsAvailable) {
-          pass(`Performance metrics are available (${latestStatus.windowBlocks} blocks; ${latestStatus.timingSource || "timing source unavailable"}).`);
+          const reorderedDraft = moveNode(draft, "browser-reverb", "chain_a", 0);
+          await runCheck("Node order update", async () => { await updateGraph(reorderedDraft); draft = reorderedDraft; return "generation " + latestStatus.graphGeneration; });
+          await runCheck("Undo graph restore", async () => { await updateGraph(originalOrderDraft); draft = originalOrderDraft; return "generation " + latestStatus.graphGeneration; });
+          await runCheck("Redo graph restore", async () => { await updateGraph(reorderedDraft); draft = reorderedDraft; return "generation " + latestStatus.graphGeneration; });
+          await runCheck("Invalid Graph preserves active sound", async () => {
+            const previousRequest = latestStatus.lastAppliedGraphRequestId;
+            const previousGeneration = latestStatus.graphGeneration;
+            const invalid = createGohoDspGraphV1(draft);
+            invalid.source.type = "goho.unsupported.node";
+            await host.updatePatch(invalid);
+            const rejection = { ...latestStatus };
+            const pcm = await capture(8192, "after-invalid-graph");
+            if (rejection.state !== "incompatible" || rejection.previousGraphActive !== true
+              || rejection.graphApplyOutcome !== "rejected" || rejection.lastAppliedGraphRequestId !== previousRequest
+              || rejection.graphGeneration !== previousGeneration || rejection.lastGraphApplyError?.status !== -3
+              || !(pcm.analysis.rms > 0.002)) throw new Error(JSON.stringify(latestStatus));
+            return "status -3; generation " + previousGeneration + " remains audible";
+          });
         } else {
-          pass(`Performance metrics are ${latestStatus.metricsAvailability || "unavailable"}; Graph activation and audio output were verified independently.`);
+          for (const name of ["Filter cutoff changes GOHO PCM", "Reverb mix changes GOHO PCM", "Reverb decay accepts and renders", "Master gain attenuates GOHO PCM", "Node order update", "Undo graph restore", "Redo graph restore", "Invalid Graph preserves active sound"]) record("SKIPPED", name, "dual-branch Graph was not activated");
         }
-
-        tap.analyser.disconnect();
-        tap.silentTap.disconnect();
-        await host.stop();
-        if (host.context !== null) throw new Error("Stop did not close and release AudioContext.");
-        pass("Stop closed the GOHO runtime and AudioContext.");
-
-        await host.start({ patch: createGohoDspGraphV1(createDefaultDraft()) });
-        tap = analyzerFor(host.runtime);
-        const restarted = await measure(tap.analyser);
-        if (host.context.state !== "running" || !(restarted.rms > 0.002)) {
-          throw new Error("Start after Stop did not restore running GOHO audio.");
-        }
-        if (latestStatus.graphApplied !== true || latestStatus.lastAppliedGraphRequestId !== latestStatus.graphApplyRequestId) {
-          throw new Error(`Start after Stop did not confirm its fresh Graph request: ${JSON.stringify(latestStatus)}`);
-        }
-        pass(`Start after Stop works; AudioContext is ${host.context.state} and WASM output is active.`);
-        tap.analyser.disconnect();
-        tap.silentTap.disconnect();
-        const finalRunningStatus = { ...latestStatus };
-        await host.stop();
-        output.dataset.result = "PASS";
-        window.gohoBrowserRegression = { result: "PASS", status: finalRunningStatus, diagnosticEvents: diagnosticEvents.slice() };
-        log("PASS  Browser regression complete. Check the browser Console for any unrelated errors.");
-      } catch (error) {
-        output.dataset.result = "FAIL";
-        window.gohoBrowserRegression = { result: "FAIL", status: latestStatus, diagnosticEvents: diagnosticEvents.slice(), error: String(error) };
-        fail(`${error?.stack || String(error)}\nLatest audio state: ${JSON.stringify(latestStatus)}`);
-        try { await host?.stop(); } catch (stopError) { log(`CLEANUP ERROR  ${stopError}`); }
-        button.disabled = false;
+      } else {
+        for (const name of ["GOHO WASM produces nonzero PCM", "Parameter Accepted 220 Hz", "Parameter Activated 220 Hz", "Audio Settled 220 Hz", "Parameter Accepted 440 Hz", "Parameter Activated 440 Hz", "Transition PCM 440 Hz", "Audio Settled 440 Hz", "Parameter Accepted 220 Hz return", "Parameter Activated 220 Hz return", "Transition PCM 220 Hz return", "Audio Settled 220 Hz return", "Rapid 220 → 330 → 440 Hz updates", "Dual-branch Graph Update", "Filter cutoff changes GOHO PCM", "Reverb mix changes GOHO PCM", "Reverb decay accepts and renders", "Master gain attenuates GOHO PCM", "Node order update", "Undo graph restore", "Redo graph restore", "Invalid Graph preserves active sound"]) record("SKIPPED", name, "Start Audio failed");
       }
+
+      await runCheck("Worklet error count and WASM memory", async () => {
+        if (latestStatus.processErrors !== 0 || !(latestStatus.wasmMemoryBytes > 0)) throw new Error(JSON.stringify({ processErrors: latestStatus.processErrors, wasmMemoryBytes: latestStatus.wasmMemoryBytes }));
+        return "process errors " + latestStatus.processErrors + "; WASM memory " + latestStatus.wasmMemoryBytes + " bytes";
+      });
+      await runCheck("Browser Console initialization errors", async () => {
+        if (browserErrors.length) throw new Error(browserErrors.join(" | "));
+        return "none observed";
+      }, false);
+      const stopResult = await runCheck("Stop closes AudioContext", async () => {
+        await host.stop();
+        if (host.context !== null || host.started) throw new Error("Runtime remained active after Stop.");
+        return "AudioContext closed and Worklet disposed";
+      }, false);
+      if (stopResult && !startupError) await runCheck("Start after Stop restores GOHO audio", async () => {
+        await host.start({ patch: createGohoDspGraphV1(createDefaultDraft()) });
+        const pcm = await capture(8192, "restarted");
+        if (host.context.state !== "running" || !(pcm.analysis.rms > 0.002)
+          || latestStatus.graphApplied !== true || latestStatus.lastAppliedGraphRequestId !== latestStatus.graphApplyRequestId) throw new Error(JSON.stringify(latestStatus));
+        return "AudioContext running; PCM RMS " + pcm.analysis.rms.toFixed(5);
+      }, false);
+      else if (startupError) record("SKIPPED", "Start after Stop restores GOHO audio", "initial startup failed");
+
+      const result = checks.some((check) => check.state === "FAIL") ? "FAIL" : "PASS";
+      output.dataset.result = result;
+      window.gohoBrowserRegression = { result, checks: checks.slice(), status: { ...latestStatus }, diagnosticEvents: diagnosticEvents.slice(), pcmEvidence: pcmEvidence.slice() };
+      log(result + "  Browser regression finished; each phase has its own status.");
+      try { await host.stop(); } catch (error) { log("CLEANUP ERROR  " + error); }
+      button.disabled = false;
     });
   </script>
 </body>

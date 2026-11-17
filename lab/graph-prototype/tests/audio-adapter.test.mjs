@@ -47,14 +47,23 @@ class FakePort {
         : message.type === "set-parameter" ? (() => {
             this.renderBlockCount += 1;
             this.successfulProcessBlockCount += 1;
+            diagnostics = [{ type: "diagnostic-event", eventName: "parameter-request-accepted", requestId: message.requestId, status: 0, value: message.value }];
             return {
               type: "parameter-set", requestId: message.requestId, requestType: "set-parameter", phase: "block-edge", status: 0,
               activated: true, graphGeneration: this.graphGeneration, renderBlockCount: this.renderBlockCount,
               successfulProcessBlockCount: this.successfulProcessBlockCount, lastRenderFrames: 128, sampleRate: 48000,
               activationEvidence: "wasm-process-returned-0-at-48000hz", pendingGraphRequestId: null,
-              lastAppliedGraphRequestId: null, wasmMemoryBytes: 8 * 1024 * 1024, audioMetricsAvailable: false
+              lastAppliedGraphRequestId: null, lastAppliedParameterRequestId: message.requestId,
+              transitionPcm: message.captureTransitionBlock ? new Float32Array(128).fill(0.5) : null,
+              transitionPcmFrames: message.captureTransitionBlock ? 128 : 0,
+              wasmMemoryBytes: 8 * 1024 * 1024, audioMetricsAvailable: false
             };
           })()
+          : message.type === "capture-pcm" ? {
+              type: "pcm-captured", requestId: message.requestId, requestType: "capture-pcm", phase: "audio-blocks",
+              status: 0, sampleRate: 48000, sampleCount: message.sampleCount,
+              pcm: Float32Array.from({ length: message.sampleCount }, (_, index) => Math.sin(2 * Math.PI * 440 * index / 48000))
+            }
           : message.type === "dispose" ? { type: "disposed", requestId: message.requestId }
             : null;
     if (reply || diagnostics.length) {
@@ -117,7 +126,10 @@ test("AudioWorklet adapter initializes, applies graphs, updates parameters, and 
     assert.equal(runtime.node.port.messages.filter((message) => message.type === "apply-graph").length, 2);
     assert.ok(metrics.some((message) => message.graphApplied === true && message.lastAppliedGraphRequestId === message.graphApplyRequestId));
 
-    await runtime.setParameter("osc-main", "frequency_hz", 440);
+    const parameterAck = await runtime.setParameter("osc-main", "frequency_hz", 440, { captureTransitionBlock: true });
+    assert.equal(parameterAck.lastAppliedParameterRequestId, parameterAck.requestId);
+    assert.equal(parameterAck.transitionPcmFrames, 128);
+    assert.ok(diagnostics.some((event) => event.eventName === "parameter-request-accepted" && event.requestId === parameterAck.requestId && event.status === 0));
     assert.ok(runtime.node.port.messages.some((message) => message.type === "set-parameter" && message.protocolParameterKey === "frequency_hz" && message.value === 440));
     await assert.rejects(runtime.setParameter("osc-main", PARAMETER_IDS.frequency, 440), /short protocol key/);
     await runtime.dispose();
@@ -240,6 +252,30 @@ test("rapid AudioWorklet parameter changes keep the in-flight value and send onl
   } finally {
     if (runtime) await runtime.dispose();
     FakePort.parameterDelayMs = 0;
+    if (priorNode === undefined) delete globalThis.AudioWorkletNode;
+    else globalThis.AudioWorkletNode = priorNode;
+  }
+});
+
+test("bounded PCM capture uses a correlated request and rejects oversized windows", async () => {
+  const priorNode = globalThis.AudioWorkletNode;
+  globalThis.AudioWorkletNode = FakeAudioWorkletNode;
+  const wasmUrl = new URL("../../../docs/goho/interop/artifacts/goho_web_dsp.wasm", import.meta.url).href;
+  let runtime;
+  try {
+    runtime = await createGohoAudioRuntime({ audioWorklet: { async addModule() {} } }, {
+      wasmBytes: new ArrayBuffer(4), wasmUrl,
+      patch: createGohoDspGraphV1(createDefaultDraft())
+    });
+    const capture = await runtime.capturePcm(8192);
+    const request = runtime.node.port.messages.find((message) => message.type === "capture-pcm");
+    assert.equal(capture.type, "pcm-captured");
+    assert.equal(capture.requestId, request.requestId);
+    assert.equal(capture.sampleCount, 8192);
+    assert.equal(capture.pcm.length, 8192);
+    await assert.rejects(runtime.capturePcm(16385), /between 128 and 16384/);
+  } finally {
+    if (runtime) await runtime.dispose();
     if (priorNode === undefined) delete globalThis.AudioWorkletNode;
     else globalThis.AudioWorkletNode = priorNode;
   }
