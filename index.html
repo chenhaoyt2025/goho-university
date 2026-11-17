@@ -10,7 +10,7 @@
     <title>All about noise</title>
     <link rel="icon" type="image/svg+xml" href="./assets/images/goho-cat-red.svg?v=2" />
     <link rel="apple-touch-icon" href="./assets/images/goho-cat.png" />
-    <link rel="stylesheet" href="./styles.css?v=0.17.28" />
+    <link rel="stylesheet" href="./styles.css?v=0.17.29" />
     <link rel="stylesheet" href="./panel-layout.css?v=3" />
     <script type="importmap">
       {
@@ -405,11 +405,38 @@
         <div class="audio-scope-window-body">
           <div class="audio-scope-toolbar" role="group" aria-label="示波器显示模式">
             <button class="is-active" type="button" data-scope-mode="trace" aria-pressed="true">TRACE</button>
-            <button type="button" data-scope-mode="xy" aria-pressed="false">XY ART</button>
+            <button type="button" data-scope-mode="xy" aria-pressed="false" title="L/R 分别映射到 X/Y，形成李萨如轨迹">XY ART</button>
+            <button type="button" data-scope-mode="waterfall" aria-pressed="false">WATERFALL</button>
             <span id="audioScopeChannels">L / R</span>
             <i class="audio-scope-auto" title="自动缩放显示；不改变输入音频">AUTO</i>
           </div>
-          <canvas id="audioScopeCanvas" aria-label="USB Audio 立体声示波器"></canvas>
+          <div class="audio-scope-settings" id="audioScopeSettings">
+            <div class="audio-scope-setting-row" data-scope-controls="trace">
+              <label><span>TIMEBASE</span><select id="audioScopeTimebase"><option value="512">SHORT</option><option value="1024">MEDIUM</option><option value="2048" selected>LONG</option><option value="4096">XLONG</option></select></label>
+              <label class="audio-scope-range"><span>TRIGGER <output id="audioScopeTriggerValue">0%</output></span><input id="audioScopeTrigger" type="range" min="-80" max="80" value="0" /></label>
+              <label class="audio-scope-range"><span>GAIN <output id="audioScopeTraceGainValue">1.0×</output></span><input id="audioScopeTraceGain" type="range" min="50" max="300" value="100" /></label>
+            </div>
+            <div class="audio-scope-setting-row" data-scope-controls="xy" hidden>
+              <label class="audio-scope-range"><span>X SCALE <output id="audioScopeXScaleValue">100%</output></span><input id="audioScopeXScale" type="range" min="50" max="250" value="100" /></label>
+              <label class="audio-scope-range"><span>Y SCALE <output id="audioScopeYScaleValue">100%</output></span><input id="audioScopeYScale" type="range" min="50" max="250" value="100" /></label>
+              <label class="audio-scope-range"><span>X OFFSET <output id="audioScopeXOffsetValue">0%</output></span><input id="audioScopeXOffset" type="range" min="-80" max="80" value="0" /></label>
+              <label class="audio-scope-range"><span>Y OFFSET <output id="audioScopeYOffsetValue">0%</output></span><input id="audioScopeYOffset" type="range" min="-80" max="80" value="0" /></label>
+              <label class="audio-scope-range"><span>PHASE <output id="audioScopePhaseValue">0°</output></span><input id="audioScopePhase" type="range" min="0" max="360" value="0" /></label>
+              <label class="audio-scope-range"><span>PHOSPHOR <output id="audioScopePhosphorValue">45%</output></span><input id="audioScopePhosphor" type="range" min="0" max="95" value="45" /></label>
+            </div>
+            <div class="audio-scope-setting-row" data-scope-controls="waterfall" hidden>
+              <label><span>FFT</span><select id="audioScopeFft"><option>512</option><option selected>1024</option><option>2048</option><option>4096</option></select></label>
+              <label><span>FREQ</span><select id="audioScopeFreqScale"><option value="log" selected>LOG</option><option value="linear">LINEAR</option></select></label>
+              <label><span>RATE</span><select id="audioScopeRate"><option value="10">10/s</option><option value="20" selected>20/s</option><option value="30">30/s</option></select></label>
+              <label><span>DEPTH</span><select id="audioScopeDepth"><option value="2">2 s</option><option value="4" selected>4 s</option><option value="8">8 s</option></select></label>
+              <label><span>VIEW</span><select id="audioScopeView"><option value="perspective" selected>3D</option><option value="front">FRONT</option><option value="top">TOP</option></select></label>
+              <label class="audio-scope-range"><span>LEVEL <output id="audioScopeWaterfallGainValue">1.0×</output></span><input id="audioScopeWaterfallGain" type="range" min="50" max="250" value="100" /></label>
+            </div>
+          </div>
+          <div class="audio-scope-render-surface">
+            <canvas id="audioScopeCanvas" aria-label="USB Audio 立体声示波器"></canvas>
+            <canvas id="audioScopeWaterfallCanvas" aria-label="USB Audio 立体声 3D 频谱瀑布" hidden></canvas>
+          </div>
         </div>
         <button class="audio-scope-resize-handle" id="audioScopeResizeHandle" type="button" aria-label="拖动调整示波器窗口大小" title="拖动调整大小">
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 17 17 7M12 17l5-5M17 17v-1"/></svg>
@@ -489,7 +516,7 @@
       </div>
 
     </div>
-    <script src="./app.js?v=0.18.39" type="module"></script>
+    <script src="./app.js?v=0.18.40" type="module"></script>
     <script src="./chat.js?v=3" type="module"></script>
     <script src="./panel-layout.js?v=3" type="module"></script>
   </body>

@@ -2610,15 +2610,26 @@ body[data-world-mode="big-system"] #worldLabels { display: none; }
 .audio-scope-toolbar button.is-active { border-color: rgba(119, 231, 255, .38); color: #bcefff; background: rgba(42, 104, 128, .18); box-shadow: inset 0 0 12px rgba(119, 231, 255, .05); }
 .audio-scope-toolbar span { overflow: hidden; margin-left: auto; color: rgba(136, 157, 174, .64); font: 7px var(--mono); text-overflow: ellipsis; white-space: nowrap; }
 .audio-scope-auto { color: rgba(119, 231, 255, .52); font: normal 6px var(--mono); letter-spacing: .06em; }
-#audioScopeCanvas {
+.audio-scope-settings { min-width: 0; margin: 0 0 7px; }
+.audio-scope-setting-row { display: flex; min-width: 0; align-items: end; gap: 7px; }
+.audio-scope-setting-row[hidden] { display: none; }
+.audio-scope-setting-row > label { display: grid; min-width: 54px; gap: 3px; color: rgba(136, 157, 174, .68); font: 6px var(--mono); letter-spacing: .08em; }
+.audio-scope-setting-row select { height: 23px; min-width: 0; padding: 0 18px 0 6px; border: 1px solid rgba(144, 182, 210, .17); border-radius: 5px; color: #bcefff; background: rgba(5, 11, 20, .72); font: 7px var(--mono); }
+.audio-scope-setting-row .audio-scope-range { flex: 1 1 80px; min-width: 72px; }
+.audio-scope-range > span { display: flex; justify-content: space-between; gap: 3px; }
+.audio-scope-range output { color: rgba(119, 231, 255, .82); }
+.audio-scope-setting-row input[type="range"] { width: 100%; min-width: 0; height: 13px; margin: 0; accent-color: var(--cyan); }
+.audio-scope-render-surface { position: relative; min-width: 0; min-height: 0; overflow: hidden; border: 1px solid rgba(121, 172, 201, .15); border-radius: 7px; background: #050b13; }
+#audioScopeCanvas,
+#audioScopeWaterfallCanvas {
   display: block;
   width: 100%;
   height: 100%;
   min-height: 0;
-  border: 1px solid rgba(121, 172, 201, .15);
-  border-radius: 7px;
   background: #050b13;
 }
+#audioScopeCanvas[hidden],
+#audioScopeWaterfallCanvas[hidden] { display: none; }
 .audio-scope-window {
   position: fixed;
   z-index: 40;
@@ -2661,7 +2672,7 @@ body[data-world-mode="big-system"] #worldLabels { display: none; }
 .audio-scope-window-title small { overflow: hidden; margin-left: 8px; color: rgba(143, 175, 192, .65); font: 6px var(--mono); letter-spacing: .06em; text-overflow: ellipsis; white-space: nowrap; }
 .audio-scope-close { display: grid; width: 24px; height: 24px; flex: 0 0 24px; place-items: center; padding: 0 0 2px; border: 1px solid rgba(145, 181, 197, .2); border-radius: 7px; color: rgba(189, 215, 225, .7); background: rgba(7, 15, 22, .5); font: 18px/1 var(--mono); cursor: pointer; }
 .audio-scope-close:hover { border-color: rgba(255, 116, 125, .55); color: #ff9ba2; }
-.audio-scope-window-body { display: grid; min-width: 0; min-height: 0; grid-template-rows: auto minmax(0, 1fr); padding: 10px; }
+.audio-scope-window-body { display: grid; min-width: 0; min-height: 0; grid-template-rows: auto auto minmax(0, 1fr); padding: 10px; }
 .audio-scope-resize-handle { position: absolute; right: 1px; bottom: 1px; display: grid; width: 20px; height: 20px; place-items: center; padding: 0; border: 0; color: rgba(119, 205, 221, .48); background: transparent; cursor: nwse-resize; touch-action: none; }
 .audio-scope-resize-handle:hover { color: #bcefff; }
 .audio-scope-resize-handle svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.35; stroke-linecap: round; }
@@ -2670,4 +2681,6 @@ body[data-world-mode="big-system"] #worldLabels { display: none; }
   .audio-scope-window { top: 12%; right: 12px; width: min(520px, calc(100vw - 24px)); height: min(360px, calc(100dvh - 24px)); }
   .audio-scope-window-body { padding: 7px; }
   .audio-scope-toolbar button { min-height: 25px; }
+  .audio-scope-setting-row { flex-wrap: wrap; }
+  .audio-scope-setting-row > label { flex: 1 1 68px; }
 }
