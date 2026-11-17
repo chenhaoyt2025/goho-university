@@ -1,4 +1,4 @@
-/** Loads the Emscripten worklet; its module fetches the adjacent WASM file. */
+/** Loads the worklet processor; the verified WASM bytes are transferred separately. */
 export async function createGohoWebDspNode(audioContext, { onMessage } = {}) {
   const processorUrl = new URL("./goho_web_dsp_worklet_processor.mjs", import.meta.url);
   await audioContext.audioWorklet.addModule(processorUrl);

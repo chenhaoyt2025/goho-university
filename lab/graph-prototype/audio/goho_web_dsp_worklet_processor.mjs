@@ -62,11 +62,10 @@ class GohoWebDspProcessor extends AudioWorkletProcessor {
     if (!message || typeof message.type !== "string") return;
     if (message.type === "initialize") {
       try {
-        // AudioWorkletGlobalScope is worklet-like but is not consistently
-        // exposed as WorkerGlobalScope. Emscripten uses this marker to select
-        // its fetch-based worker loader for the adjacent .wasm asset.
-        if (!globalThis.WorkerGlobalScope) globalThis.WorkerGlobalScope = class {};
-        this.module = await createGohoWebDsp();
+        if (!(message.wasmBytes instanceof ArrayBuffer) || message.wasmBytes.byteLength === 0) {
+          throw new Error("Verified GOHO WASM bytes were not transferred to the AudioWorklet.");
+        }
+        this.module = await createGohoWebDsp({ wasmBinary: new Uint8Array(message.wasmBytes) });
         this.handle = this.module._goho_web_dsp_create(sampleRate);
         this.outputPointer = this.module._malloc(
           kWasmChunkFrames * 2 * Float32Array.BYTES_PER_ELEMENT,
@@ -105,7 +104,8 @@ class GohoWebDspProcessor extends AudioWorkletProcessor {
         return { pointer, length: bytes.length };
       };
       const node = encode(message.nodeId);
-      const parameter = encode(message.parameterId);
+      const protocolParameterKey = message.protocolParameterKey ?? message.parameterId;
+      const parameter = encode(protocolParameterKey);
       if (!node || !parameter) {
         if (node) this.module._free(node.pointer);
         if (parameter) this.module._free(parameter.pointer);

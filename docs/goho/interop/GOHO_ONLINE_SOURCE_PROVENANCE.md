@@ -1,51 +1,72 @@
 # GOHO Online Web DSP source provenance
 
-This handoff describes the exact implementation built into the current Web
-DSP artifact. Its source commit is recorded in
-`GOHO_ONLINE_HANDOFF_MANIFEST.json`.
+This document distinguishes translation units compiled by CMake from object
+members actually retained in the WebAssembly. The exact source/build commit,
+linked files and hashes, linker map, runtime archive members, toolchain lock
+hash, WASM size and WASM hash are recorded in
+`GOHO_ONLINE_WASM_PROVENANCE.json` and repeated in the handoff manifest.
+The JSON also hashes every Emscripten/LLVM header found in dependency files for
+the retained translation units; toolchain paths are relative to the locked
+Emscripten distribution.
 
-## Implemented Web runtime
+## GOHO object members in the WebAssembly link map
 
-The WASM artifact is built from the GOHO repository's C++ sources, not from a
-prebuilt external DSP binary:
+The ONLINE-002 artifact is built from the committed GOHO source tree at
+`6f6acd6b9031b501d19abf0c6afe27b877c8d180`. The map retains these GOHO
+translation units:
 
-- `goho_modules/graph_prototype/graph_audio_engine.cc` and its graph config,
-  parser, and mapping sources provide the execution plan.
-- `goho_dsp/src/oscillator/sine_oscillator.cc` supplies the sine source.
-- `goho_dsp/src/filter/biquad.cc` and `biquad_design.cc` supply filtering.
-- `goho_modules/bennu/dsp/fx/reverb.h` and `fx_engine.h` supply the retained
-  GOHO Bennu reverb implementation used by `reverb.goho`.
-- `tools/web_dsp/src/c_api.cc` adapts the shared graph runtime to ABI v1 and
-  owns a fixed four-context pool with independent reverb storage.
+- `tools/web_dsp/src/c_api.cc` — C ABI v1 and four-context runtime.
+- `goho_modules/graph_prototype/graph_audio_engine.cc` — graph execution and
+  the Bennu-derived reverb call path.
+- `goho_modules/graph_prototype/graph_config.cc` — Graph v1 parsing and
+  validation.
+- `goho_modules/graph_prototype/json_fixed.cc` — fixed-buffer JSON parser.
+- `goho_dsp/src/math/math.cc` — scalar math helpers.
+- `goho_dsp/src/oscillator/sine_oscillator.cc` — sine oscillator.
+- `goho_dsp/src/filter/biquad.cc` and `biquad_design.cc` — filter and design.
+- `goho_dsp/src/resampler/streaming_linear_resampler.cc` — host-rate adapter.
 
-The web build does not compile the product applications, STM32 HAL, CMSIS,
-USB middleware, board drivers, or any Desktop/reference checkout. The
-AudioWorklet files only load and call the C ABI; they do not synthesize a
-replacement signal in JavaScript.
+`goho_modules/graph_prototype/parameter_mapping.cc` is compiled into a static
+archive during the build but is not present as a retained object member in the
+WASM linker map. It is therefore not claimed as code included in the artifact.
+Other unreferenced `goho_dsp` archive members are likewise excluded by the
+linker.
 
-## Upstream components in the compiled reverb path
+## Inline source/header dependencies
 
-- The GOHO Bennu reverb files retain the upstream Copyright 2014 Emilie
-  Gillet MIT notices in their source headers.
-- The included stmlib subset is pinned by the Mutable Instruments gitlink
-  `e3bd7c9cc00e4364166f9905c0509b6ffd0535ec`; its retained MIT license text is
-  packaged as `notices/STMLIB_LICENSE.txt` (SHA-256
-  `6fde7600ac71ff9e4bdc28b642063d1a65e195f28bb07fb52a9b476efb5aa791`).
-- The stmlib license file also describes separate ST and GPL uploader areas.
-  Those areas are not compiled into this Web DSP target and are not covered by
-  the stmlib MIT statement.
-- Emscripten 7.0.0 generates the JavaScript glue; its license is included as
-  `notices/EMSCRIPTEN_LICENSE.txt` (SHA-256
-  `620a78084fc7ca97c0b5dea9abf891f3ffcadfdbf305276f099c9c4e12fc1d86`).
+The graph/reverb translation units include the following MIT-noticed source
+headers from GOHO's in-repository Bennu-derived implementation and stmlib:
 
-## Admission boundary
+- `goho_modules/bennu/dsp/frame.h`
+- `goho_modules/bennu/dsp/fx/fx_engine.h`
+- `goho_modules/bennu/dsp/fx/reverb.h`
+- `third_party/mutable_instruments/stmlib/dsp/cosine_oscillator.h`
+- `third_party/mutable_instruments/stmlib/dsp/dsp.h`
+- `third_party/mutable_instruments/stmlib/dsp/parameter_interpolator.h`
+- `third_party/mutable_instruments/stmlib/stmlib.h`
 
-The four executable catalog nodes are the only module definitions accepted by
-this runtime. The original/GOHO product pairs in `planned_module_families`
-are identity/provenance records only and are not compiled into this artifact.
-Beads remains blocked on the unresolved `waves.bin` rights evidence.
+The dependency hashes and all linked archive members are recorded in the JSON
+provenance file. No Mutable product application, `waves.bin`, HAL, CMSIS, USB
+middleware, bootloader, GPL uploader, or external Desktop/reference checkout
+is compiled into this Web DSP artifact.
 
-GOHO-authored source has no license grant recorded in
-`THIRD_PARTY_NOTICES.md`. The artifact and package are an internal engineering
-handoff for the GOHO Web AI, not a public release or authorization to
-redistribute GOHO source or binaries.
+## Emscripten runtime inputs
+
+The linker map identifies Emscripten's `libc-debug.a` (musl),
+`libclang_rt.builtins.a` (LLVM compiler-rt), `libemcc.a`, and
+`libdlmalloc-debug.a`. The compiled translation units also include libc++
+headers; the linker map contains no libc++ archive members. Their licenses and
+actual map member names are documented in
+`GOHO_ONLINE_THIRD_PARTY_NOTICES.md` and the release matrix. The exact
+unchanged license/attribution files are included in the handoff under
+`notices/` and covered by both the manifest hashes and `SHA256SUMS.txt`.
+
+## Module admission and release boundary
+
+The four runnable Catalog modules are the only DSP implementations accepted
+by this runtime. The original/GOHO product pairs in `planned_module_families`
+are identity/provenance records only. Bennu `waves.bin` remains blocked and
+is not included. GOHO-authored source has no public binary license grant
+recorded; the artifact and ZIP are for internal localhost engineering use,
+not a public release or an authorization to redistribute. See
+`GOHO_ONLINE_BINARY_RELEASE_MATRIX.md`.

@@ -1,0 +1,26 @@
+{
+  "lock_version": 1,
+  "environment": {
+    "os": "macOS 26.5.2",
+    "architecture": "arm64",
+    "classification": "project-selected-and-verified-build-environment"
+  },
+  "web_dsp": {
+    "cmake": "4.2.3",
+    "emscripten": "7.0.0-git",
+    "node": "v26.13.1",
+    "python": "3.14.0",
+    "host_cxx": "17.0.0"
+  },
+  "firmware_regression": {
+    "arm_gcc": "arm-none-eabi-gcc (GNU Arm Embedded Toolchain 10.3-2021.10) 10.3.1 20210824 (release)",
+    "toolchain_path": "/Library/DaisyToolchain/0.2.0/arm/"
+  },
+  "provenance": {
+    "emscripten_distribution": "Homebrew bottle emscripten 7.0.0 for arm64_tahoe",
+    "emscripten_version_output": "7.0.0-git",
+    "emscripten_license_sha256": "620a78084fc7ca97c0b5dea9abf891f3ffcadfdbf305276f099c9c4e12fc1d86",
+    "historical_upstream_version_claim": false,
+    "note": "This is the selected reproducible project environment, not a claim about an upstream historical build environment."
+  }
+}

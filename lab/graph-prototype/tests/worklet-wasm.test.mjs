@@ -1,7 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { addNode, createDefaultDraft, moveNode, removeNode, setParameter as setDraftParameter } from "../graph-model.mjs";
 import { createGohoDspGraphV1 } from "../hardware-config.mjs";
+
+const wasmBuffer = await readFile(new URL("../../../docs/goho/interop/artifacts/goho_web_dsp.wasm", import.meta.url));
+const wasmBytes = wasmBuffer.buffer.slice(wasmBuffer.byteOffset, wasmBuffer.byteOffset + wasmBuffer.byteLength);
 
 class TestPort {
   listeners = new Set();
@@ -56,7 +60,7 @@ test("GOHO WASM renders audio and applies real graph and parameter changes throu
     assert.equal(typeof Processor, "function");
     const processor = new Processor();
     const initialized = responseFor(processor.port, (message) => message.type === "ready" || message.type === "error");
-    await processor.port.onmessage({ data: { type: "initialize" } });
+    await processor.port.onmessage({ data: { type: "initialize", wasmBytes: wasmBytes.slice(0) } });
     const ready = await initialized;
     assert.equal(ready.type, "ready", ready.message);
     assert.equal(ready.abiVersion, 1);
@@ -89,7 +93,7 @@ test("GOHO WASM renders audio and applies real graph and parameter changes throu
     async function setParameter(nodeId, parameterId, value) {
       const id = requestId++;
       const ack = responseFor(processor.port, (message) => message.type === "parameter-set" && message.requestId === id);
-      await processor.port.onmessage({ data: { type: "set-parameter", requestId: id, nodeId, parameterId, value } });
+      await processor.port.onmessage({ data: { type: "set-parameter", requestId: id, nodeId, protocolParameterKey: parameterId, value } });
       return ack;
     }
 
@@ -204,7 +208,7 @@ test("AudioWorklet keeps running when its scope has no performance.now timer", a
     await import(`../audio/goho_web_dsp_worklet_processor.mjs?no-high-resolution-timer=${Date.now()}`);
     const processor = new Processor();
     const initialized = responseFor(processor.port, (message) => message.type === "ready" || message.type === "error");
-    await processor.port.onmessage({ data: { type: "initialize" } });
+    await processor.port.onmessage({ data: { type: "initialize", wasmBytes: wasmBytes.slice(0) } });
     assert.equal((await initialized).type, "ready");
     const graph = createGohoDspGraphV1(createDefaultDraft());
     const applied = responseFor(processor.port, (message) => message.type === "graph-applied");

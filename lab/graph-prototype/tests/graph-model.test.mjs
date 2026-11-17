@@ -11,6 +11,7 @@ import {
   setParameter,
   validateLocalDraft
 } from "../graph-model.mjs";
+import { PARAMETER_IDS } from "../module-catalog.mjs";
 
 test("default draft has a shared OSC, parallel branches, average Merge and final Master Volume", () => {
   const draft = createDefaultDraft();
@@ -46,19 +47,19 @@ test("Master Volume is unique and restricted to the post-merge chain", () => {
 
 test("parameters clamp to the GOHO schema ranges including normalized Reverb decay", () => {
   const draft = createDefaultDraft();
-  assert.equal(setParameter(draft, "osc-main", "frequency_hz", 9000).source.params.frequency_hz, 2000);
+  assert.equal(setParameter(draft, "osc-main", "frequency_hz", 9000).source.params[PARAMETER_IDS.frequency], 2000);
   let withReverb = addNode(draft, "reverb", "chain_a", "reverb-a");
   withReverb = setParameter(withReverb, "reverb-a", "decay", 2);
-  assert.equal(withReverb.chain_a[0].params.decay, 1);
+  assert.equal(withReverb.chain_a[0].params[PARAMETER_IDS.reverbDecay], 1);
   assert.equal("decay_s" in withReverb.chain_a[0].params, false);
-  assert.equal(draft.source.params.frequency_hz, 220);
+  assert.equal(draft.source.params[PARAMETER_IDS.frequency], 220);
 });
 
 test("mapping uses real GOHO control IDs and enforces one-to-one targets", () => {
   let draft = createDefaultDraft();
   draft = createHardwareMapping(draft, "pot.k3", "osc-main", "frequency_hz");
   assert.deepEqual(draft.mappings[0], {
-    control_id: "pot.k3", node_id: "osc-main", parameter_id: "frequency_hz",
+    control_id: "pot.k3", node_id: "osc-main", parameter_id: PARAMETER_IDS.frequency,
     input_min: 0, input_max: 1, output_min: 20, output_max: 2000, curve: "log", invert: false
   });
   draft = createHardwareMapping(draft, "pot.k1", "osc-main", "frequency_hz");
@@ -71,8 +72,8 @@ test("mapping uses real GOHO control IDs and enforces one-to-one targets", () =>
 test("local validation rejects missing final Master Volume and invalid values", () => {
   const draft = createDefaultDraft();
   draft.post_merge = [];
-  draft.source.params.frequency_hz = 9000;
-  draft.chain_a = [{ id: "f1", type: "filter", params: { cutoff_hz: 1000, resonance: 0.2 } }, { id: "f2", type: "filter", params: { cutoff_hz: 1000, resonance: 0.2 } }];
+  draft.source.params[PARAMETER_IDS.frequency] = 9000;
+  draft.chain_a = [{ id: "f1", type: "filter", params: { [PARAMETER_IDS.cutoff]: 1000, [PARAMETER_IDS.resonance]: 0.2 } }, { id: "f2", type: "filter", params: { [PARAMETER_IDS.cutoff]: 1000, [PARAMETER_IDS.resonance]: 0.2 } }];
   const result = validateLocalDraft(draft);
   assert.equal(result.valid, false);
   assert.ok(result.errors.some((error) => error.includes("Master Volume")));
@@ -92,7 +93,9 @@ test("old draft values and DEMO mappings are preserved as flagged legacy data", 
   };
   const migrated = migrateDraft(old);
   assert.equal(migrated.chain_b[0].legacy_parameters.decay_s, 2.4);
-  assert.equal(migrated.chain_b[0].params.decay, 0.55);
+  assert.equal(migrated.chain_b[0].params[PARAMETER_IDS.reverbDecay], 0.55);
+  assert.equal(migrated.source.params[PARAMETER_IDS.frequency], 440);
+  assert.equal(migrated.local_draft_version, 3);
   assert.equal(migrated.chain_a[0].id.length <= 23, true);
   assert.equal(migrated.mappings.length, 0);
   assert.equal(migrated.legacy_mappings.length, 1);

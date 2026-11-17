@@ -1,0 +1,237 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://goho.local/schemas/panel-layout-v1.schema.json",
+  "title": "GOHO Panel Layout v1",
+  "type": "object",
+  "required": [
+    "layout_version",
+    "coordinate_system",
+    "panel_image",
+    "source_review",
+    "controls"
+  ],
+  "properties": {
+    "layout_version": {
+      "const": 1
+    },
+    "coordinate_system": {
+      "type": "object",
+      "required": [
+        "unit",
+        "origin",
+        "x_range",
+        "y_range"
+      ],
+      "properties": {
+        "unit": {
+          "const": "normalized"
+        },
+        "origin": {
+          "const": "top_left"
+        },
+        "x_range": {
+          "const": [
+            0,
+            1
+          ]
+        },
+        "y_range": {
+          "const": [
+            0,
+            1
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "panel_image": {
+      "type": "object",
+      "required": [
+        "status",
+        "path"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "CONFIRMED",
+            "NOT_FOUND_IN_FORMAL_PROJECT_CHECKOUT"
+          ]
+        },
+        "path": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "source_review": {
+      "type": "object",
+      "required": [
+        "status",
+        "registry",
+        "review_note"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "PANEL_SOURCE_CONFIRMED",
+            "REGISTRY_ONLY"
+          ]
+        },
+        "registry": {
+          "type": "string",
+          "minLength": 1
+        },
+        "review_note": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "controls": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/control"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "nullablePosition": {
+      "type": "object",
+      "required": [
+        "status",
+        "x",
+        "y"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "VERIFIED",
+            "UNVERIFIED"
+          ]
+        },
+        "x": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1
+        },
+        "y": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "hotspot": {
+      "type": "object",
+      "required": [
+        "status",
+        "x",
+        "y",
+        "width",
+        "height"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "VERIFIED",
+            "UNVERIFIED"
+          ]
+        },
+        "x": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1
+        },
+        "y": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1
+        },
+        "width": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "exclusiveMinimum": 0,
+          "maximum": 1
+        },
+        "height": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "exclusiveMinimum": 0,
+          "maximum": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "control": {
+      "type": "object",
+      "required": [
+        "control_id",
+        "physical_label",
+        "control_type",
+        "position",
+        "hotspot",
+        "direction",
+        "source_registry"
+      ],
+      "properties": {
+        "control_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "physical_label": {
+          "type": "string"
+        },
+        "control_type": {
+          "enum": [
+            "knob",
+            "button",
+            "cv_input",
+            "gate_input",
+            "audio_jack"
+          ]
+        },
+        "position": {
+          "$ref": "#/$defs/nullablePosition"
+        },
+        "hotspot": {
+          "$ref": "#/$defs/hotspot"
+        },
+        "direction": {
+          "enum": [
+            "INCREASING",
+            "DECREASING",
+            "UNVERIFIED",
+            "NOT_APPLICABLE"
+          ]
+        },
+        "source_registry": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

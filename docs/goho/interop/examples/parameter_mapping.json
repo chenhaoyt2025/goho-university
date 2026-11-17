@@ -1,9 +1,14 @@
 {
-  "mapping_id": "control.pot.k3-to-osc1.frequency_hz.v1",
+  "mapping_version": 2,
+  "mapping_id": "control.pot.k3-to-osc1.frequency_hz.v2",
   "control_id": "pot.k3",
   "target": {
+    "module_id": "oscillator.basic",
+    "implementation_id": "goho.native.sine_oscillator.v1",
+    "module_version": "0.1.0",
     "node_id": "osc1",
-    "parameter_id": "frequency_hz"
+    "parameter_id": "goho.native.oscillator.basic.frequency_hz",
+    "protocol_parameter_key": "frequency_hz"
   },
   "input": {
     "min": 0,
@@ -16,5 +21,9 @@
   "curve": "log",
   "invert": false,
   "clockwise_direction": "UNVERIFIED",
-  "notes": "Invert is a UI preference. It does not modify the board CV polarity correction."
+  "hardware_graph_v1_target": {
+    "node_id": "osc1",
+    "parameter_id": "frequency_hz"
+  },
+  "notes": "parameter_id is the stable Catalog/UI identity. Graph Schema v1 target.parameter_id is a compatibility field carrying protocol_parameter_key; never put the stable ID in that v1 field."
 }

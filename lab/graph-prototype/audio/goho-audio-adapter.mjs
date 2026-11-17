@@ -108,7 +108,8 @@ export async function createGohoAudioRuntime(context, { manifest, wasmBytes, was
         }
       }
       node.port.addEventListener("message", onReady);
-      node.port.postMessage({ type: "initialize" });
+      const transferableWasm = wasmBytes.slice(0);
+      node.port.postMessage({ type: "initialize", wasmBytes: transferableWasm }, [transferableWasm]);
     });
   }
 
@@ -159,15 +160,19 @@ export async function createGohoAudioRuntime(context, { manifest, wasmBytes, was
         graphPumpPromise = graphPumpPromise.then(pumpGraphUpdates);
         return graphPumpPromise;
       },
-      async setParameter(nodeId, parameterId, value) {
-        if (typeof nodeId !== "string" || typeof parameterId !== "string" || !Number.isFinite(value)) throw new Error("Invalid GOHO DSP parameter update.");
-        const key = `${nodeId}\u0000${parameterId}`;
+      async setParameter(nodeId, protocolParameterKey, value) {
+        if (typeof nodeId !== "string" || !/^[A-Za-z0-9._-]{1,23}$/.test(nodeId)
+          || typeof protocolParameterKey !== "string" || !/^[a-z][a-z0-9_]{0,63}$/.test(protocolParameterKey)
+          || !Number.isFinite(value)) {
+          throw new Error("GOHO DSP ABI v1 parameter updates require a node ID, a short protocol key, and a finite value.");
+        }
+        const key = `${nodeId}\u0000${protocolParameterKey}`;
         let entry = pendingParameters.get(key);
         if (!entry) {
-          entry = { latest: { nodeId, parameterId, value }, dirty: true, running: false, waiters: [] };
+          entry = { latest: { nodeId, protocolParameterKey, value }, dirty: true, running: false, waiters: [] };
           pendingParameters.set(key, entry);
         } else {
-          entry.latest = { nodeId, parameterId, value };
+          entry.latest = { nodeId, protocolParameterKey, value };
           entry.dirty = true;
         }
         const result = new Promise((resolve, reject) => entry.waiters.push({ resolve, reject }));

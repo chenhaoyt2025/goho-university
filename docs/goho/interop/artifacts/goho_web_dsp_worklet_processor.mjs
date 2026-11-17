@@ -43,6 +43,13 @@ class GohoWebDspProcessor extends AudioWorkletProcessor {
       return;
     }
     if (message.type === "set-parameter") {
+      const protocolParameterKey = message.protocolParameterKey ?? message.parameterId;
+      if (typeof message.nodeId !== "string" ||
+          typeof protocolParameterKey !== "string" ||
+          typeof message.value !== "number") {
+        this.port.postMessage({ type: "error", message: "invalid parameter message" });
+        return;
+      }
       const encode = (value) => {
         const bytes = new TextEncoder().encode(`${value}\0`);
         const pointer = this.module._malloc(bytes.length);
@@ -50,7 +57,7 @@ class GohoWebDspProcessor extends AudioWorkletProcessor {
         return { pointer, length: bytes.length };
       };
       const node = encode(message.nodeId);
-      const parameter = encode(message.parameterId);
+      const parameter = encode(protocolParameterKey);
       const status = this.module._goho_web_dsp_set_parameter(
         this.handle, node.pointer, parameter.pointer, message.value,
       );

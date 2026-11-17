@@ -1,0 +1,364 @@
+    Addr      Off     Size Out     In      Symbol
+       -        8      112 TYPE
+       -      11a       96 IMPORT
+       -      1b0       91 FUNCTION
+       -      241        7 TABLE
+       -      248        8 MEMORY
+       -      250       15 GLOBAL
+       0        0        0         __stack_pointer
+       1        0        0         __stack_end
+       2        0        0         __stack_base
+       -      265      303 EXPORT
+       -      568        e ELEM
+       -      576     da4f CODE
+       -      578        7         <internal>:(__wasm_call_ctors)
+       -      57f        5         CMakeFiles/goho_web_dsp.dir/src/c_api.cc.o:(goho_web_dsp_abi_version)
+       -      57f        5                 goho_web_dsp_abi_version
+       -      584       a9         CMakeFiles/goho_web_dsp.dir/src/c_api.cc.o:(goho_web_dsp_create)
+       -      584       a9                 goho_web_dsp_create
+       -      62d      162         CMakeFiles/goho_web_dsp.dir/src/c_api.cc.o:(_ZN12_GLOBAL__N_110InitializeEPNS_14RuntimeContextEj)
+       -      62d      162                 (anonymous namespace)::Initialize((anonymous namespace)::RuntimeContext*, unsigned int)
+       -      78f       5d         CMakeFiles/goho_web_dsp.dir/src/c_api.cc.o:(goho_web_dsp_reset)
+       -      78f       5d                 goho_web_dsp_reset
+       -      7ec       4e         CMakeFiles/goho_web_dsp.dir/src/c_api.cc.o:(goho_web_dsp_destroy)
+       -      7ec       4e                 goho_web_dsp_destroy
+       -      83a       2f         CMakeFiles/goho_web_dsp.dir/src/c_api.cc.o:(goho_web_dsp_get_capabilities)
+       -      83a       2f                 goho_web_dsp_get_capabilities
+       -      869       53         CMakeFiles/goho_web_dsp.dir/src/c_api.cc.o:(goho_web_dsp_validate_graph)
+       -      869       53                 goho_web_dsp_validate_graph
+       -      8bc       c1         CMakeFiles/goho_web_dsp.dir/src/c_api.cc.o:(goho_web_dsp_apply_graph)
+       -      8bc       c1                 goho_web_dsp_apply_graph
+       -      97d      218         CMakeFiles/goho_web_dsp.dir/src/c_api.cc.o:(goho_web_dsp_set_parameter)
+       -      97d      218                 goho_web_dsp_set_parameter
+       -      b95      428         CMakeFiles/goho_web_dsp.dir/src/c_api.cc.o:(goho_web_dsp_process)
+       -      b95      428                 goho_web_dsp_process
+       -      fbd        7         CMakeFiles/goho_web_dsp.dir/src/c_api.cc.o:(goho_web_dsp_context_bytes)
+       -      fbd        7                 goho_web_dsp_context_bytes
+       -      fc4        7         CMakeFiles/goho_web_dsp.dir/src/c_api.cc.o:(goho_web_dsp_context_pool_bytes)
+       -      fc4        7                 goho_web_dsp_context_pool_bytes
+       -      fcb        6         CMakeFiles/goho_web_dsp.dir/src/c_api.cc.o:(goho_web_dsp_graph_engine_bytes)
+       -      fcb        6                 goho_web_dsp_graph_engine_bytes
+       -      fd1        5         CMakeFiles/goho_web_dsp.dir/src/c_api.cc.o:(goho_web_dsp_oscillator_state_bytes)
+       -      fd1        5                 goho_web_dsp_oscillator_state_bytes
+       -      fd6        5         CMakeFiles/goho_web_dsp.dir/src/c_api.cc.o:(goho_web_dsp_filter_state_bytes)
+       -      fd6        5                 goho_web_dsp_filter_state_bytes
+       -      fdb        6         CMakeFiles/goho_web_dsp.dir/src/c_api.cc.o:(goho_web_dsp_reverb_state_bytes)
+       -      fdb        6                 goho_web_dsp_reverb_state_bytes
+       -      fe1        7         CMakeFiles/goho_web_dsp.dir/src/c_api.cc.o:(goho_web_dsp_reverb_workspace_bytes)
+       -      fe1        7                 goho_web_dsp_reverb_workspace_bytes
+       -      fe8      2e8         CMakeFiles/goho_web_dsp.dir/src/c_api.cc.o:(_GLOBAL__sub_I_c_api.cc)
+       -      fe8      2e8                 _GLOBAL__sub_I_c_api.cc
+       -     12d0      262         libgoho_web_graph_core.a(graph_audio_engine.cc.o):(_ZN4goho5graph16GraphAudioEngineC2EPt)
+       -     12d0      262                 goho::graph::GraphAudioEngine::GraphAudioEngine(unsigned short*)
+       -     12d0      262                 goho::graph::GraphAudioEngine::GraphAudioEngine(unsigned short*)
+       -     1532      5de         libgoho_web_graph_core.a(graph_audio_engine.cc.o):(_ZN4goho5graph16GraphAudioEngine4InitEf)
+       -     1532      5de                 goho::graph::GraphAudioEngine::Init(float)
+       -     1b10      463         libgoho_web_graph_core.a(graph_audio_engine.cc.o):(_ZN4goho5graph16GraphAudioEngine11CompilePlanERKNS0_11GraphConfigEPNS1_13ExecutionPlanE)
+       -     1b10      463                 goho::graph::GraphAudioEngine::CompilePlan(goho::graph::GraphConfig const&, goho::graph::GraphAudioEngine::ExecutionPlan*)
+       -     1f73      2aa         libgoho_web_graph_core.a(graph_audio_engine.cc.o):(_ZN4goho5graph16GraphAudioEngine9ApplyPlanERKNS1_13ExecutionPlanE)
+       -     1f73      2aa                 goho::graph::GraphAudioEngine::ApplyPlan(goho::graph::GraphAudioEngine::ExecutionPlan const&)
+       -     221d       4d         libgoho_web_graph_core.a(graph_audio_engine.cc.o):(_ZN4goho5graph16GraphAudioEngine11StageConfigERKNS0_11GraphConfigE)
+       -     221d       4d                 goho::graph::GraphAudioEngine::StageConfig(goho::graph::GraphConfig const&)
+       -     226a        c         libgoho_web_graph_core.a(graph_audio_engine.cc.o):(_ZNK4goho5graph16GraphAudioEngine16has_pending_planEv)
+       -     226a        c                 goho::graph::GraphAudioEngine::has_pending_plan() const
+       -     2276      68b         libgoho_web_graph_core.a(graph_audio_engine.cc.o):(_ZN5beads6Reverb7ProcessEPNS_5FrameIfEEm)
+       -     2276      68b                 beads::Reverb::Process(beads::Frame<float>*, unsigned long)
+       -     2901      2fb         libgoho_web_graph_core.a(graph_audio_engine.cc.o):(_ZN4goho5graph16GraphAudioEngine7ProcessEPfm)
+       -     2901      2fb                 goho::graph::GraphAudioEngine::Process(float*, unsigned long)
+       -     2bfc       c7         libgoho_web_graph_core.a(graph_config.cc.o):(_ZN4goho5graph21SetDefaultGraphConfigEPNS0_11GraphConfigE)
+       -     2bfc       c7                 goho::graph::SetDefaultGraphConfig(goho::graph::GraphConfig*)
+       -     2cc3      14c         libgoho_web_graph_core.a(graph_config.cc.o):(_ZN4goho5graph22ParseHardwareControlIdEPKc)
+       -     2cc3      14c                 goho::graph::ParseHardwareControlId(char const*)
+       -     2e0f       b0         libgoho_web_graph_core.a(graph_config.cc.o):(_ZN4goho5graph21ParseGraphParameterIdEPKc)
+       -     2e0f       b0                 goho::graph::ParseGraphParameterId(char const*)
+       -     2ebf      125         libgoho_web_graph_core.a(graph_config.cc.o):(_ZN4goho5graph13FindGraphNodeERKNS0_11GraphConfigEPKcPNS0_13GraphNodeTypeEPPKNS0_9GraphNodeE)
+       -     2ebf      125                 goho::graph::FindGraphNode(goho::graph::GraphConfig const&, char const*, goho::graph::GraphNodeType*, goho::graph::GraphNode const**)
+       -     2fe4      42b         libgoho_web_graph_core.a(graph_config.cc.o):(_ZN4goho5graph16ParseGraphConfigEPKcmPNS0_11GraphConfigE)
+       -     2fe4      42b                 goho::graph::ParseGraphConfig(char const*, unsigned long, goho::graph::GraphConfig*)
+       -     340f       31         libgoho_web_graph_core.a(graph_config.cc.o):(_ZN4goho5graph12_GLOBAL__N_115ReadFieldStringERKNS0_12JsonDocumentEiPKcPcm)
+       -     340f       31                 goho::graph::(anonymous namespace)::ReadFieldString(goho::graph::JsonDocument const&, int, char const*, char*, unsigned long)
+       -     3440       2f         libgoho_web_graph_core.a(graph_config.cc.o):(_ZN4goho5graph12_GLOBAL__N_115ReadFieldNumberERKNS0_12JsonDocumentEiPKcPf)
+       -     3440       2f                 goho::graph::(anonymous namespace)::ReadFieldNumber(goho::graph::JsonDocument const&, int, char const*, float*)
+       -     346f       8e         libgoho_web_graph_core.a(graph_config.cc.o):(_ZN4goho5graph12_GLOBAL__N_16CopyIdEPKcPc)
+       -     346f       8e                 goho::graph::(anonymous namespace)::CopyId(char const*, char*)
+       -     34fd      2eb         libgoho_web_graph_core.a(graph_config.cc.o):(_ZN4goho5graph12_GLOBAL__N_114ParseNodeArrayERKNS0_12JsonDocumentEiPNS0_9GraphNodeEmPh)
+       -     34fd      2eb                 goho::graph::(anonymous namespace)::ParseNodeArray(goho::graph::JsonDocument const&, int, goho::graph::GraphNode*, unsigned long, unsigned char*)
+       -     37e8      24f         libgoho_web_graph_core.a(graph_config.cc.o):(_ZN4goho5graph12_GLOBAL__N_112ParseMappingERKNS0_12JsonDocumentEiPNS0_12GraphMappingE)
+       -     37e8      24f                 goho::graph::(anonymous namespace)::ParseMapping(goho::graph::JsonDocument const&, int, goho::graph::GraphMapping*)
+       -     3a37      594         libgoho_web_graph_core.a(graph_config.cc.o):(_ZN4goho5graph19ValidateGraphConfigERKNS0_11GraphConfigE)
+       -     3a37      594                 goho::graph::ValidateGraphConfig(goho::graph::GraphConfig const&)
+       -     3fcb       33         libgoho_web_graph_core.a(graph_config.cc.o):(_ZN4goho5graph12_GLOBAL__N_113ReadFieldBoolERKNS0_12JsonDocumentEiPKcPb)
+       -     3fcb       33                 goho::graph::(anonymous namespace)::ReadFieldBool(goho::graph::JsonDocument const&, int, char const*, bool*)
+       -     3ffe        f         libgoho_web_graph_core.a(json_fixed.cc.o):(_ZN4goho5graph12JsonDocumentC2Ev)
+       -     3ffe        f                 goho::graph::JsonDocument::JsonDocument()
+       -     3ffe        f                 goho::graph::JsonDocument::JsonDocument()
+       -     400d      2a6         libgoho_web_graph_core.a(json_fixed.cc.o):(_ZN4goho5graph12JsonDocument16ParseStringTokenEiPi)
+       -     400d      2a6                 goho::graph::JsonDocument::ParseStringToken(int, int*)
+       -     42b3      25a         libgoho_web_graph_core.a(json_fixed.cc.o):(_ZN4goho5graph12JsonDocument16ParseNumberTokenEiPi)
+       -     42b3      25a                 goho::graph::JsonDocument::ParseNumberToken(int, int*)
+       -     450d      5d5         libgoho_web_graph_core.a(json_fixed.cc.o):(_ZN4goho5graph12JsonDocument10ParseValueEijPi)
+       -     450d      5d5                 goho::graph::JsonDocument::ParseValue(int, unsigned int, int*)
+       -     4ae2       e1         libgoho_web_graph_core.a(json_fixed.cc.o):(_ZN4goho5graph12JsonDocument5ParseEPKcm)
+       -     4ae2       e1                 goho::graph::JsonDocument::Parse(char const*, unsigned long)
+       -     4bc3       c2         libgoho_web_graph_core.a(json_fixed.cc.o):(_ZNK4goho5graph12JsonDocument4FindEiPKc)
+       -     4bc3       c2                 goho::graph::JsonDocument::Find(int, char const*) const
+       -     4c85      354         libgoho_web_graph_core.a(json_fixed.cc.o):(_ZNK4goho5graph12JsonDocument10ReadStringEiPcm)
+       -     4c85      354                 goho::graph::JsonDocument::ReadString(int, char*, unsigned long) const
+       -     4fd9       8a         libgoho_web_graph_core.a(json_fixed.cc.o):(_ZNK4goho5graph12JsonDocument7ArrayAtEim)
+       -     4fd9       8a                 goho::graph::JsonDocument::ArrayAt(int, unsigned long) const
+       -     5063       47         libgoho_web_graph_core.a(json_fixed.cc.o):(_ZNK4goho5graph12JsonDocument9ArraySizeEi)
+       -     5063       47                 goho::graph::JsonDocument::ArraySize(int) const
+       -     50aa       eb         libgoho_web_graph_core.a(json_fixed.cc.o):(_ZNK4goho5graph12JsonDocument10ReadNumberEiPf)
+       -     50aa       eb                 goho::graph::JsonDocument::ReadNumber(int, float*) const
+       -     5195      10d         libgoho_web_graph_core.a(json_fixed.cc.o):(_ZNK4goho5graph12JsonDocument12ReadUnsignedEiPj)
+       -     5195      10d                 goho::graph::JsonDocument::ReadUnsigned(int, unsigned int*) const
+       -     52a2       5c         libgoho_web_graph_core.a(json_fixed.cc.o):(_ZNK4goho5graph12JsonDocument8ReadBoolEiPb)
+       -     52a2       5c                 goho::graph::JsonDocument::ReadBool(int, bool*) const
+       -     52fe       3c         libgoho_web_graph_core.a(json_fixed.cc.o):(_ZNK4goho5graph12JsonDocument4typeEi)
+       -     52fe       3c                 goho::graph::JsonDocument::type(int) const
+       -     533a       1c         goho_dsp/libgoho_dsp.a(math.cc.o):(_ZN4goho3dsp4math6Wrap01Ef)
+       -     533a       1c                 goho::dsp::math::Wrap01(float)
+       -     5356       3b         goho_dsp/libgoho_dsp.a(sine_oscillator.cc.o):(_ZN4goho3dsp10oscillator14SineOscillator4InitEff)
+       -     5356       3b                 goho::dsp::oscillator::SineOscillator::Init(float, float)
+       -     5391       17         goho_dsp/libgoho_dsp.a(sine_oscillator.cc.o):(_ZN4goho3dsp10oscillator14SineOscillator12SetFrequencyEf)
+       -     5391       17                 goho::dsp::oscillator::SineOscillator::SetFrequency(float)
+       -     53a8       2b         goho_dsp/libgoho_dsp.a(sine_oscillator.cc.o):(_ZN4goho3dsp10oscillator14SineOscillator7ProcessEv)
+       -     53a8       2b                 goho::dsp::oscillator::SineOscillator::Process()
+       -     53d3       8f         goho_dsp/libgoho_dsp.a(biquad.cc.o):(_ZN4goho3dsp6filter6Biquad4InitERKNS1_18BiquadCoefficientsE)
+       -     53d3       8f                 goho::dsp::filter::Biquad::Init(goho::dsp::filter::BiquadCoefficients const&)
+       -     5462       80         goho_dsp/libgoho_dsp.a(biquad.cc.o):(_ZN4goho3dsp6filter6Biquad15SetCoefficientsERKNS1_18BiquadCoefficientsE)
+       -     5462       80                 goho::dsp::filter::Biquad::SetCoefficients(goho::dsp::filter::BiquadCoefficients const&)
+       -     54e2       11         goho_dsp/libgoho_dsp.a(biquad.cc.o):(_ZN4goho3dsp6filter6Biquad5ResetEv)
+       -     54e2       11                 goho::dsp::filter::Biquad::Reset()
+       -     54f3       ef         goho_dsp/libgoho_dsp.a(biquad.cc.o):(_ZN4goho3dsp6filter6Biquad7ProcessEf)
+       -     54f3       ef                 goho::dsp::filter::Biquad::Process(float)
+       -     55e2      2c1         goho_dsp/libgoho_dsp.a(biquad_design.cc.o):(_ZN4goho3dsp6filter12DesignBiquadENS1_10BiquadTypeEfffPNS1_18BiquadCoefficientsE)
+       -     55e2      2c1                 goho::dsp::filter::DesignBiquad(goho::dsp::filter::BiquadType, float, float, float, goho::dsp::filter::BiquadCoefficients*)
+       -     58a3      1f3         goho_dsp/libgoho_dsp.a(biquad_design.cc.o):(_ZN4goho3dsp6filter12_GLOBAL__N_121NudgeRoundoffBoundaryEPNS1_18BiquadCoefficientsE)
+       -     58a3      1f3                 goho::dsp::filter::(anonymous namespace)::NudgeRoundoffBoundary(goho::dsp::filter::BiquadCoefficients*)
+       -     5a96       fd         goho_dsp/libgoho_dsp.a(streaming_linear_resampler.cc.o):(_ZN4goho3dsp9resampler24StreamingLinearResampler4InitEff)
+       -     5a96       fd                 goho::dsp::resampler::StreamingLinearResampler::Init(float, float)
+       -     5b93      30d         goho_dsp/libgoho_dsp.a(streaming_linear_resampler.cc.o):(_ZN4goho3dsp9resampler24StreamingLinearResampler12ProcessBlockEPKfmPfm)
+       -     5b93      30d                 goho::dsp::resampler::StreamingLinearResampler::ProcessBlock(float const*, unsigned long, float*, unsigned long)
+       -     5ea0      1a0         goho_dsp/libgoho_dsp.a(streaming_linear_resampler.cc.o):(_ZN4goho3dsp9resampler24StreamingLinearResampler13EmitAvailableEPfmPm)
+       -     5ea0      1a0                 goho::dsp::resampler::StreamingLinearResampler::EmitAvailable(float*, unsigned long, unsigned long*)
+       -     6040       94         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libc-debug.a(__cos.o):(__cos)
+       -     6040       94                 __cos
+       -     60d4      88e         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libc-debug.a(__rem_pio2_large.o):(__rem_pio2_large)
+       -     60d4      88e                 __rem_pio2_large
+       -     6962      53c         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libc-debug.a(__rem_pio2.o):(__rem_pio2)
+       -     6962      53c                 __rem_pio2
+       -     6e9e       9c         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libc-debug.a(__sin.o):(__sin)
+       -     6e9e       9c                 __sin
+       -     6f3a       f5         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libc-debug.a(cos.o):(cos)
+       -     6f3a       f5                 cos
+       -     702f        6         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libc-debug.a(floor.o):(floor)
+       -     702f        6                 floor
+       -     7035       88         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libc-debug.a(memcmp.o):(memcmp)
+       -     7035       88                 memcmp
+       -     70bd       a3         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libc-debug.a(nextafterf.o):(nextafterf)
+       -     70bd       a3                 nextafterf
+       -     7160        6         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libc-debug.a(nextafterf.o):(__FLOAT_BITS)
+       -     7160        6                 __FLOAT_BITS
+       -     7166       b0         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libc-debug.a(scalbn.o):(scalbn)
+       -     7166       b0                 scalbn
+       -     7216       ec         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libc-debug.a(sin.o):(sin)
+       -     7216       ec                 sin
+       -     7302       4c         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libc-debug.a(__sindf.o):(__sindf)
+       -     7302       4c                 __sindf
+       -     734e       50         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libc-debug.a(__cosdf.o):(__cosdf)
+       -     734e       50                 __cosdf
+       -     739e      193         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libc-debug.a(__rem_pio2f.o):(__rem_pio2f)
+       -     739e      193                 __rem_pio2f
+       -     7531      1cc         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libc-debug.a(sinf.o):(sinf)
+       -     7531      1cc                 sinf
+       -     76fd       5a         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libc-debug.a(strcmp.o):(strcmp)
+       -     76fd       5a                 strcmp
+       -     7757       76         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libc-debug.a(strlen.o):(strlen)
+       -     7757       76                 strlen
+       -     77cd        a         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libc-debug.a(abort.o):(abort)
+       -     77cd        a                 abort
+       -     77d7        9         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libc-debug.a(__errno_location.o):(__errno_location)
+       -     77d7        9                 __errno_location
+       -     77d7        9                 ___errno_location
+       -     77e0        3         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libc-debug.a(library_pthread_stub.o):(__lock)
+       -     77e0        3                 __lock
+       -     77e3        3         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libc-debug.a(library_pthread_stub.o):(__unlock)
+       -     77e3        3                 __unlock
+       -     77e6       15         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libc-debug.a(ofl.o):(__ofl_lock)
+       -     77e6       15                 __ofl_lock
+       -     77fb        f         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libc-debug.a(ofl.o):(__ofl_unlock)
+       -     77fb        f                 __ofl_unlock
+       -     780a       8b         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libc-debug.a(__toread.o):(__toread)
+       -     780a       8b                 __toread
+       -     7895       59         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libc-debug.a(__uflow.o):(__uflow)
+       -     7895       59                 __uflow
+       -     78ee       48         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libc-debug.a(shgetc.o):(__shlim)
+       -     78ee       48                 __shlim
+       -     7936       e4         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libc-debug.a(shgetc.o):(__shgetc)
+       -     7936       e4                 __shgetc
+       -     7a1a       2c         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libc-debug.a(copysignl.o):(copysignl)
+       -     7a1a       2c                 copysignl
+       -     7a46      168         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libc-debug.a(scalbnl.o):(scalbnl)
+       -     7a46      168                 scalbnl
+       -     7bae       4c         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libc-debug.a(__fpclassifyl.o):(__fpclassifyl)
+       -     7bae       4c                 __fpclassifyl
+       -     7bfa      369         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libc-debug.a(fmodl.o):(fmodl)
+       -     7bfa      369                 fmodl
+       -     7f63       1d         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libc-debug.a(fabsl.o):(fabsl)
+       -     7f63       1d                 fabsl
+       -     7f80      4b5         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libc-debug.a(floatscan.o):(__floatscan)
+       -     7f80      4b5                 __floatscan
+       -     8435       11         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libc-debug.a(floatscan.o):(__isspace)
+       -     8435       11                 __isspace
+       -     8446      7cf         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libc-debug.a(floatscan.o):(hexfloat)
+       -     8446      7cf                 hexfloat
+       -     8c15      fb3         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libc-debug.a(floatscan.o):(decfloat)
+       -     8c15      fb3                 decfloat
+       -     9bc8      255         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libc-debug.a(floatscan.o):(scanexp)
+       -     9bc8      255                 scanexp
+       -     9e1d       45         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libc-debug.a(strtod.o):(strtof)
+       -     9e1d       45                 strtof
+       -     9e62       97         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libc-debug.a(strtod.o):(strtox)
+       -     9e62       97                 strtox
+       -     9ef9       21         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libemcc.a(stack_limits.o):(emscripten_stack_init)
+       -     9ef9       21                 emscripten_stack_init
+       -     9f1a       10         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libemcc.a(stack_limits.o):(emscripten_stack_get_free)
+       -     9f1a       10                 emscripten_stack_get_free
+       -     9f2a        9         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libemcc.a(stack_limits.o):(emscripten_stack_get_base)
+       -     9f2a        9                 emscripten_stack_get_base
+       -     9f33        9         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libemcc.a(stack_limits.o):(emscripten_stack_get_end)
+       -     9f33        9                 emscripten_stack_get_end
+       -     9f3c      582         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libclang_rt.builtins.a(addtf3.o):(__addtf3)
+       -     9f3c      582                 __addtf3
+       -     a4be       54         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libclang_rt.builtins.a(ashlti3.o):(__ashlti3)
+       -     a4be       54                 __ashlti3
+       -     a512       e8         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libclang_rt.builtins.a(comparetf2.o):(__letf2)
+       -     a512       e8                 __letf2
+       -     a512       e8                 __eqtf2
+       -     a512       e8                 __lttf2
+       -     a512       e8                 __netf2
+       -     a5fa       da         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libclang_rt.builtins.a(comparetf2.o):(__getf2)
+       -     a5fa       da                 __getf2
+       -     a5fa       da                 __gttf2
+       -     a6d4      8a1         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libclang_rt.builtins.a(divtf3.o):(__divtf3)
+       -     a6d4      8a1                 __divtf3
+       -     af75       f6         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libclang_rt.builtins.a(extenddftf2.o):(__extenddftf2)
+       -     af75       f6                 __extenddftf2
+       -     b06b       ec         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libclang_rt.builtins.a(extendsftf2.o):(__extendsftf2)
+       -     b06b       ec                 __extendsftf2
+       -     b157       a3         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libclang_rt.builtins.a(floatsitf.o):(__floatsitf)
+       -     b157       a3                 __floatsitf
+       -     b1fa       83         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libclang_rt.builtins.a(floatunsitf.o):(__floatunsitf)
+       -     b1fa       83                 __floatunsitf
+       -     b27d        5         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libclang_rt.builtins.a(fp_mode.o):(__fe_getround)
+       -     b27d        5                 __fe_getround
+       -     b282        5         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libclang_rt.builtins.a(fp_mode.o):(__fe_raise_inexact)
+       -     b282        5                 __fe_raise_inexact
+       -     b287       54         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libclang_rt.builtins.a(lshrti3.o):(__lshrti3)
+       -     b287       54                 __lshrti3
+       -     b2db      5b7         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libclang_rt.builtins.a(multf3.o):(__multf3)
+       -     b2db      5b7                 __multf3
+       -     b892       76         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libclang_rt.builtins.a(multi3.o):(__multi3)
+       -     b892       76                 __multi3
+       -     b908       55         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libclang_rt.builtins.a(subtf3.o):(__subtf3)
+       -     b908       55                 __subtf3
+       -     b95d      20c         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libclang_rt.builtins.a(trunctfsf2.o):(__trunctfsf2)
+       -     b95d      20c                 __trunctfsf2
+       -     bb69        8         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libc-debug.a(emscripten_get_heap_size.o):(emscripten_get_heap_size)
+       -     bb69        8                 emscripten_get_heap_size
+       -     bb71       65         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libdlmalloc-debug.a(sbrk.o):(sbrk)
+       -     bb71       65                 sbrk
+       -     bbd6       1a         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libc-debug.a(wasi-helpers.o):(__wasi_syscall_ret)
+       -     bbd6       1a                 __wasi_syscall_ret
+       -     bbf0        5         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libc-debug.a(__stdio_close.o):(dummy)
+       -     bbf0        5                 dummy
+       -     bbf0        5                 __aio_close
+       -     bbf5       1a         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libc-debug.a(__stdio_close.o):(__stdio_close)
+       -     bbf5       1a                 __stdio_close
+       -     bc0f      191         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libc-debug.a(__stdio_write.o):(__stdio_write)
+       -     bc0f      191                 __stdio_write
+       -     bda0       4c         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libc-debug.a(lseek.o):(__lseek)
+       -     bda0       4c                 __lseek
+       -     bda0       4c                 lseek
+       -     bdec       12         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libc-debug.a(__stdio_seek.o):(__stdio_seek)
+       -     bdec       12                 __stdio_seek
+       -     bdfe     138a         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libdlmalloc-debug.a(dlmalloc.o):(emscripten_builtin_malloc)
+       -     bdfe     138a                 emscripten_builtin_malloc
+       -     bdfe     138a                 __libc_malloc
+       -     bdfe     138a                 malloc
+       -     d188      50f         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libdlmalloc-debug.a(dlmalloc.o):(prepend_alloc)
+       -     d188      50f                 prepend_alloc
+       -     d697      7c6         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libdlmalloc-debug.a(dlmalloc.o):(emscripten_builtin_free)
+       -     d697      7c6                 emscripten_builtin_free
+       -     d697      7c6                 __libc_free
+       -     d697      7c6                 free
+       -     de5d        b         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libemcc.a(stack_ops.o):(_emscripten_stack_restore)
+       -     de5d        b                 _emscripten_stack_restore
+       -     de68       1b         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libemcc.a(stack_ops.o):(_emscripten_stack_alloc)
+       -     de68       1b                 _emscripten_stack_alloc
+       -     de83        9         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libemcc.a(stack_ops.o):(emscripten_stack_get_current)
+       -     de83        9                 emscripten_stack_get_current
+       -     de8c      10e         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libc-debug.a(fflush.o):(fflush)
+       -     de8c      10e                 fflush
+       -     de8c      10e                 fflush_unlocked
+       -     df9a       27         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libemcc.a(emscripten_exception_builtins.o):(setThrew)
+       -     df9a       27                 setThrew
+       -     dfc5     182e DATA
+     400     dfc6     1780 .rodata
+     400     dfcd      a81         CMakeFiles/goho_web_dsp.dir/src/c_api.cc.o:(.rodata._ZN12_GLOBAL__N_113kCapabilitiesE)
+     400     dfcd      a81                 (anonymous namespace)::kCapabilities
+     e81     ea4e      164         <internal>:(.rodata)
+     fe8     ebb5       18         libgoho_web_graph_core.a(graph_config.cc.o):(.rodata..Lswitch.table._ZN4goho5graph19ValidateGraphConfigERKNS0_11GraphConfigE)
+     fe8     ebb5       18                 .Lswitch.table._ZN4goho5graph19ValidateGraphConfigERKNS0_11GraphConfigE
+    1000     ebcd       18         libgoho_web_graph_core.a(graph_config.cc.o):(.rodata..Lswitch.table._ZN4goho5graph19ValidateGraphConfigERKNS0_11GraphConfigE.52)
+    1000     ebcd       18                 .Lswitch.table._ZN4goho5graph19ValidateGraphConfigERKNS0_11GraphConfigE.52
+    1020     ebed       10         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libc-debug.a(__rem_pio2_large.o):(.rodata.init_jk)
+    1020     ebed       10                 init_jk
+    1030     ebfd      ac8         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libc-debug.a(__rem_pio2_large.o):(.rodata.ipio2)
+    1030     ebfd      ac8                 ipio2
+    1b00     f6cd       40         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libc-debug.a(__rem_pio2_large.o):(.rodata.PIo2)
+    1b00     f6cd       40                 PIo2
+    1b40     f70d       10         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libc-debug.a(floatscan.o):(.rodata.decfloat.th)
+    1b40     f70d       10                 decfloat.th
+    1b50     f71d       20         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libc-debug.a(floatscan.o):(.rodata.decfloat.p10s)
+    1b50     f71d       20                 decfloat.p10s
+    1b70     f73d        3         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libc-debug.a(floatscan.o):(.rodata..Lswitch.table.__floatscan)
+    1b70     f73d        3                 .Lswitch.table.__floatscan
+    1b74     f741        c         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libc-debug.a(floatscan.o):(.rodata..Lswitch.table.__floatscan.2)
+    1b74     f741        c                 .Lswitch.table.__floatscan.2
+    1b80     f74d       9c .data
+    1b80     f754        4         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libdlmalloc-debug.a(sbrk.o):(.data.sbrk_val)
+    1b80     f754        4                 sbrk_val
+    1b88     f75c       90         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libc-debug.a(stderr.o):(.data.__stderr_FILE)
+    1b88     f75c       90                 __stderr_FILE
+    1c18     f7ec        4         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libc-debug.a(stderr.o):(.data.__stderr_used)
+    1c18     f7ec        4                 __stderr_used
+    1c20     dfc5    f7b10 .bss
+    1c20        0    c7900         CMakeFiles/goho_web_dsp.dir/src/c_api.cc.o:(.bss._ZN12_GLOBAL__N_18contextsE)
+    1c20        0    c7900                 (anonymous namespace)::contexts
+   c9520        0    30000         libgoho_web_graph_core.a(graph_audio_engine.cc.o):(.bss._ZN4goho5graph12_GLOBAL__N_117reverb_workspacesE)
+   c9520        0    30000                 goho::graph::(anonymous namespace)::reverb_workspaces
+   f9520        0        4         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libc-debug.a(__errno_location.o):(.bss.__errno_storage)
+   f9520        0        4                 __errno_storage
+   f9524        0        4         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libc-debug.a(ofl.o):(.bss.ofl_lock)
+   f9524        0        4                 ofl_lock
+   f9528        0        4         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libc-debug.a(ofl.o):(.bss.ofl_head)
+   f9528        0        4                 ofl_head
+   f952c        0        4         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libc-debug.a(__stdio_exit.o):(.bss.dummy_file)
+   f952c        0        4                 __stdin_used
+   f952c        0        4                 __stdout_used
+   f952c        0        4                 dummy_file
+   f9530        0        8         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libc-debug.a(stderr.o):(.bss.buf)
+   f9530        0        8                 buf
+   f9538        0      1d8         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libdlmalloc-debug.a(dlmalloc.o):(.bss._gm_)
+   f9538        0      1d8                 _gm_
+   f9710        0       18         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libdlmalloc-debug.a(dlmalloc.o):(.bss.mparams)
+   f9710        0       18                 mparams
+   f9728        0        4         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libemcc.a(emscripten_exception_builtins.o):(.bss.__THREW__)
+   f9728        0        4                 __THREW__
+   f972c        0        4         /opt/homebrew/Cellar/emscripten/7.0.0/libexec/cache/sysroot/lib/wasm32-emscripten/libemcc.a(emscripten_exception_builtins.o):(.bss.__threwValue)
+   f972c        0        4                 __threwValue
+       -     f7f3     143a CUSTOM(name)
+       -    10c2d       3f CUSTOM(producers)
+       -    10c6c       97 CUSTOM(target_features)

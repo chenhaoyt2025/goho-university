@@ -1,16 +1,18 @@
-import { HARDWARE_SCHEMA } from "./module-catalog.mjs";
+import { HARDWARE_SCHEMA, getParameterDefinition, PARAMETER_IDS } from "./module-catalog.mjs";
 import { validateLocalDraft } from "./graph-model.mjs";
 
 const NODE_IDS = Object.freeze({ oscillator: "oscillator.basic", filter: "filter.lowpass", reverb: "reverb.goho", master: "gain.volume" });
 const SAFE_ID = /^[A-Za-z0-9._-]{1,23}$/;
 
-const nodeConfig = (node) => ({
-  id: node.id,
-  type: NODE_IDS[node.type],
-  params: node.type === "oscillator"
-    ? { frequency_hz: node.params.frequency_hz, waveform: node.params.waveform || "sine" }
-    : { ...node.params }
-});
+const nodeConfig = (node) => {
+  const params = {};
+  for (const [parameterId, value] of Object.entries(node.params || {})) {
+    const definition = getParameterDefinition(node.type, parameterId);
+    if (definition) params[definition.protocolParameterKey] = value;
+  }
+  if (node.type === "oscillator" && !Object.hasOwn(params, "waveform")) params.waveform = "sine";
+  return { id: node.id, type: NODE_IDS[node.type], params };
+};
 
 function getAllNodes(draft) {
   return [draft.source, ...draft.chain_a, ...draft.chain_b, ...draft.post_merge];
@@ -33,16 +35,17 @@ export function validateHardwareDraft(draft, registry, capabilities) {
     if (!canonicalType || !supportedNodes.has(canonicalType)) errors.push(`Node '${node.id}' (${node.type}) is not supported by the connected device.`);
     const definition = HARDWARE_SCHEMA.nodes[node.type];
     if (!definition) continue;
-    for (const [parameterId, spec] of Object.entries(definition.parameters)) {
+    for (const [stableParameterId, spec] of Object.entries(definition.parameters)) {
       // The current firmware advertises waveform support through the node
       // schema (fixed to sine) but omits it from the adjustable parameter list.
-      if (parameterId !== "waveform" && !supportedParameters.has(parameterId)) errors.push(`Device does not advertise parameter '${parameterId}'.`);
-      const value = node.params?.[parameterId];
-      if (spec.kind === "number" && (!Number.isFinite(value) || value < spec.min || value > spec.max)) errors.push(`${node.type}.${parameterId} is outside ${spec.min}–${spec.max}.`);
-      if (spec.kind === "choice" && !spec.options.includes(value)) errors.push(`${node.type}.${parameterId} value '${value}' is unsupported.`);
+      const protocolKey = spec.protocolParameterKey;
+      if (protocolKey !== "waveform" && !supportedParameters.has(protocolKey)) errors.push(`Device does not advertise parameter '${protocolKey}'.`);
+      const value = node.params?.[stableParameterId];
+      if (spec.kind === "number" && (!Number.isFinite(value) || value < spec.min || value > spec.max)) errors.push(`${node.type}.${protocolKey} is outside ${spec.min}–${spec.max}.`);
+      if (spec.kind === "choice" && !spec.options.includes(value)) errors.push(`${node.type}.${protocolKey} value '${value}' is unsupported.`);
     }
   }
-  if (draft.source?.params?.waveform !== "sine") errors.push("GOHO Graph Schema v1 supports sine only for the hardware OSC.");
+  if (draft.source?.params?.[PARAMETER_IDS.waveform] !== "sine") errors.push("GOHO Graph Schema v1 supports sine only for the hardware OSC.");
   if (draft.chain_a.length > schema.maxBranchEffects || draft.chain_b.length > schema.maxBranchEffects) errors.push("Each hardware branch supports at most two effects.");
   for (const [name, nodes] of [["Chain A", draft.chain_a], ["Chain B", draft.chain_b]]) {
     const types = nodes.map((node) => node.type);
@@ -98,7 +101,7 @@ export function createGohoDspGraphV1(draft) {
   const nodes = getAllNodes(draft);
   for (const node of nodes) {
     if (!supported.has(node.type)) validation.errors.push(`Node type '${node.type}' is not implemented by GOHO Web DSP Graph v1.`);
-    if (node.type === "oscillator" && node.params.waveform && node.params.waveform !== "sine") validation.errors.push("GOHO Web DSP Graph v1 supports sine only for the oscillator.");
+    if (node.type === "oscillator" && node.params[PARAMETER_IDS.waveform] && node.params[PARAMETER_IDS.waveform] !== "sine") validation.errors.push("GOHO Web DSP Graph v1 supports sine only for the oscillator.");
   }
   if (!validation.valid) throw new Error(validation.errors.join(" "));
   if (draft.chain_a.length > HARDWARE_SCHEMA.maxBranchEffects || draft.chain_b.length > HARDWARE_SCHEMA.maxBranchEffects) throw new Error("GOHO Web DSP Graph v1 supports at most two effects per branch.");
@@ -113,7 +116,13 @@ export function createHardwareConfig(draft, registry, capabilities) {
   if (!validation.valid) throw new Error(validation.errors.join(" "));
   return createGraphConfig(draft, (draft.mappings || []).map((mapping) => ({
       control_id: mapping.control_id,
-      target: { node_id: mapping.node_id, parameter_id: mapping.parameter_id },
+      target: {
+        node_id: mapping.node_id,
+        parameter_id: getParameterDefinition(
+          getAllNodes(draft).find((node) => node.id === mapping.node_id)?.type,
+          mapping.parameter_id
+        )?.protocolParameterKey || mapping.parameter_id
+      },
       input: { min: mapping.input_min, max: mapping.input_max },
       output: { min: mapping.output_min, max: mapping.output_max },
       curve: mapping.curve,

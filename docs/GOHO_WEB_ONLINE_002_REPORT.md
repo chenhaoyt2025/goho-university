@@ -1,5 +1,19 @@
 # GOHO WEB-ONLINE-002 验收记录
 
+## 2026-11-17：程序侧正式 handoff 与网页合同升级
+
+- 收到并核验 `/Users/hoho_mini/Documents/GOHO-eurorack/build/online_modular/goho-online-handoff.zip`；SHA-256：`b3f2df3fc1fb1b9a44b84182616a185264aec48d757d750e20e09176e4ddaea7`。ZIP CRC 通过；包内 `SHA256SUMS.txt` 的 36 项全部通过；5 个运行产物的大小和 hash 与 manifest 相符。
+- 程序侧 manifest 的构建提交是 `6f6acd6b9031b501d19abf0c6afe27b877c8d180`；包中注明的实际开始提交 `e09f046009cf7c550ebdd30a7ceb4bc327a14207` 是该构建提交的祖先。当前只读查看到程序仓库 HEAD 为 `104d06573e597416e850a1825cedc52f62e58c69`；没有修改程序仓库。
+- 新契约：Module Catalog v2；Graph Schema v1、Web DSP ABI v1、WebUSB v1 保持不变。Stable `parameter_id` 只用于编辑器、Web Patch v2 和映射；硬件 Graph v1、WebUSB `SET_PARAMETER`、DSP ABI setter 均发送短 `protocol_parameter_key`。
+- 网页模型升级至本地草稿 v3，旧 v1/v2 草稿会迁移，旧短键转换为稳定 ID；未知参数和映射作为遗留数据保留并阻止部署。Web Patch v1 可导入，导出为 v2；映射同时保存稳定 ID 和 Graph v1 短键投影。
+- AudioWorklet 初始化现在把主线程校验过 hash 的 WASM `ArrayBuffer` 转移给处理器，再用 `wasmBinary` 初始化 Emscripten；不再让 worklet 自行取另一份 WASM 文件。
+- 更新后的 WASM 为 56,699 bytes，SHA-256 `d9d5302bf657e47a7cb27dd7682d40b3f12125f8e16b158a04e7ae0101b5b531`；glue 为 31,025 bytes，SHA-256 `98d20489ad8f9269e1274e1de5a6e6c733d0b06ca710c056c00b6d98cff3cd40`。
+- Node 自动化测试：PASS，38/38；覆盖 Catalog v2 alias 校验、v1 草稿/映射迁移、未知参数保留、Graph v1 短键投影、WASM 实际调用、AudioWorklet WASM 转移和 WebUSB v1 向量。
+- 本轮未做浏览器播放、扬声器验收或实体 WebUSB 测试，依照用户要求暂缓；未推送至 `main`，未部署 Pages。
+- 程序侧 manifest 中所列的 Native/WASM parity、MCU clean build 等结果是 handoff manifest 报告的结果；本轮没有重跑这些程序侧构建。
+
+旧版交接包描述和旧 WASM hash 见下方历史记录；以上记录取代“ONLINE-002 handoff 尚未到达”的状态。
+
 ## 范围与保护
 
 - 项目：`GOHO_Web` 隔离 worktree `/private/tmp/goho-next019-webusb-graph-prototype`

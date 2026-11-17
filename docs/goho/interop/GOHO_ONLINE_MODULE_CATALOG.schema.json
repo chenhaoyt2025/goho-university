@@ -1,144 +1,479 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://goho.local/schemas/online-module-catalog-v1.schema.json",
-  "title": "GOHO Online Module Catalog v1",
+  "$id": "https://goho.local/schemas/online-module-catalog-v2.schema.json",
+  "title": "GOHO Online Module Catalog v2",
   "type": "object",
-  "required": ["catalog_version", "categories", "modules", "planned_module_families"],
+  "required": [
+    "catalog_version",
+    "categories",
+    "identity_rules",
+    "modules",
+    "planned_module_families"
+  ],
   "properties": {
-    "catalog_version": { "const": 1 },
+    "catalog_version": {
+      "const": 2
+    },
     "categories": {
       "type": "array",
       "uniqueItems": true,
       "items": {
-        "enum": ["mutable.original", "goho.enhanced", "goho.native"]
+        "enum": [
+          "mutable.original",
+          "goho.enhanced",
+          "goho.native"
+        ]
       }
     },
     "modules": {
       "type": "array",
-      "items": { "$ref": "#/$defs/module" }
+      "items": {
+        "$ref": "#/$defs/module"
+      }
     },
     "planned_module_families": {
       "type": "array",
-      "items": { "$ref": "#/$defs/plannedFamily" }
+      "items": {
+        "$ref": "#/$defs/plannedFamily"
+      }
+    },
+    "identity_rules": {
+      "type": "object",
+      "required": [
+        "module_id",
+        "implementation_id",
+        "module_version",
+        "node_id",
+        "instance_id",
+        "parameter_id",
+        "protocol_parameter_key",
+        "source_revision"
+      ],
+      "properties": {
+        "module_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "implementation_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "module_version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "node_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "instance_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "parameter_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "protocol_parameter_key": {
+          "type": "string",
+          "minLength": 1
+        },
+        "source_revision": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "additionalProperties": false
     }
   },
   "$defs": {
     "module": {
       "type": "object",
-      "required": ["module_id", "implementation_id", "category", "name",
-        "version", "status", "source_revision", "license", "inputs",
-        "outputs", "parameters", "capabilities", "target_support",
-        "estimated_memory", "processing_characteristics"],
+      "required": [
+        "module_id",
+        "implementation_id",
+        "category",
+        "name",
+        "module_version",
+        "version",
+        "status",
+        "source_revision",
+        "license",
+        "inputs",
+        "outputs",
+        "parameters",
+        "capabilities",
+        "target_support",
+        "estimated_memory",
+        "processing_characteristics"
+      ],
       "properties": {
-        "module_id": { "type": "string", "minLength": 1 },
-        "implementation_id": { "type": "string", "minLength": 1 },
-        "category": {
-          "enum": ["mutable.original", "goho.enhanced", "goho.native"]
+        "module_id": {
+          "type": "string",
+          "minLength": 1
         },
-        "name": { "type": "string", "minLength": 1 },
-        "version": { "type": "string", "minLength": 1 },
-        "status": { "enum": ["implemented", "planned", "not_admitted"] },
-        "source_revision": { "type": "string", "minLength": 1 },
-        "source_files": { "type": "array", "items": { "type": "string" } },
-        "license": { "type": "string", "minLength": 1 },
-        "inputs": { "type": "array", "items": { "$ref": "#/$defs/port" } },
-        "outputs": { "type": "array", "items": { "$ref": "#/$defs/port" } },
+        "implementation_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "category": {
+          "enum": [
+            "mutable.original",
+            "goho.enhanced",
+            "goho.native"
+          ]
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "enum": [
+            "implemented",
+            "planned",
+            "not_admitted"
+          ]
+        },
+        "source_revision": {
+          "type": "string",
+          "minLength": 1
+        },
+        "source_files": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "license": {
+          "type": "string",
+          "minLength": 1
+        },
+        "inputs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/port"
+          }
+        },
+        "outputs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/port"
+          }
+        },
         "parameters": {
           "type": "array",
-          "items": { "$ref": "#/$defs/parameter" }
+          "items": {
+            "$ref": "#/$defs/parameter"
+          }
         },
-        "capabilities": { "type": "array", "items": { "type": "string" } },
+        "capabilities": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "target_support": {
           "type": "array",
-          "items": { "enum": ["web_wasm", "h743_graph_v1"] }
+          "items": {
+            "enum": [
+              "web_wasm",
+              "h743_graph_v1"
+            ]
+          }
         },
         "estimated_memory": {
           "type": "object",
-          "required": ["bytes_per_instance", "basis"],
+          "required": [
+            "bytes_per_instance",
+            "basis"
+          ],
           "properties": {
-            "bytes_per_instance": { "type": ["integer", "null"], "minimum": 0 },
-            "basis": { "type": "string" }
+            "bytes_per_instance": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "basis": {
+              "type": "string"
+            }
           },
-          "additionalProperties": true
+          "additionalProperties": false
         },
         "processing_characteristics": {
           "type": "object",
-          "required": ["sample_rate_hz", "channels", "block_behavior"],
+          "required": [
+            "sample_rate_hz",
+            "channels",
+            "block_behavior"
+          ],
           "properties": {
-            "sample_rate_hz": { "type": ["integer", "string"] },
-            "channels": { "type": "integer", "minimum": 1 },
-            "block_behavior": { "type": "string" },
-            "notes": { "type": "string" }
+            "sample_rate_hz": {
+              "type": [
+                "integer",
+                "string"
+              ]
+            },
+            "channels": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "block_behavior": {
+              "type": "string"
+            },
+            "notes": {
+              "type": "string"
+            }
           },
-          "additionalProperties": true
+          "additionalProperties": false
+        },
+        "module_version": {
+          "type": "string",
+          "pattern": "^(?:[0-9]+\\.[0-9]+\\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?|[0-9a-f]{7,40})$"
         }
       },
       "additionalProperties": false
     },
     "plannedFamily": {
       "type": "object",
-      "required": ["module_id", "implementation_id", "category", "name",
-        "version", "status", "source_revision", "source_evidence",
-        "license_status", "runtime_status", "scope"],
+      "required": [
+        "module_id",
+        "implementation_id",
+        "category",
+        "name",
+        "module_version",
+        "version",
+        "status",
+        "source_revision",
+        "source_evidence",
+        "license_status",
+        "runtime_status",
+        "scope"
+      ],
       "properties": {
-        "module_id": { "type": "string", "minLength": 1 },
-        "implementation_id": { "type": "string", "minLength": 1 },
+        "module_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "implementation_id": {
+          "type": "string",
+          "minLength": 1
+        },
         "category": {
-          "enum": ["mutable.original", "goho.enhanced", "goho.native"]
+          "enum": [
+            "mutable.original",
+            "goho.enhanced",
+            "goho.native"
+          ]
         },
-        "name": { "type": "string", "minLength": 1 },
-        "version": { "type": "string", "minLength": 1 },
-        "status": { "enum": ["planned", "not_admitted"] },
-        "source_revision": { "type": "string", "minLength": 1 },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "enum": [
+            "planned",
+            "not_admitted"
+          ]
+        },
+        "source_revision": {
+          "type": "string",
+          "minLength": 1
+        },
         "source_evidence": {
-          "type": "array", "minItems": 1,
-          "items": { "type": "string", "minLength": 1 }
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
         },
-        "license_status": { "type": "string", "minLength": 1 },
-        "runtime_status": { "const": "not_implemented" },
-        "scope": { "const": "identity_and_provenance_only" }
+        "license_status": {
+          "type": "string",
+          "minLength": 1
+        },
+        "runtime_status": {
+          "const": "not_implemented"
+        },
+        "scope": {
+          "const": "identity_and_provenance_only"
+        },
+        "module_version": {
+          "type": "string",
+          "pattern": "^(?:[0-9]+\\.[0-9]+\\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?|[0-9a-f]{7,40})$"
+        }
       },
       "additionalProperties": false
     },
     "port": {
       "type": "object",
-      "required": ["port_id", "signal_type", "channels"],
+      "required": [
+        "port_id",
+        "signal_type",
+        "channels"
+      ],
       "properties": {
-        "port_id": { "type": "string" },
-        "signal_type": { "enum": ["audio", "cv", "gate", "parameter"] },
-        "channels": { "type": "integer", "minimum": 1 },
-        "sample_rate_hz": { "type": ["integer", "string"] },
-        "description": { "type": "string" }
+        "port_id": {
+          "type": "string"
+        },
+        "signal_type": {
+          "enum": [
+            "audio",
+            "cv",
+            "gate",
+            "parameter"
+          ]
+        },
+        "channels": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "sample_rate_hz": {
+          "type": [
+            "integer",
+            "string"
+          ]
+        },
+        "description": {
+          "type": "string"
+        }
       },
       "additionalProperties": false
     },
     "parameter": {
       "type": "object",
-      "required": ["parameter_id", "data_type", "range", "default",
-        "unit", "curve", "enum_values", "realtime", "hardware_mappable",
-        "audio_rate_modulatable"],
+      "required": [
+        "parameter_id",
+        "protocol_parameter_key",
+        "value_type",
+        "minimum",
+        "maximum",
+        "default",
+        "unit",
+        "mapping_curve",
+        "runtime_mutable",
+        "hardware_mappable",
+        "target_support",
+        "data_type",
+        "range",
+        "curve",
+        "enum_values",
+        "realtime",
+        "audio_rate_modulatable"
+      ],
       "properties": {
-        "parameter_id": { "type": "string", "minLength": 1 },
-        "data_type": { "enum": ["float32", "int32", "bool", "enum"] },
+        "parameter_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "data_type": {
+          "enum": [
+            "float32",
+            "int32",
+            "bool",
+            "enum"
+          ]
+        },
         "range": {
           "type": "object",
-          "required": ["min", "max"],
+          "required": [
+            "min",
+            "max"
+          ],
           "properties": {
-            "min": { "type": ["number", "integer"] },
-            "max": { "type": ["number", "integer"] }
+            "min": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "max": {
+              "type": [
+                "number",
+                "null"
+              ]
+            }
           },
           "additionalProperties": false
         },
         "default": {},
-        "unit": { "type": "string" },
-        "curve": { "type": "string" },
-        "enum_values": { "type": "array" },
-        "realtime": { "type": "boolean" },
-        "hardware_mappable": { "type": "boolean" },
-        "audio_rate_modulatable": { "type": "boolean" },
-        "notes": { "type": "string" }
+        "unit": {
+          "type": "string"
+        },
+        "curve": {
+          "type": "string"
+        },
+        "enum_values": {
+          "type": "array"
+        },
+        "realtime": {
+          "type": "boolean"
+        },
+        "hardware_mappable": {
+          "type": "boolean"
+        },
+        "audio_rate_modulatable": {
+          "type": "boolean"
+        },
+        "notes": {
+          "type": "string"
+        },
+        "protocol_parameter_key": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,63}$"
+        },
+        "value_type": {
+          "enum": [
+            "float32",
+            "int32",
+            "bool",
+            "enum"
+          ]
+        },
+        "minimum": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "maximum": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "mapping_curve": {
+          "enum": [
+            "linear",
+            "log",
+            "discrete"
+          ]
+        },
+        "runtime_mutable": {
+          "type": "boolean"
+        },
+        "target_support": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "web_wasm",
+              "h743_graph_v1"
+            ]
+          }
+        }
       },
       "additionalProperties": false
     }
-  }
+  },
+  "additionalProperties": false
 }

@@ -1,0 +1,151 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://goho.local/schemas/parameter-mapping-v2.schema.json",
+  "title": "GOHO Parameter Mapping v2",
+  "type": "object",
+  "required": [
+    "mapping_version",
+    "mapping_id",
+    "control_id",
+    "target",
+    "input",
+    "output",
+    "curve",
+    "invert",
+    "clockwise_direction",
+    "hardware_graph_v1_target"
+  ],
+  "properties": {
+    "mapping_version": {
+      "const": 2
+    },
+    "mapping_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "control_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "target": {
+      "type": "object",
+      "required": [
+        "module_id",
+        "implementation_id",
+        "module_version",
+        "node_id",
+        "parameter_id",
+        "protocol_parameter_key"
+      ],
+      "properties": {
+        "module_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "implementation_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "module_version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "node_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._-]{1,23}$"
+        },
+        "parameter_id": {
+          "type": "string",
+          "pattern": "^goho\\.[a-z0-9._-]+$"
+        },
+        "protocol_parameter_key": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,63}$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "input": {
+      "$ref": "#/$defs/range01"
+    },
+    "output": {
+      "$ref": "#/$defs/range"
+    },
+    "curve": {
+      "enum": [
+        "linear",
+        "log"
+      ]
+    },
+    "invert": {
+      "type": "boolean"
+    },
+    "clockwise_direction": {
+      "enum": [
+        "INCREASING",
+        "DECREASING",
+        "UNVERIFIED"
+      ]
+    },
+    "hardware_graph_v1_target": {
+      "type": "object",
+      "required": [
+        "node_id",
+        "parameter_id"
+      ],
+      "properties": {
+        "node_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._-]{1,23}$"
+        },
+        "parameter_id": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "notes": {
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "range": {
+      "type": "object",
+      "required": [
+        "min",
+        "max"
+      ],
+      "properties": {
+        "min": {
+          "type": "number"
+        },
+        "max": {
+          "type": "number"
+        }
+      },
+      "additionalProperties": false
+    },
+    "range01": {
+      "type": "object",
+      "required": [
+        "min",
+        "max"
+      ],
+      "properties": {
+        "min": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "max": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

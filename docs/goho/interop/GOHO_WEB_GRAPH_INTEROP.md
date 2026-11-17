@@ -43,6 +43,12 @@ clockwise direction remains unverified and the UI must expose reversal.
 Board CV polarity/range and probe definitions stay as board profile semantics,
 not as module-specific musical curves.
 
+Use Catalog v2 `parameter_id` for stable UI/model identity and carry
+`protocol_parameter_key` separately. Graph Schema v1's historical
+`target.parameter_id` is the short wire key. The v2
+`examples/parameter_mapping.json` shows the explicit translation, and
+`GOHO_ONLINE_PARAMETER_CONTRACT.md` defines compatibility and migration rules.
+
 ## WebUSB v1
 
 Keep the existing 64-byte Full-Speed frame, 54-byte payload fragments,

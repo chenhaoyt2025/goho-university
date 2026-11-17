@@ -3,16 +3,19 @@ import assert from "node:assert/strict";
 import { createGohoAudioRuntime } from "../audio/goho-audio-adapter.mjs";
 import { createDefaultDraft, setParameter } from "../graph-model.mjs";
 import { createGohoDspGraphV1 } from "../hardware-config.mjs";
+import { PARAMETER_IDS } from "../module-catalog.mjs";
 
 class FakePort {
   static parameterDelayMs = 0;
   listeners = new Set();
   messages = [];
+  transfers = [];
   addEventListener(type, listener) { if (type === "message") this.listeners.add(listener); }
   removeEventListener(type, listener) { if (type === "message") this.listeners.delete(listener); }
   start() {}
-  postMessage(message) {
+  postMessage(message, transfer = []) {
     this.messages.push(message);
+    this.transfers.push(transfer);
     const reply = message.type === "initialize" ? { type: "ready", abiVersion: 1 }
       : message.type === "apply-graph" ? { type: "graph-applied", requestId: message.requestId, status: 0 }
         : message.type === "set-parameter" ? { type: "parameter-set", requestId: message.requestId, status: 0 }
@@ -49,6 +52,9 @@ test("AudioWorklet adapter initializes, applies graphs, updates parameters, and 
       onMetrics: (message) => metrics.push(message)
     });
     assert.equal(addedModules.length, 1);
+    const initialize = runtime.node.port.messages.find((message) => message.type === "initialize");
+    assert.equal(initialize.wasmBytes.byteLength, 8);
+    assert.equal(runtime.node.port.transfers[0].length, 1);
     assert.equal(runtime.node.port.messages.filter((message) => message.type === "apply-graph").length, 1);
 
     const nextDraft = setParameter(createDefaultDraft(), "master-main", "gain", 0.25);
@@ -57,7 +63,8 @@ test("AudioWorklet adapter initializes, applies graphs, updates parameters, and 
     assert.ok(metrics.some((message) => message.graphApplied === true));
 
     await runtime.setParameter("osc-main", "frequency_hz", 440);
-    assert.ok(runtime.node.port.messages.some((message) => message.type === "set-parameter" && message.value === 440));
+    assert.ok(runtime.node.port.messages.some((message) => message.type === "set-parameter" && message.protocolParameterKey === "frequency_hz" && message.value === 440));
+    await assert.rejects(runtime.setParameter("osc-main", PARAMETER_IDS.frequency, 440), /short protocol key/);
     await runtime.dispose();
     assert.equal(runtime.node.disconnected, true);
   } finally {

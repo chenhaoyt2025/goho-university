@@ -1,0 +1,596 @@
+{
+  "layout_version": 1,
+  "coordinate_system": {
+    "unit": "normalized",
+    "origin": "top_left",
+    "x_range": [
+      0,
+      1
+    ],
+    "y_range": [
+      0,
+      1
+    ]
+  },
+  "panel_image": {
+    "status": "NOT_FOUND_IN_FORMAL_PROJECT_CHECKOUT",
+    "path": null
+  },
+  "source_review": {
+    "status": "REGISTRY_ONLY",
+    "registry": "goho_core/board/goho_h743/hardware_controls.json",
+    "review_note": "No confirmed panel image or KiCad panel/PCB source was found in the formal project checkout. Control identities are copied from the board registry; physical positions and knob direction remain unverified."
+  },
+  "controls": [
+    {
+      "control_id": "pot.k1",
+      "physical_label": "K1",
+      "control_type": "knob",
+      "position": {
+        "status": "UNVERIFIED",
+        "x": null,
+        "y": null
+      },
+      "hotspot": {
+        "status": "UNVERIFIED",
+        "x": null,
+        "y": null,
+        "width": null,
+        "height": null
+      },
+      "direction": "UNVERIFIED",
+      "source_registry": "goho_core/board/goho_h743/hardware_controls.json"
+    },
+    {
+      "control_id": "pot.k2",
+      "physical_label": "K2",
+      "control_type": "knob",
+      "position": {
+        "status": "UNVERIFIED",
+        "x": null,
+        "y": null
+      },
+      "hotspot": {
+        "status": "UNVERIFIED",
+        "x": null,
+        "y": null,
+        "width": null,
+        "height": null
+      },
+      "direction": "UNVERIFIED",
+      "source_registry": "goho_core/board/goho_h743/hardware_controls.json"
+    },
+    {
+      "control_id": "pot.k3",
+      "physical_label": "K3",
+      "control_type": "knob",
+      "position": {
+        "status": "UNVERIFIED",
+        "x": null,
+        "y": null
+      },
+      "hotspot": {
+        "status": "UNVERIFIED",
+        "x": null,
+        "y": null,
+        "width": null,
+        "height": null
+      },
+      "direction": "UNVERIFIED",
+      "source_registry": "goho_core/board/goho_h743/hardware_controls.json"
+    },
+    {
+      "control_id": "pot.k4",
+      "physical_label": "K4",
+      "control_type": "knob",
+      "position": {
+        "status": "UNVERIFIED",
+        "x": null,
+        "y": null
+      },
+      "hotspot": {
+        "status": "UNVERIFIED",
+        "x": null,
+        "y": null,
+        "width": null,
+        "height": null
+      },
+      "direction": "UNVERIFIED",
+      "source_registry": "goho_core/board/goho_h743/hardware_controls.json"
+    },
+    {
+      "control_id": "pot.k5",
+      "physical_label": "K5",
+      "control_type": "knob",
+      "position": {
+        "status": "UNVERIFIED",
+        "x": null,
+        "y": null
+      },
+      "hotspot": {
+        "status": "UNVERIFIED",
+        "x": null,
+        "y": null,
+        "width": null,
+        "height": null
+      },
+      "direction": "UNVERIFIED",
+      "source_registry": "goho_core/board/goho_h743/hardware_controls.json"
+    },
+    {
+      "control_id": "pot.mux1",
+      "physical_label": "MUX1",
+      "control_type": "knob",
+      "position": {
+        "status": "UNVERIFIED",
+        "x": null,
+        "y": null
+      },
+      "hotspot": {
+        "status": "UNVERIFIED",
+        "x": null,
+        "y": null,
+        "width": null,
+        "height": null
+      },
+      "direction": "UNVERIFIED",
+      "source_registry": "goho_core/board/goho_h743/hardware_controls.json"
+    },
+    {
+      "control_id": "pot.mux2",
+      "physical_label": "MUX2",
+      "control_type": "knob",
+      "position": {
+        "status": "UNVERIFIED",
+        "x": null,
+        "y": null
+      },
+      "hotspot": {
+        "status": "UNVERIFIED",
+        "x": null,
+        "y": null,
+        "width": null,
+        "height": null
+      },
+      "direction": "UNVERIFIED",
+      "source_registry": "goho_core/board/goho_h743/hardware_controls.json"
+    },
+    {
+      "control_id": "pot.mux3",
+      "physical_label": "MUX3",
+      "control_type": "knob",
+      "position": {
+        "status": "UNVERIFIED",
+        "x": null,
+        "y": null
+      },
+      "hotspot": {
+        "status": "UNVERIFIED",
+        "x": null,
+        "y": null,
+        "width": null,
+        "height": null
+      },
+      "direction": "UNVERIFIED",
+      "source_registry": "goho_core/board/goho_h743/hardware_controls.json"
+    },
+    {
+      "control_id": "pot.mux4",
+      "physical_label": "MUX4",
+      "control_type": "knob",
+      "position": {
+        "status": "UNVERIFIED",
+        "x": null,
+        "y": null
+      },
+      "hotspot": {
+        "status": "UNVERIFIED",
+        "x": null,
+        "y": null,
+        "width": null,
+        "height": null
+      },
+      "direction": "UNVERIFIED",
+      "source_registry": "goho_core/board/goho_h743/hardware_controls.json"
+    },
+    {
+      "control_id": "pot.mux5",
+      "physical_label": "MUX5",
+      "control_type": "knob",
+      "position": {
+        "status": "UNVERIFIED",
+        "x": null,
+        "y": null
+      },
+      "hotspot": {
+        "status": "UNVERIFIED",
+        "x": null,
+        "y": null,
+        "width": null,
+        "height": null
+      },
+      "direction": "UNVERIFIED",
+      "source_registry": "goho_core/board/goho_h743/hardware_controls.json"
+    },
+    {
+      "control_id": "pot.mux6",
+      "physical_label": "MUX6",
+      "control_type": "knob",
+      "position": {
+        "status": "UNVERIFIED",
+        "x": null,
+        "y": null
+      },
+      "hotspot": {
+        "status": "UNVERIFIED",
+        "x": null,
+        "y": null,
+        "width": null,
+        "height": null
+      },
+      "direction": "UNVERIFIED",
+      "source_registry": "goho_core/board/goho_h743/hardware_controls.json"
+    },
+    {
+      "control_id": "pot.mux7",
+      "physical_label": "MUX7",
+      "control_type": "knob",
+      "position": {
+        "status": "UNVERIFIED",
+        "x": null,
+        "y": null
+      },
+      "hotspot": {
+        "status": "UNVERIFIED",
+        "x": null,
+        "y": null,
+        "width": null,
+        "height": null
+      },
+      "direction": "UNVERIFIED",
+      "source_registry": "goho_core/board/goho_h743/hardware_controls.json"
+    },
+    {
+      "control_id": "cv1.assign",
+      "physical_label": "CV1",
+      "control_type": "cv_input",
+      "position": {
+        "status": "UNVERIFIED",
+        "x": null,
+        "y": null
+      },
+      "hotspot": {
+        "status": "UNVERIFIED",
+        "x": null,
+        "y": null,
+        "width": null,
+        "height": null
+      },
+      "direction": "NOT_APPLICABLE",
+      "source_registry": "goho_core/board/goho_h743/hardware_controls.json"
+    },
+    {
+      "control_id": "cv2.density",
+      "physical_label": "CV2",
+      "control_type": "cv_input",
+      "position": {
+        "status": "UNVERIFIED",
+        "x": null,
+        "y": null
+      },
+      "hotspot": {
+        "status": "UNVERIFIED",
+        "x": null,
+        "y": null,
+        "width": null,
+        "height": null
+      },
+      "direction": "NOT_APPLICABLE",
+      "source_registry": "goho_core/board/goho_h743/hardware_controls.json"
+    },
+    {
+      "control_id": "cv3.pitch",
+      "physical_label": "CV3",
+      "control_type": "cv_input",
+      "position": {
+        "status": "UNVERIFIED",
+        "x": null,
+        "y": null
+      },
+      "hotspot": {
+        "status": "UNVERIFIED",
+        "x": null,
+        "y": null,
+        "width": null,
+        "height": null
+      },
+      "direction": "NOT_APPLICABLE",
+      "source_registry": "goho_core/board/goho_h743/hardware_controls.json"
+    },
+    {
+      "control_id": "cv4.time",
+      "physical_label": "CV4",
+      "control_type": "cv_input",
+      "position": {
+        "status": "UNVERIFIED",
+        "x": null,
+        "y": null
+      },
+      "hotspot": {
+        "status": "UNVERIFIED",
+        "x": null,
+        "y": null,
+        "width": null,
+        "height": null
+      },
+      "direction": "NOT_APPLICABLE",
+      "source_registry": "goho_core/board/goho_h743/hardware_controls.json"
+    },
+    {
+      "control_id": "cv5.size",
+      "physical_label": "CV5",
+      "control_type": "cv_input",
+      "position": {
+        "status": "UNVERIFIED",
+        "x": null,
+        "y": null
+      },
+      "hotspot": {
+        "status": "UNVERIFIED",
+        "x": null,
+        "y": null,
+        "width": null,
+        "height": null
+      },
+      "direction": "NOT_APPLICABLE",
+      "source_registry": "goho_core/board/goho_h743/hardware_controls.json"
+    },
+    {
+      "control_id": "cv6.shape",
+      "physical_label": "CV6",
+      "control_type": "cv_input",
+      "position": {
+        "status": "UNVERIFIED",
+        "x": null,
+        "y": null
+      },
+      "hotspot": {
+        "status": "UNVERIFIED",
+        "x": null,
+        "y": null,
+        "width": null,
+        "height": null
+      },
+      "direction": "NOT_APPLICABLE",
+      "source_registry": "goho_core/board/goho_h743/hardware_controls.json"
+    },
+    {
+      "control_id": "button.freeze",
+      "physical_label": "B1",
+      "control_type": "button",
+      "position": {
+        "status": "UNVERIFIED",
+        "x": null,
+        "y": null
+      },
+      "hotspot": {
+        "status": "UNVERIFIED",
+        "x": null,
+        "y": null,
+        "width": null,
+        "height": null
+      },
+      "direction": "NOT_APPLICABLE",
+      "source_registry": "goho_core/board/goho_h743/hardware_controls.json"
+    },
+    {
+      "control_id": "button.seed",
+      "physical_label": "B2",
+      "control_type": "button",
+      "position": {
+        "status": "UNVERIFIED",
+        "x": null,
+        "y": null
+      },
+      "hotspot": {
+        "status": "UNVERIFIED",
+        "x": null,
+        "y": null,
+        "width": null,
+        "height": null
+      },
+      "direction": "NOT_APPLICABLE",
+      "source_registry": "goho_core/board/goho_h743/hardware_controls.json"
+    },
+    {
+      "control_id": "button.media",
+      "physical_label": "B3",
+      "control_type": "button",
+      "position": {
+        "status": "UNVERIFIED",
+        "x": null,
+        "y": null
+      },
+      "hotspot": {
+        "status": "UNVERIFIED",
+        "x": null,
+        "y": null,
+        "width": null,
+        "height": null
+      },
+      "direction": "NOT_APPLICABLE",
+      "source_registry": "goho_core/board/goho_h743/hardware_controls.json"
+    },
+    {
+      "control_id": "button.assign",
+      "physical_label": "B4",
+      "control_type": "button",
+      "position": {
+        "status": "UNVERIFIED",
+        "x": null,
+        "y": null
+      },
+      "hotspot": {
+        "status": "UNVERIFIED",
+        "x": null,
+        "y": null,
+        "width": null,
+        "height": null
+      },
+      "direction": "NOT_APPLICABLE",
+      "source_registry": "goho_core/board/goho_h743/hardware_controls.json"
+    },
+    {
+      "control_id": "button.user1",
+      "physical_label": "U1",
+      "control_type": "button",
+      "position": {
+        "status": "UNVERIFIED",
+        "x": null,
+        "y": null
+      },
+      "hotspot": {
+        "status": "UNVERIFIED",
+        "x": null,
+        "y": null,
+        "width": null,
+        "height": null
+      },
+      "direction": "NOT_APPLICABLE",
+      "source_registry": "goho_core/board/goho_h743/hardware_controls.json"
+    },
+    {
+      "control_id": "button.user2",
+      "physical_label": "U2",
+      "control_type": "button",
+      "position": {
+        "status": "UNVERIFIED",
+        "x": null,
+        "y": null
+      },
+      "hotspot": {
+        "status": "UNVERIFIED",
+        "x": null,
+        "y": null,
+        "width": null,
+        "height": null
+      },
+      "direction": "NOT_APPLICABLE",
+      "source_registry": "goho_core/board/goho_h743/hardware_controls.json"
+    },
+    {
+      "control_id": "gate.seed",
+      "physical_label": "T1",
+      "control_type": "gate_input",
+      "position": {
+        "status": "UNVERIFIED",
+        "x": null,
+        "y": null
+      },
+      "hotspot": {
+        "status": "UNVERIFIED",
+        "x": null,
+        "y": null,
+        "width": null,
+        "height": null
+      },
+      "direction": "NOT_APPLICABLE",
+      "source_registry": "goho_core/board/goho_h743/hardware_controls.json"
+    },
+    {
+      "control_id": "gate.freeze",
+      "physical_label": "T2",
+      "control_type": "gate_input",
+      "position": {
+        "status": "UNVERIFIED",
+        "x": null,
+        "y": null
+      },
+      "hotspot": {
+        "status": "UNVERIFIED",
+        "x": null,
+        "y": null,
+        "width": null,
+        "height": null
+      },
+      "direction": "NOT_APPLICABLE",
+      "source_registry": "goho_core/board/goho_h743/hardware_controls.json"
+    },
+    {
+      "control_id": "audio.in.left",
+      "physical_label": "Audio L In",
+      "control_type": "audio_jack",
+      "position": {
+        "status": "UNVERIFIED",
+        "x": null,
+        "y": null
+      },
+      "hotspot": {
+        "status": "UNVERIFIED",
+        "x": null,
+        "y": null,
+        "width": null,
+        "height": null
+      },
+      "direction": "NOT_APPLICABLE",
+      "source_registry": "goho_core/board/goho_h743/hardware_controls.json"
+    },
+    {
+      "control_id": "audio.in.right",
+      "physical_label": "Audio R In",
+      "control_type": "audio_jack",
+      "position": {
+        "status": "UNVERIFIED",
+        "x": null,
+        "y": null
+      },
+      "hotspot": {
+        "status": "UNVERIFIED",
+        "x": null,
+        "y": null,
+        "width": null,
+        "height": null
+      },
+      "direction": "NOT_APPLICABLE",
+      "source_registry": "goho_core/board/goho_h743/hardware_controls.json"
+    },
+    {
+      "control_id": "audio.out.left",
+      "physical_label": "Audio L Out",
+      "control_type": "audio_jack",
+      "position": {
+        "status": "UNVERIFIED",
+        "x": null,
+        "y": null
+      },
+      "hotspot": {
+        "status": "UNVERIFIED",
+        "x": null,
+        "y": null,
+        "width": null,
+        "height": null
+      },
+      "direction": "NOT_APPLICABLE",
+      "source_registry": "goho_core/board/goho_h743/hardware_controls.json"
+    },
+    {
+      "control_id": "audio.out.right",
+      "physical_label": "Audio R Out",
+      "control_type": "audio_jack",
+      "position": {
+        "status": "UNVERIFIED",
+        "x": null,
+        "y": null
+      },
+      "hotspot": {
+        "status": "UNVERIFIED",
+        "x": null,
+        "y": null,
+        "width": null,
+        "height": null
+      },
+      "direction": "NOT_APPLICABLE",
+      "source_registry": "goho_core/board/goho_h743/hardware_controls.json"
+    }
+  ]
+}

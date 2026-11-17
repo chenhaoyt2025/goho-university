@@ -1,4 +1,4 @@
-import { NODE_DEFINITIONS } from "./module-catalog.mjs";
+import { NODE_DEFINITIONS, getParameterDefinition, resolveParameterId } from "./module-catalog.mjs";
 
 export { NODE_DEFINITIONS };
 
@@ -8,17 +8,20 @@ function newNodeId(type) {
   return `${type}-${suffix}`;
 }
 
+function defaultParameters(type) {
+  return Object.fromEntries(Object.entries(NODE_DEFINITIONS[type]?.parameters || {}).map(([id, spec]) => [id, spec.editorDefault]));
+}
+
 export function createNode(type, id) {
   const definition = NODE_DEFINITIONS[type];
   if (!definition || definition.group === "source") throw new Error(`Cannot create node type: ${type}`);
-  const params = Object.fromEntries(Object.entries(definition.parameters).map(([key, spec]) => [key, spec.editorDefault]));
-  return { id: id || newNodeId(type), type, params };
+  return { id: id || newNodeId(type), type, params: defaultParameters(type) };
 }
 
 export function createDefaultDraft() {
   return {
-    local_draft_version: 2,
-    source: { id: "osc-main", type: "oscillator", params: { frequency_hz: 220, waveform: "sine" } },
+    local_draft_version: 3,
+    source: { id: "osc-main", type: "oscillator", params: defaultParameters("oscillator") },
     parallel: true,
     chain_a: [],
     chain_b: [],
@@ -29,32 +32,68 @@ export function createDefaultDraft() {
   };
 }
 
-function copyNode(node) {
-  return { ...node, params: { ...node.params }, ...(node.legacy_parameters ? { legacy_parameters: { ...node.legacy_parameters } } : {}) };
+function copyNode(node = {}) {
+  return {
+    ...node,
+    params: { ...(node.params || {}) },
+    ...(node.legacy_parameters ? { legacy_parameters: { ...node.legacy_parameters } } : {})
+  };
 }
 
 function copyDraft(draft) {
   return {
     ...draft,
     source: copyNode(draft.source),
-    chain_a: draft.chain_a.map(copyNode),
-    chain_b: draft.chain_b.map(copyNode),
-    post_merge: draft.post_merge.map(copyNode),
-    merge: { ...draft.merge },
+    chain_a: (draft.chain_a || []).map(copyNode),
+    chain_b: (draft.chain_b || []).map(copyNode),
+    post_merge: (draft.post_merge || []).map(copyNode),
+    merge: { ...(draft.merge || { enabled: true, mode: "average" }) },
     mappings: (draft.mappings || []).map((mapping) => ({ ...mapping })),
     migrationWarnings: [...(draft.migrationWarnings || [])]
   };
 }
 
+function preserveUnknownParameters(node, draft) {
+  const definition = NODE_DEFINITIONS[node.type];
+  if (!definition) {
+    if (Object.keys(node.params).length) draft.migrationWarnings.push(`Parameters for unknown node type '${node.type}' were preserved; this node is not deployable until its module is available.`);
+    node.legacy_parameters = { ...(node.legacy_parameters || {}), ...node.params };
+    node.params = {};
+    return;
+  }
+  const migrated = {};
+  const legacy = { ...(node.legacy_parameters || {}) };
+  for (const [oldKey, value] of Object.entries(node.params)) {
+    const stableId = resolveParameterId(node.type, oldKey);
+    if (!stableId) {
+      legacy[oldKey] = value;
+      draft.migrationWarnings.push(`Unsupported parameter '${oldKey}' on ${node.type} was preserved as legacy data; review before deployment.`);
+      continue;
+    }
+    if (Object.hasOwn(migrated, stableId) && !Object.is(migrated[stableId], value)) {
+      legacy[oldKey] = value;
+      draft.migrationWarnings.push(`Conflicting values for '${stableId}' were preserved as legacy data; review before deployment.`);
+      continue;
+    }
+    migrated[stableId] = value;
+  }
+  for (const [parameterId, spec] of Object.entries(definition.parameters)) {
+    if (!Object.hasOwn(migrated, parameterId)) migrated[parameterId] = spec.editorDefault;
+  }
+  node.params = migrated;
+  if (Object.keys(legacy).length) node.legacy_parameters = legacy;
+}
+
 export function migrateDraft(value) {
-  if (!value || typeof value !== "object" || value.local_draft_version === 2) return value || createDefaultDraft();
+  if (!value || typeof value !== "object" || Array.isArray(value)) return createDefaultDraft();
+  if (value.local_draft_version === 3) return value;
   const draft = copyDraft({
     ...value,
-    local_draft_version: 2,
-    source: value.source,
+    local_draft_version: 3,
+    source: value.source || createDefaultDraft().source,
     chain_a: value.chain_a || [],
     chain_b: value.chain_b || [],
-    post_merge: value.post_merge || [],
+    post_merge: value.post_merge?.length ? value.post_merge : createDefaultDraft().post_merge,
     mappings: value.mappings || [],
     migrationWarnings: [...(value.migrationWarnings || [])]
   });
@@ -68,27 +107,38 @@ export function migrateDraft(value) {
       node.id = `node-${++nextIndex}`;
     }
     if (original) idMap.set(original, node.id);
-    if (node.type === "reverb" && Object.hasOwn(node.params || {}, "decay_s") && !Object.hasOwn(node.params, "decay")) {
+    if (node.type === "reverb" && Object.hasOwn(node.params, "decay_s") && !Object.hasOwn(node.params, "decay")
+      && !Object.hasOwn(node.params, "goho.enhanced.reverb.goho.decay")) {
       node.legacy_parameters = { ...(node.legacy_parameters || {}), decay_s: node.params.decay_s };
       delete node.params.decay_s;
-      node.params.decay = NODE_DEFINITIONS.reverb.parameters.decay.editorDefault;
       draft.migrationWarnings.push(`Legacy Reverb decay (${node.legacy_parameters.decay_s} s) was preserved as old data; Schema v1 uses normalized decay 0–1. Review this Reverb before hardware deployment.`);
     }
+    preserveUnknownParameters(node, draft);
   }
+  const activeMappings = [];
   for (const mapping of draft.mappings) {
     if (idMap.has(mapping.node_id)) mapping.node_id = idMap.get(mapping.node_id);
     if (String(mapping.control_id || "").startsWith("offline-demo-")) {
       draft.legacy_mappings = [...(draft.legacy_mappings || []), { ...mapping }];
       draft.migrationWarnings.push("Prototype DEMO control mappings were preserved as legacy data. Reassign them to a real GOHO control before deployment.");
+      continue;
     }
+    const node = all.find((item) => item.id === mapping.node_id);
+    const stableId = node && resolveParameterId(node.type, mapping.parameter_id);
+    if (!stableId) {
+      draft.legacy_mappings = [...(draft.legacy_mappings || []), { ...mapping }];
+      draft.migrationWarnings.push(`Unsupported mapping target '${mapping.node_id}:${mapping.parameter_id}' was preserved as legacy data.`);
+      continue;
+    }
+    activeMappings.push({ ...mapping, parameter_id: stableId });
   }
-  draft.mappings = draft.mappings.filter((mapping) => !String(mapping.control_id || "").startsWith("offline-demo-"));
+  draft.mappings = activeMappings;
   return draft;
 }
 
 export function addNode(draft, type, destination, id) {
   const definition = NODE_DEFINITIONS[type];
-  if (!definition || definition.group === "source") throw new Error(`Cannot add node type: ${type}`);
+  if (!definition || definition.group === "source") throw new Error(`Cannot create node type: ${type}`);
   const validDestination = definition.group === "post_merge" ? destination === "post_merge"
     : definition.group === "effect" ? ["chain_a", "chain_b", "post_merge"].includes(destination) : false;
   if (!validDestination) throw new Error(`${definition.type} cannot be placed in ${destination}`);
@@ -126,22 +176,24 @@ export function removeNode(draft, nodeId) {
   return next;
 }
 
-export function setParameter(draft, nodeId, parameterId, value) {
+export function setParameter(draft, nodeId, parameterIdOrProtocolKey, value) {
   const next = copyDraft(draft);
   const node = [next.source, ...next.chain_a, ...next.chain_b, ...next.post_merge].find((item) => item.id === nodeId);
   if (!node) throw new Error(`Node not found: ${nodeId}`);
-  const spec = NODE_DEFINITIONS[node.type].parameters[parameterId];
-  if (!spec) throw new Error(`Parameter not found: ${parameterId}`);
+  const parameterId = resolveParameterId(node.type, parameterIdOrProtocolKey);
+  const spec = getParameterDefinition(node.type, parameterIdOrProtocolKey);
+  if (!spec || !parameterId) throw new Error(`Parameter not found: ${parameterIdOrProtocolKey}`);
   node.params[parameterId] = spec.kind === "number"
     ? Math.max(spec.min, Math.min(spec.max, Number(value)))
     : (spec.options.includes(value) ? value : spec.editorDefault);
   return next;
 }
 
-export function createHardwareMapping(draft, controlId, nodeId, parameterId) {
+export function createHardwareMapping(draft, controlId, nodeId, parameterIdOrProtocolKey) {
   const node = [draft.source, ...draft.chain_a, ...draft.chain_b, ...draft.post_merge].find((item) => item.id === nodeId);
   if (!node) throw new Error(`Node not found: ${nodeId}`);
-  const spec = NODE_DEFINITIONS[node.type].parameters[parameterId];
+  const parameterId = resolveParameterId(node.type, parameterIdOrProtocolKey);
+  const spec = getParameterDefinition(node.type, parameterIdOrProtocolKey);
   if (!spec || spec.kind !== "number") throw new Error("Only continuous parameters can be mapped to a hardware control.");
   const mapping = {
     control_id: controlId,
@@ -188,6 +240,10 @@ export function validateLocalDraft(draft) {
   for (const node of allNodes) {
     const definition = NODE_DEFINITIONS[node?.type];
     if (!definition) { errors.push(`Unknown graph node type '${node?.type}'.`); continue; }
+    const supported = new Set(Object.keys(definition.parameters));
+    for (const parameterId of Object.keys(node.params || {})) {
+      if (!supported.has(parameterId)) errors.push(`${definition.type} has unsupported parameter '${parameterId}'.`);
+    }
     for (const [parameterId, spec] of Object.entries(definition.parameters)) {
       const value = node.params?.[parameterId];
       if (spec.kind === "number" && (!Number.isFinite(value) || value < spec.min || value > spec.max)) errors.push(`${definition.type} ${spec.label} is outside its range.`);

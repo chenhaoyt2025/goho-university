@@ -17,16 +17,20 @@ function normalizeHandoff(manifest) {
   const wasm = artifacts?.find((item) => item.path === "artifacts/goho_web_dsp.wasm");
   const glue = artifacts?.find((item) => item.path === "artifacts/goho_web_dsp.mjs");
   const processor = artifacts?.find((item) => item.path === "artifacts/goho_web_dsp_worklet_processor.mjs");
-  if (manifest?.manifest_version !== 1 || manifest?.interfaces?.web_dsp_abi_version !== 1
+  if (manifest?.manifest_version !== 2 || manifest?.interfaces?.module_catalog_version !== 2
+    || manifest?.interfaces?.hardware_graph_schema_version !== 1 || manifest?.interfaces?.web_dsp_abi_version !== 1
+    || manifest?.interfaces?.webusb_protocol_version !== 1
     || typeof manifest?.source?.source_commit !== "string" || !/^[a-f0-9]{40}$/i.test(manifest.source.source_commit)
+    || typeof manifest?.source?.build_commit !== "string" || !/^[a-f0-9]{40}$/i.test(manifest.source.build_commit)
     || ![wasm, glue, processor].every((item) => item && Number.isInteger(item.size_bytes) && item.size_bytes > 0 && /^[a-f0-9]{64}$/i.test(item.sha256))) {
-    return { ready: false, reason: "GOHO handoff manifest is missing ABI v1, pinned source, or verified runtime artifacts." };
+    return { ready: false, reason: "GOHO handoff manifest is missing Module Catalog v2, Web DSP ABI v1, pinned source, or verified runtime artifacts." };
   }
   return {
     ready: true,
     manifest: {
       ...manifest,
       dsp: { wasm_path: wasm.path, sha256: wasm.sha256, abi_version: manifest.interfaces.web_dsp_abi_version, wasm_bytes: wasm.size_bytes },
+      module_catalog_version: manifest.interfaces.module_catalog_version,
       web_runtime: { module_path: glue.path, processor_path: processor.path }
     }
   };

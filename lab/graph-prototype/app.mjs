@@ -22,7 +22,8 @@ import { AudioHandoffPendingError, GohoAudioHost, inspectAudioHandoff } from "./
 import { GraphProtocolClient, WebUSBTransport } from "./webusb-client.mjs";
 import { loadGohoModuleCatalog } from "./catalog-loader.mjs";
 
-const STORAGE_KEY = "goho.online-modular.web-patch.v2";
+const STORAGE_KEY = "goho.online-modular.web-patch.v3";
+const PREVIOUS_STORAGE_KEY = "goho.online-modular.web-patch.v2";
 const LEGACY_STORAGE_KEY = "goho.modular-graph.prototype.draft.v1";
 const $ = (selector, root = document) => root.querySelector(selector);
 const graph = $("#graphCanvas");
@@ -78,10 +79,17 @@ function syncAudioGraph() {
 
 function loadDraft() {
   try {
-    const current = localStorage.getItem(STORAGE_KEY);
-    if (current) return migrateDraft(JSON.parse(current));
-    const legacy = localStorage.getItem(LEGACY_STORAGE_KEY);
-    return legacy ? migrateDraft(JSON.parse(legacy)) : createDefaultDraft();
+    for (const key of [STORAGE_KEY, PREVIOUS_STORAGE_KEY, LEGACY_STORAGE_KEY]) {
+      const saved = localStorage.getItem(key);
+      if (!saved) continue;
+      const migrated = migrateDraft(JSON.parse(saved));
+      if (key !== STORAGE_KEY) {
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(migrated)); }
+        catch { /* Keep the recovered draft in memory if storage is full or unavailable. */ }
+      }
+      return migrated;
+    }
+    return createDefaultDraft();
   } catch { return createDefaultDraft(); }
 }
 
@@ -510,12 +518,13 @@ function updateControlMappingFromState(state) {
     if (!mapping) continue;
     const nextValue = mapControlValue(mapping, control.value);
     const node = getNode(mapping.node_id);
-    if (!node || !NODE_DEFINITIONS[node.type]?.parameters[mapping.parameter_id]) continue;
+    const parameter = node && NODE_DEFINITIONS[node.type]?.parameters[mapping.parameter_id];
+    if (!parameter) continue;
     if (Math.abs(node.params[mapping.parameter_id] - nextValue) > 0.0005) {
       draft = setParameter(draft, mapping.node_id, mapping.parameter_id, nextValue);
-      deviceClient?.setParameter(mapping.node_id, mapping.parameter_id, nextValue).then(() => {
+      deviceClient?.setParameter(mapping.node_id, parameter.protocolParameterKey, nextValue).then(() => {
         const hardwareNode = [activeDeviceConfig?.source, ...(activeDeviceConfig?.parallel?.chain_a || []), ...(activeDeviceConfig?.parallel?.chain_b || []), ...(activeDeviceConfig?.post_merge || [])].find((item) => item?.id === mapping.node_id);
-        if (hardwareNode) hardwareNode.params[mapping.parameter_id] = nextValue;
+        if (hardwareNode) hardwareNode.params[parameter.protocolParameterKey] = nextValue;
       }).catch((error) => showToast(error.message));
       changedByHardware = true;
     }
@@ -720,11 +729,11 @@ document.addEventListener("input", (event) => {
   renderGraph();
   renderJSON();
   renderValidation();
-  if (audioHost.started) audioHost.setParameter(nodeId, parameterId, value).catch((error) => showToast(error.message));
+  if (audioHost.started) audioHost.setParameter(nodeId, spec.protocolParameterKey, value).catch((error) => showToast(error.message));
   if (updateLiveHardware) {
-    deviceClient.setParameter(nodeId, parameterId, value).then(() => {
+    deviceClient.setParameter(nodeId, spec.protocolParameterKey, value).then(() => {
       const hardwareNode = [activeDeviceConfig.source, ...activeDeviceConfig.parallel.chain_a, ...activeDeviceConfig.parallel.chain_b, ...activeDeviceConfig.post_merge].find((item) => item.id === nodeId);
-      if (hardwareNode) hardwareNode.params[parameterId] = value;
+      if (hardwareNode) hardwareNode.params[spec.protocolParameterKey] = value;
     }).catch((error) => { hardwareApplied = false; renderValidation(); showToast(error.message); });
   }
 });
@@ -903,8 +912,12 @@ async function initialize() {
     registry = await response.json();
   } catch (error) { $("#hardwareValidation").textContent = `GOHO control registry failed to load: ${error.message}`; }
   moduleCatalogStatus = await loadGohoModuleCatalog();
-  if (moduleCatalogStatus.ready) installModuleCatalog(moduleCatalogStatus.catalog);
   audioHandoff = await inspectAudioHandoff();
+  if (moduleCatalogStatus.ready) {
+    const runtimeVerified = Boolean(audioHandoff.ready
+      && audioHandoff.manifest.module_catalog_version === moduleCatalogStatus.catalog.catalog_version);
+    installModuleCatalog(moduleCatalogStatus.catalog, { runtimeVerified });
+  }
   if (!audioHandoff.ready) renderAudioStatus({ state: "pending", reason: audioHandoff.reason });
   if (moduleCatalogStatus.ready) {
     $("#libraryRuntimeNotice").textContent = !audioHandoff.ready

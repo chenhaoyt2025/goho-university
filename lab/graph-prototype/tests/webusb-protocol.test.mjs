@@ -10,6 +10,7 @@ import {
   WEBUSB_PROTOCOL
 } from "../webusb-protocol.mjs";
 import { findGohoVendorInterface, GraphProtocolClient } from "../webusb-client.mjs";
+import { PARAMETER_IDS } from "../module-catalog.mjs";
 
 test("CRC-16/CCITT-FALSE matches the standard check vector", () => {
   assert.equal(crc16CcittFalse(new TextEncoder().encode("123456789")), 0x29b1);
@@ -124,6 +125,7 @@ test("protocol client sends the v1 JSON commands and verifies HELLO board identi
   assert.deepEqual(await client.applyConfig(config), { applied: true });
   assert.deepEqual(await client.saveConfig(), { saved: true, status: "saved" });
   assert.deepEqual(await client.setParameter("osc1", "frequency_hz", 330), { set: true });
+  await assert.rejects(client.setParameter("osc1", PARAMETER_IDS.frequency, 330), /short protocol parameter key/);
   assert.deepEqual(seen.map((entry) => entry.type), [1, 4, 5, 6, 7]);
   assert.deepEqual(seen[1].body, { config });
   assert.deepEqual(seen[4].body, { node_id: "osc1", parameter_id: "frequency_hz", value: 330 });

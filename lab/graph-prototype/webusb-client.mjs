@@ -157,8 +157,13 @@ export class GraphProtocolClient {
   validateConfig(config) { return this.request(WEBUSB_PROTOCOL.request.validateConfig, { config }); }
   applyConfig(config) { return this.request(WEBUSB_PROTOCOL.request.applyConfig, { config }); }
   saveConfig() { return this.request(WEBUSB_PROTOCOL.request.saveConfig, {}); }
-  setParameter(nodeId, parameterId, value) {
-    const key = `${nodeId}\u0000${parameterId}`;
+  setParameter(nodeId, protocolParameterKey, value) {
+    if (typeof nodeId !== "string" || !/^[A-Za-z0-9._-]{1,23}$/.test(nodeId)
+      || typeof protocolParameterKey !== "string" || !/^[a-z][a-z0-9_]{0,63}$/.test(protocolParameterKey)
+      || !Number.isFinite(value)) {
+      return Promise.reject(new Error("WebUSB v1 SET_PARAMETER requires a node ID, a short protocol parameter key, and a finite value."));
+    }
+    const key = `${nodeId}\u0000${protocolParameterKey}`;
     let entry = this.pendingParameters.get(key);
     if (!entry) {
       entry = { latestValue: value, dirty: true, running: false, waiters: [] };

@@ -8,7 +8,7 @@ import {
   GOHO_AUDIO_HANDOFF_URL
 } from "../audio/audio-host.mjs";
 import { loadGohoModuleCatalog, validateGohoModuleCatalog } from "../catalog-loader.mjs";
-import { installModuleCatalog, NODE_DEFINITIONS } from "../module-catalog.mjs";
+import { installModuleCatalog, NODE_DEFINITIONS, PARAMETER_IDS } from "../module-catalog.mjs";
 
 const interopRoot = new URL("../../../docs/goho/interop/", import.meta.url);
 const canonicalManifest = JSON.parse(await readFile(new URL("GOHO_ONLINE_HANDOFF_MANIFEST.json", interopRoot), "utf8"));
@@ -30,15 +30,18 @@ test("canonical program module catalog loads exact names, versions and parameter
   assert.equal(ready.modules.length, 4);
   installModuleCatalog(ready.catalog);
   assert.equal(NODE_DEFINITIONS.reverb.catalog.name, "GOHO Shared Reverb");
-  assert.equal(NODE_DEFINITIONS.reverb.parameters.decay.editorDefault, 0.55);
-  assert.equal(NODE_DEFINITIONS.filter.parameters.cutoff_hz.editorDefault, 3000);
-  assert.equal(NODE_DEFINITIONS.master.parameters.gain.editorDefault, 0.75);
+  assert.equal(NODE_DEFINITIONS.reverb.parameters[PARAMETER_IDS.reverbDecay].editorDefault, 0.55);
+  assert.equal(NODE_DEFINITIONS.filter.parameters[PARAMETER_IDS.cutoff].editorDefault, 3000);
+  assert.equal(NODE_DEFINITIONS.master.parameters[PARAMETER_IDS.gain].editorDefault, 0.75);
 });
 
-test("catalog v1 rejects duplicate stable module or parameter IDs", () => {
+test("catalog v2 rejects duplicate stable module or parameter IDs and alias drift", () => {
   const duplicate = structuredClone(canonicalCatalog);
   duplicate.modules.push(structuredClone(duplicate.modules[0]));
   assert.throws(() => validateGohoModuleCatalog(duplicate), /Duplicate module_id/);
+  const aliasDrift = structuredClone(canonicalCatalog);
+  aliasDrift.modules[0].parameters[0].minimum = 21;
+  assert.throws(() => validateGohoModuleCatalog(aliasDrift), /aliases do not match/);
 });
 
 test("canonical manifest requires pinned ABI v1 and checksummed runtime artifacts", async () => {
@@ -47,12 +50,13 @@ test("canonical manifest requires pinned ABI v1 and checksummed runtime artifact
     locationObject: { hostname: "localhost" }
   });
   assert.equal(incomplete.ready, false);
-  assert.match(incomplete.reason, /missing ABI v1/);
+  assert.match(incomplete.reason, /Catalog v2, Web DSP ABI v1/);
 
   const local = await inspectAudioHandoff({ fetchImpl: manifestResponse, locationObject: { hostname: "localhost" } });
   assert.equal(local.ready, true);
   assert.equal(local.localTest, true);
   assert.equal(local.manifest.dsp.abi_version, 1);
+  assert.equal(local.manifest.module_catalog_version, 2);
   assert.equal(local.manifest.dsp.wasm_path, "artifacts/goho_web_dsp.wasm");
   assert.equal(local.manifestUrl, String(GOHO_AUDIO_HANDOFF_URL));
 });
