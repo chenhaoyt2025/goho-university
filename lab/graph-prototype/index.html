@@ -4,8 +4,8 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#070a12" />
-    <meta name="description" content="GOHO Modular Graph offline DSP editor prototype" />
-    <title>GOHO Modular Graph — Prototype</title>
+    <meta name="description" content="GOHO Online Modular graph and hardware integration lab" />
+    <title>GOHO Online Modular — Lab</title>
     <link rel="stylesheet" href="./prototype.css" />
     <script type="module" src="./app.mjs"></script>
   </head>
@@ -13,39 +13,57 @@
     <header class="topbar">
       <a class="brand" href="../../" aria-label="Back to GOHO Party">
         <span class="brand-mark">G</span>
-        <span><strong>GOHO PARTY</strong><small>MODULAR GRAPH / LAB</small></span>
+        <span><strong>GOHO PARTY</strong><small>ONLINE MODULAR / LAB</small></span>
       </a>
-      <div class="top-state"><i></i><span>OFFLINE PROTOTYPE</span></div>
+      <div class="top-state"><i></i><span>EXPERIMENTAL WORKSPACE</span></div>
     </header>
 
     <main class="shell">
       <section class="title-row">
-        <div><p class="eyebrow">DSP GRAPH / LOCAL SANDBOX</p><h1>Modular Graph</h1></div>
+        <div><p class="eyebrow">WEB PATCH · HARDWARE CONFIG ARE SEPARATE</p><h1>GOHO Online Modular</h1><p class="intro">Build and save a patch locally. Audio and device deployment show their real readiness.</p></div>
         <div class="draft-actions">
           <span id="draftStatus" class="draft-status">LOCAL DRAFT</span>
-          <button id="resetDraft" class="button button-quiet" type="button">Reset</button>
-          <button id="exportDraft" class="button button-secondary" type="button">Export JSON</button>
+          <button id="savePatch" class="button button-primary" type="button">Save Patch</button>
+          <button id="undoPatch" class="button button-quiet" type="button" disabled>Undo</button>
+          <button id="redoPatch" class="button button-quiet" type="button" disabled>Redo</button>
+          <button id="importPatchButton" class="button button-secondary" type="button">Import</button>
+          <input id="importPatchFile" type="file" accept="application/json,.json" hidden />
+          <button id="exportPatch" class="button button-secondary" type="button">Export</button>
+          <button id="resetDraft" class="button button-quiet" type="button">New</button>
         </div>
       </section>
 
-      <section class="workspace" aria-label="DSP graph editor">
+      <section class="audio-panel panel" aria-label="GOHO Web DSP audio runtime">
+        <div class="audio-main">
+          <div><span class="eyebrow">SOFTWARE DSP</span><strong id="audioState">DSP HANDOFF PENDING</strong><small id="audioDetails">Checking GOHO DSP handoff…</small></div>
+          <div class="audio-actions"><button id="startAudio" class="button button-primary" type="button" disabled>Start Audio</button><button id="stopAudio" class="button button-secondary" type="button" disabled>Stop</button></div>
+        </div>
+        <div class="audio-metrics">
+          <span>Context <b id="audioContextState">Not created</b></span><span>Rate <b id="audioSampleRate">—</b></span><span>Block <b id="audioBlockSize">—</b></span><span>WASM <b id="audioWasmBytes">—</b></span><span>Linear memory <b id="audioMemoryBytes">—</b></span><span>DSP time <b id="audioProcessTime">—</b></span><span>Budget <b id="audioBudget">—</b></span><span>XRuns <b id="audioXruns">—</b></span><span>Instances <b id="audioInstanceCount">—</b></span><span>Output <b>Browser default</b></span>
+        </div>
+      </section>
+
+      <section class="mode-panel panel" aria-label="Working mode">
+        <div class="mode-controls"><span class="eyebrow">MODE</span><button type="button" data-mode="software" aria-pressed="true">Software</button><button type="button" data-mode="hardware" aria-pressed="false">Hardware</button><button type="button" data-mode="hybrid" aria-pressed="false">Hybrid</button></div>
+        <p id="modeExplanation"></p>
+      </section>
+
+      <div id="migrationWarnings" class="migration-warnings" role="status" aria-live="polite"></div>
+
+      <section class="workspace" aria-label="Modular graph editor">
         <aside class="library panel">
-          <div class="panel-heading"><span class="eyebrow">01 / UNIT LIBRARY</span><span class="micro">DRAG TO ADD</span></div>
-          <div class="unit-list">
-            <button class="unit-tile" draggable="true" data-unit="filter" type="button"><span class="unit-symbol">F</span><span><b>Filter</b><small>Cutoff · Resonance</small></span><span class="unit-add">+</span></button>
-            <button class="unit-tile" draggable="true" data-unit="reverb" type="button"><span class="unit-symbol violet">R</span><span><b>Reverb</b><small>Mix · Decay</small></span><span class="unit-add">+</span></button>
-            <button class="unit-tile" draggable="true" data-unit="master" type="button"><span class="unit-symbol violet">M</span><span><b>Master Volume</b><small>Post-merge gain</small></span><span class="unit-add">+</span></button>
-            <div class="library-note">OSC and Merge are fixed graph anchors. Master Volume stays after Merge.</div>
-          </div>
-          <div class="library-footer"><span class="signal-dot"></span> LOCAL GRAPH MODEL</div>
+          <div class="panel-heading"><span class="eyebrow">MODULES</span><span class="micro">SCHEMA V1</span></div>
+          <div id="moduleLibraryList" class="unit-list"><div class="fixed-source"><span class="unit-symbol">∿</span><span><b>OSC</b><small>Loading program module catalog…</small></span><span class="unit-fixed-label">FIXED</span></div></div>
+          <div class="library-note">Catalog metadata comes from the program handoff. Audio remains locked until its verified WASM package is present.</div>
+          <div class="library-footer"><span class="signal-dot"></span><span id="libraryStatus">Loading module catalog status…</span></div>
         </aside>
 
         <section class="graph-panel panel">
-          <div class="panel-heading graph-heading"><span class="eyebrow">02 / SIGNAL FLOW</span><span class="micro">48 kHz · STEREO DEMO</span></div>
+          <div class="panel-heading graph-heading"><span class="eyebrow">SIGNAL FLOW</span><span class="micro">GOHO SCHEMA V1 · 48 kHz</span></div>
           <div id="graphCanvas" class="graph-canvas">
-            <article id="oscNode" class="graph-node source-node" data-node-id="osc-main">
+            <article id="oscNode" class="graph-node source-node" data-node-id="osc-main" tabindex="0" role="button" aria-label="Select OSC source">
               <div class="node-head"><span class="node-icon">∿</span><span class="node-kind">SOURCE</span><span class="node-fixed">FIXED</span></div>
-              <div class="node-title">OSC <span>Shared source</span></div>
+              <div class="node-title">OSC <span>Shared mono source</span></div>
               <div class="node-summary" id="oscSummary"></div>
               <button class="node-open" type="button" data-select-node="osc-main">Edit source <span>↗</span></button>
             </article>
@@ -54,62 +72,69 @@
               <section class="lane" data-lane="chain_a" aria-label="Chain A">
                 <header><b>CHAIN A</b><span class="lane-count" data-count="chain_a">0</span></header>
                 <div class="lane-nodes" data-drop-lane="chain_a"></div>
-                <button class="lane-add" data-add-lane="chain_a" type="button" aria-expanded="false">＋ <span>Add unit</span></button>
+                <button class="lane-add" data-add-lane="chain_a" type="button" aria-expanded="false">＋ <span>Add effect</span></button>
                 <div class="quick-add" data-quick-menu="chain_a" hidden><button type="button" data-quick-unit="filter">FILTER</button><button type="button" data-quick-unit="reverb">REVERB</button></div>
               </section>
               <section class="lane" data-lane="chain_b" aria-label="Chain B">
                 <header><b>CHAIN B</b><span class="lane-count" data-count="chain_b">0</span></header>
                 <div class="lane-nodes" data-drop-lane="chain_b"></div>
-                <button class="lane-add" data-add-lane="chain_b" type="button" aria-expanded="false">＋ <span>Add unit</span></button>
+                <button class="lane-add" data-add-lane="chain_b" type="button" aria-expanded="false">＋ <span>Add effect</span></button>
                 <div class="quick-add" data-quick-menu="chain_b" hidden><button type="button" data-quick-unit="filter">FILTER</button><button type="button" data-quick-unit="reverb">REVERB</button></div>
               </section>
             </div>
-            <div class="merge-bus"><span></span><b>MERGE</b><span></span></div>
+            <div class="merge-bus"><span></span><b>MERGE · AVERAGE</b><span></span></div>
             <section class="post-lane" data-lane="post_merge">
-              <header><b>POST-MERGE</b><span>OUTPUT CHAIN</span></header>
+              <header><b>POST-MERGE</b><span>MAX 2 EFFECTS + MASTER</span></header>
               <div class="lane-nodes" data-drop-lane="post_merge"></div>
-              <button class="lane-add" data-add-lane="post_merge" type="button" aria-expanded="false">＋ <span>Add Master</span></button>
-              <div class="quick-add" data-quick-menu="post_merge" hidden><button type="button" data-quick-unit="master">MASTER VOLUME</button></div>
+              <button class="lane-add" data-add-lane="post_merge" type="button" aria-expanded="false">＋ <span>Add unit</span></button>
+              <div class="quick-add" data-quick-menu="post_merge" hidden><button type="button" data-quick-unit="filter">FILTER</button><button type="button" data-quick-unit="reverb">REVERB</button><button type="button" data-quick-unit="master">MASTER</button></div>
             </section>
-            <div class="output-line"><span></span><b>OUTPUT</b><span></span></div>
+            <div class="output-line"><span></span><b>OUTPUT · STEREO</b><span></span></div>
           </div>
           <div class="graph-legend"><span><i class="legend-source"></i>Shared source</span><span><i class="legend-branch"></i>Parallel path</span><span><i class="legend-post"></i>Post-merge</span></div>
         </section>
 
         <aside class="inspector-column">
           <section class="inspector panel">
-            <div class="panel-heading"><span class="eyebrow">03 / INSPECTOR</span><span class="micro" id="selectedType">NO SELECTION</span></div>
-            <div id="inspectorBody" class="inspector-body"><div class="empty-state"><span>◉</span><b>Select a graph unit</b><small>Parameters appear here.</small></div></div>
+            <div class="panel-heading"><span class="eyebrow">PARAMETERS</span><span class="micro" id="selectedType">OSC</span></div>
+            <div id="inspectorBody" class="inspector-body"></div>
           </section>
 
           <section class="hardware panel">
-            <div class="panel-heading"><span class="eyebrow">04 / HARDWARE MAP</span><span class="pending-pill">PENDING</span></div>
-            <div class="hardware-state"><span class="hardware-orbit">◎</span><div><b>GOHO device</b><small>WebUSB protocol + control map pending</small></div></div>
-            <button id="connectGoho" type="button" class="button button-connect" disabled>Connect GOHO</button>
-            <p class="hardware-explain">No USB request will be made in this prototype. Real control IDs and device identity will be added from the shared firmware specification.</p>
-            <div class="demo-title"><span>LOCAL MAPPING SANDBOX</span><i>SIMULATION ONLY</i></div>
-            <div id="demoControls" class="demo-controls"></div>
+            <div class="panel-heading"><span class="eyebrow">GOHO HARDWARE</span><span id="devicePill" class="pending-pill">DISCONNECTED</span></div>
+            <div class="hardware-state"><span class="hardware-orbit">◎</span><div><b id="deviceIdentity">No GOHO device connected</b><div id="deviceDetails" class="device-details"><span>WebUSB · GOHO-H743 only</span></div></div></div>
+            <div id="deviceApplyState" class="device-apply-state">No Web Patch has been applied to the device.</div>
+            <details class="hardware-config-details"><summary>Device capabilities and active config</summary><pre id="deviceProtocolPreview">Not connected.</pre></details>
+            <div class="device-buttons"><button id="connectGoho" type="button" class="button button-connect">Connect GOHO</button><button id="disconnectGoho" type="button" class="button button-secondary" disabled>Disconnect</button><button id="refreshGoho" type="button" class="button button-quiet" disabled>Refresh</button></div>
+            <p class="hardware-explain">USB identity is accepted only after HELLO reports GOHO-H743. Browser permission is required once per origin/device.</p>
+            <details class="panel-reference"><summary>GOHO GIFT panel reference</summary><img src="../../assets/images/GIFT.png" alt="GOHO GIFT module panel reference" /><small>Control IDs below come from the hardware registry. The registry does not define panel x/y hotspots, so this image is not overlaid with guessed hit zones.</small></details>
+            <div class="demo-title"><span>REGISTERED POTENTIOMETERS</span><i id="controlMapHint">SCHEMA IDs · NO DEMO CONTROLS</i></div>
+            <div id="hardwareControls" class="hardware-controls"></div>
             <div id="mappingList" class="mapping-list"></div>
           </section>
 
           <section class="validation panel">
-            <div class="panel-heading"><span class="eyebrow">LOCAL CHECK</span><span id="validationIcon" class="validation-icon">—</span></div>
-            <button id="validateDraft" type="button" class="button button-primary">Validate local draft</button>
-            <div id="validationMessage" class="validation-message">Checks graph structure and local parameter ranges only.</div>
+            <div class="panel-heading"><span class="eyebrow">VALIDATION</span><span id="validationIcon" class="validation-icon">—</span></div>
+            <button id="validateDraft" type="button" class="button button-secondary">Check Web Patch</button>
+            <div id="validationMessage" class="validation-message">Checks the local graph structure and parameter ranges.</div>
+            <div class="hardware-validation"><b>GOHO deployment</b><p id="hardwareValidation">Connect and identify a GOHO board to check deployment compatibility.</p></div>
+            <button id="prepareHardware" type="button" class="button button-primary" disabled>Validate on GOHO</button>
+            <div id="deviceValidationResult" class="validation-message"></div>
             <div class="device-actions">
-              <button type="button" class="button button-secondary" disabled title="Waiting for protocol and schema freeze">Apply</button>
-              <button type="button" class="button button-secondary" disabled title="Waiting for protocol and schema freeze">Save</button>
+              <button id="applyHardware" type="button" class="button button-secondary" disabled>Apply</button>
+              <button id="saveHardware" type="button" class="button button-secondary" disabled>Save to GOHO</button>
+              <button id="exportHardware" type="button" class="button button-quiet" disabled>Export device config</button>
             </div>
-            <div class="state-legend"><span>LOCAL DRAFT</span><span>DEVICE VALIDATION PENDING</span></div>
+            <details class="hardware-config-details"><summary>Hardware config preview</summary><pre id="hardwareConfigPreview">Not generated.</pre></details>
           </section>
         </aside>
       </section>
 
       <section class="json-panel panel">
-        <div class="panel-heading"><span class="eyebrow">LOCAL CONFIG PREVIEW</span><span class="micro">NOT DEVICE SCHEMA VALIDATED</span></div>
-        <pre id="jsonPreview" aria-label="Local draft JSON"></pre>
+        <div class="panel-heading"><span class="eyebrow">WEB PATCH · LOCAL JSON</span><span class="micro">NOT THE DEVICE SCHEMA</span></div>
+        <pre id="jsonPreview" aria-label="Web Patch JSON"></pre>
       </section>
-      <footer class="footer">PROTOTYPE ONLY · DRAFT STORED IN THIS BROWSER · NO DEVICE COMMUNICATION</footer>
+      <footer class="footer">LOCAL PATCH · GOHO WASM ARTIFACTS PENDING · USB CONFIG USES THE GOHO VENDOR INTERFACE ONLY</footer>
     </main>
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
   </body>

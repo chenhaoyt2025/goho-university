@@ -1,0 +1,54 @@
+{
+  "protocol": "GOHO WebUSB Control Protocol",
+  "version": 1,
+  "frame_bytes_max": 64,
+  "message_bytes_max": 2048,
+  "crc16_ccitt_false": {
+    "poly": "0x1021",
+    "init": "0xFFFF",
+    "refin": false,
+    "refout": false,
+    "xorout": "0x0000",
+    "wire_order": "little-endian"
+  },
+  "transaction_id_wire_order": "little-endian",
+  "fragment_timeout_ms": 1000,
+  "vectors": [
+    {
+      "id": "hello_request",
+      "group": "single",
+      "message_type": 1,
+      "transaction_id": 4660,
+      "flags": 3,
+      "payload_hex": "7b7d",
+      "frame_hex": "47480101341203027b7d9ce1"
+    },
+    {
+      "id": "hello_response_board_id",
+      "group": "single",
+      "message_type": 129,
+      "transaction_id": 4660,
+      "flags": 3,
+      "payload_hex": "7b22626f6172645f6964223a22474f484f2d48373433227d",
+      "frame_hex": "47480181341203187b22626f6172645f6964223a22474f484f2d48373433227dd3da"
+    },
+    {
+      "id": "fragmented_0",
+      "group": "fragmented",
+      "message_type": 4,
+      "transaction_id": 43981,
+      "flags": 1,
+      "payload_hex": "7b2270726f6265223a224142434445464748494a4b4c4d4e4f505152535455565758595a6162636465666768696a6b6c6d6e6f707172",
+      "frame_hex": "47480104cdab01367b2270726f6265223a224142434445464748494a4b4c4d4e4f505152535455565758595a6162636465666768696a6b6c6d6e6f7071726f96"
+    },
+    {
+      "id": "fragmented_1",
+      "group": "fragmented",
+      "message_type": 4,
+      "transaction_id": 43981,
+      "flags": 2,
+      "payload_hex": "737475767778797a30313233343536373839227d",
+      "frame_hex": "47480104cdab0214737475767778797a30313233343536373839227dc3bc"
+    }
+  ]
+}

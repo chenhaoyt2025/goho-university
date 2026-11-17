@@ -1,0 +1,437 @@
+{
+  "catalog_version": 1,
+  "categories": [
+    "mutable.original",
+    "goho.enhanced",
+    "goho.native"
+  ],
+  "identity_rules": {
+    "module_id": "Stable module type ID. Existing hardware Graph v1 IDs are retained.",
+    "implementation_id": "Stable implementation identity, independent of module type and branding.",
+    "instance_id": "Unique per Graph node; multiple instances may share a module_id.",
+    "parameter_id": "Globally unique and never derived from a physical control number.",
+    "source_revision": "Exact commit is recorded in GOHO_ONLINE_HANDOFF_MANIFEST.json; upstream and GOHO source revisions are identified separately."
+  },
+  "modules": [
+    {
+      "module_id": "oscillator.basic",
+      "implementation_id": "goho.native.sine_oscillator.v1",
+      "category": "goho.native",
+      "name": "GOHO Sine Oscillator",
+      "version": "0.1.0",
+      "status": "implemented",
+      "source_revision": "GOHO-eurorack@5943fe3838ac2e01d2d524158c1c62115583b375",
+      "source_files": [
+        "goho_dsp/src/oscillator/sine_oscillator.cc",
+        "goho_modules/graph_prototype/graph_audio_engine.cc"
+      ],
+      "license": "UNSPECIFIED / NOT GRANTED. GOHO-owned code license remains TODO / UNVERIFIED in THIRD_PARTY_NOTICES.md.",
+      "inputs": [],
+      "outputs": [
+        {
+          "port_id": "audio_out",
+          "signal_type": "audio",
+          "channels": 1,
+          "sample_rate_hz": 48000
+        }
+      ],
+      "parameters": [
+        {
+          "parameter_id": "goho.native.oscillator.basic.frequency_hz",
+          "protocol_parameter_key": "frequency_hz",
+          "data_type": "float32",
+          "range": {
+            "min": 20,
+            "max": 2000
+          },
+          "default": 220,
+          "unit": "Hz",
+          "curve": "linear physical frequency; control mappings may use log",
+          "enum_values": [],
+          "realtime": true,
+          "hardware_mappable": true,
+          "audio_rate_modulatable": false
+        }
+      ],
+      "capabilities": [
+        "sine",
+        "audio_source",
+        "graph_v1"
+      ],
+      "target_support": [
+        "web_wasm",
+        "h743_graph_v1"
+      ],
+      "estimated_memory": {
+        "bytes_per_instance": null,
+        "basis": "Exact C++ object size is emitted by the ABI memory profile; graph-level context and buffer budgets are in the handoff manifest."
+      },
+      "processing_characteristics": {
+        "sample_rate_hz": 48000,
+        "channels": 1,
+        "block_behavior": "Accepts arbitrary output frame counts through the shared graph runtime.",
+        "notes": "The browser adapter performs explicit sample-rate conversion when AudioContext is not 48 kHz."
+      }
+    },
+    {
+      "module_id": "filter.lowpass",
+      "implementation_id": "goho.native.biquad_lowpass.v1",
+      "category": "goho.native",
+      "name": "GOHO Low-pass Filter",
+      "version": "0.1.0",
+      "status": "implemented",
+      "source_revision": "GOHO-eurorack@5943fe3838ac2e01d2d524158c1c62115583b375",
+      "source_files": [
+        "goho_dsp/src/filter/biquad.cc",
+        "goho_dsp/src/filter/biquad_design.cc",
+        "goho_modules/graph_prototype/graph_audio_engine.cc"
+      ],
+      "license": "UNSPECIFIED / NOT GRANTED. GOHO-owned code license remains TODO / UNVERIFIED in THIRD_PARTY_NOTICES.md.",
+      "inputs": [
+        {
+          "port_id": "audio_in",
+          "signal_type": "audio",
+          "channels": 1,
+          "sample_rate_hz": 48000
+        }
+      ],
+      "outputs": [
+        {
+          "port_id": "audio_out",
+          "signal_type": "audio",
+          "channels": 1,
+          "sample_rate_hz": 48000
+        }
+      ],
+      "parameters": [
+        {
+          "parameter_id": "goho.native.filter.lowpass.cutoff_hz",
+          "protocol_parameter_key": "cutoff_hz",
+          "data_type": "float32",
+          "range": {
+            "min": 20,
+            "max": 20000
+          },
+          "default": 3000,
+          "unit": "Hz",
+          "curve": "linear physical frequency; control mappings may use log",
+          "enum_values": [],
+          "realtime": true,
+          "hardware_mappable": true,
+          "audio_rate_modulatable": false
+        },
+        {
+          "parameter_id": "goho.native.filter.lowpass.resonance",
+          "protocol_parameter_key": "resonance",
+          "data_type": "float32",
+          "range": {
+            "min": 0,
+            "max": 1
+          },
+          "default": 0.2,
+          "unit": "normalized",
+          "curve": "linear normalized value mapped to Q 0.5-20",
+          "enum_values": [],
+          "realtime": true,
+          "hardware_mappable": true,
+          "audio_rate_modulatable": false
+        }
+      ],
+      "capabilities": [
+        "lowpass",
+        "biquad",
+        "graph_v1"
+      ],
+      "target_support": [
+        "web_wasm",
+        "h743_graph_v1"
+      ],
+      "estimated_memory": {
+        "bytes_per_instance": null,
+        "basis": "Exact Biquad object size is emitted by the ABI memory profile."
+      },
+      "processing_characteristics": {
+        "sample_rate_hz": 48000,
+        "channels": 1,
+        "block_behavior": "Stateful sample-by-sample Biquad processed inside arbitrary graph blocks.",
+        "notes": "Coefficient design runs when a graph plan is staged, outside the sample loop."
+      }
+    },
+    {
+      "module_id": "reverb.goho",
+      "implementation_id": "goho.enhanced.shared_bennu_reverb.v1",
+      "category": "goho.enhanced",
+      "name": "GOHO Shared Reverb",
+      "version": "0.1.0",
+      "status": "implemented",
+      "source_revision": "GOHO-eurorack@5943fe3838ac2e01d2d524158c1c62115583b375",
+      "source_files": [
+        "goho_modules/bennu/dsp/fx/reverb.h",
+        "goho_modules/bennu/dsp/fx/fx_engine.h",
+        "goho_modules/graph_prototype/graph_audio_engine.cc",
+        "third_party/mutable_instruments/stmlib/stmlib.h",
+        "third_party/mutable_instruments/stmlib/LICENSE"
+      ],
+      "license": "The referenced upstream reverb and stmlib source declare MIT; GOHO integration/license scope remains subject to THIRD_PARTY_NOTICES.md and applicable source notices.",
+      "inputs": [
+        {
+          "port_id": "audio_in",
+          "signal_type": "audio",
+          "channels": 1,
+          "sample_rate_hz": 48000
+        }
+      ],
+      "outputs": [
+        {
+          "port_id": "audio_out",
+          "signal_type": "audio",
+          "channels": 1,
+          "sample_rate_hz": 48000
+        }
+      ],
+      "parameters": [
+        {
+          "parameter_id": "goho.enhanced.reverb.goho.mix",
+          "protocol_parameter_key": "mix",
+          "data_type": "float32",
+          "range": {
+            "min": 0,
+            "max": 1
+          },
+          "default": 0.3,
+          "unit": "normalized",
+          "curve": "linear control input; wet/dry behavior is defined by the existing reverb algorithm",
+          "enum_values": [],
+          "realtime": true,
+          "hardware_mappable": true,
+          "audio_rate_modulatable": false
+        },
+        {
+          "parameter_id": "goho.enhanced.reverb.goho.decay",
+          "protocol_parameter_key": "decay",
+          "data_type": "float32",
+          "range": {
+            "min": 0,
+            "max": 1
+          },
+          "default": 0.55,
+          "unit": "normalized",
+          "curve": "linear control input to existing reverb time parameter",
+          "enum_values": [],
+          "realtime": true,
+          "hardware_mappable": true,
+          "audio_rate_modulatable": false
+        }
+      ],
+      "capabilities": [
+        "stereo_internal_reverb",
+        "mono_graph_adapter",
+        "graph_v1"
+      ],
+      "target_support": [
+        "web_wasm",
+        "h743_graph_v1"
+      ],
+      "estimated_memory": {
+        "bytes_per_instance": 65536,
+        "basis": "One existing reverb delay workspace: 32768 uint16_t samples. Runtime reserves 3 effect workspaces per graph for the existing v1 node limit."
+      },
+      "processing_characteristics": {
+        "sample_rate_hz": 48000,
+        "channels": 1,
+        "block_behavior": "Stateful existing GOHO Bennu reverb runs inside a mono graph branch.",
+        "notes": "This is not an independent new algorithm. Source notices and the retained MIT text remain with the source."
+      }
+    },
+    {
+      "module_id": "gain.volume",
+      "implementation_id": "goho.native.linear_master_gain.v1",
+      "category": "goho.native",
+      "name": "GOHO Master Volume",
+      "version": "0.1.0",
+      "status": "implemented",
+      "source_revision": "GOHO-eurorack@5943fe3838ac2e01d2d524158c1c62115583b375",
+      "source_files": [
+        "goho_modules/graph_prototype/graph_audio_engine.cc"
+      ],
+      "license": "UNSPECIFIED / NOT GRANTED. GOHO-owned code license remains TODO / UNVERIFIED in THIRD_PARTY_NOTICES.md.",
+      "inputs": [
+        {
+          "port_id": "audio_in",
+          "signal_type": "audio",
+          "channels": 1,
+          "sample_rate_hz": 48000
+        }
+      ],
+      "outputs": [
+        {
+          "port_id": "audio_out",
+          "signal_type": "audio",
+          "channels": 1,
+          "sample_rate_hz": 48000
+        }
+      ],
+      "parameters": [
+        {
+          "parameter_id": "goho.native.gain.volume.gain",
+          "protocol_parameter_key": "gain",
+          "data_type": "float32",
+          "range": {
+            "min": 0,
+            "max": 1
+          },
+          "default": 0.75,
+          "unit": "linear amplitude",
+          "curve": "linear",
+          "enum_values": [],
+          "realtime": true,
+          "hardware_mappable": true,
+          "audio_rate_modulatable": false
+        }
+      ],
+      "capabilities": [
+        "post_merge_gain",
+        "graph_v1"
+      ],
+      "target_support": [
+        "web_wasm",
+        "h743_graph_v1"
+      ],
+      "estimated_memory": {
+        "bytes_per_instance": 0,
+        "basis": "Stateless scalar multiplication in the shared GraphAudioEngine process loop."
+      },
+      "processing_characteristics": {
+        "sample_rate_hz": 48000,
+        "channels": 1,
+        "block_behavior": "Applied as the final post-merge node.",
+        "notes": "Graph output is clamped to the documented safe float range."
+      }
+    }
+  ],
+  "planned_module_families": [
+    {
+      "module_id": "mutable.original.beads",
+      "implementation_id": "mutable.original.beads.dsp",
+      "category": "mutable.original",
+      "name": "Original Beads DSP",
+      "version": "f4cfa769",
+      "status": "not_admitted",
+      "source_revision": "pichenettes/eurorack@f4cfa7697095a28d292bff758beb51deb49b5a86; tree ff8f91e678a0bf64dfdc40dfe84e506c91849888",
+      "source_evidence": [
+        "docs/goho/GOHO_BEADS_MIGRATION_SOURCE_MANIFEST.md",
+        "docs/goho/GOHO_BEADS_LICENSE_NOTICE_AUDIT.md"
+      ],
+      "license_status": "BLOCKED: the source audit leaves beads/resources/waves.bin license and redistribution scope UNKNOWN; no web package admission.",
+      "runtime_status": "not_implemented",
+      "scope": "identity_and_provenance_only"
+    },
+    {
+      "module_id": "goho.enhanced.bennu",
+      "implementation_id": "goho.enhanced.bennu.product_dsp",
+      "category": "goho.enhanced",
+      "name": "GOHO Bennu",
+      "version": "0.3.4",
+      "status": "not_admitted",
+      "source_revision": "GOHO-eurorack@5943fe3838ac2e01d2d524158c1c62115583b375 (planned metadata only; not admitted)",
+      "source_evidence": [
+        "goho_modules/bennu/README.md",
+        "docs/goho/GOHO_BEADS_MIGRATION_SOURCE_MANIFEST.md",
+        "docs/goho/GOHO_BEADS_LICENSE_NOTICE_AUDIT.md"
+      ],
+      "license_status": "No GOHO redistribution grant is inferred; product DSP web packaging and its complete dependency/license scope are not approved by this registry.",
+      "runtime_status": "not_implemented",
+      "scope": "identity_and_provenance_only"
+    },
+    {
+      "module_id": "mutable.original.plaits",
+      "implementation_id": "mutable.original.plaits.dsp",
+      "category": "mutable.original",
+      "name": "Original Plaits DSP",
+      "version": "f4cfa769",
+      "status": "not_admitted",
+      "source_revision": "pichenettes/eurorack@f4cfa7697095a28d292bff758beb51deb49b5a86; voice 0232b4083f228fb12e0e59b657413b17a7e011ff; resources ebe6bbf6b08e3965558d662dbfda6c201c310db7",
+      "source_evidence": [
+        "goho_modules/pluto/SOURCE.md"
+      ],
+      "license_status": "MIT file headers retained in the imported source; no web package admission or complete module wrapper review.",
+      "runtime_status": "not_implemented",
+      "scope": "identity_and_provenance_only"
+    },
+    {
+      "module_id": "goho.enhanced.pluto",
+      "implementation_id": "goho.enhanced.pluto.product_dsp",
+      "category": "goho.enhanced",
+      "name": "GOHO Pluto",
+      "version": "0.2.4",
+      "status": "not_admitted",
+      "source_revision": "GOHO-eurorack@5943fe3838ac2e01d2d524158c1c62115583b375 (planned metadata only; not admitted)",
+      "source_evidence": [
+        "goho_modules/pluto/SOURCE.md"
+      ],
+      "license_status": "Product source provenance is documented; GOHO adaptation license and Web runtime package admission are not granted by this catalog.",
+      "runtime_status": "not_implemented",
+      "scope": "identity_and_provenance_only"
+    },
+    {
+      "module_id": "mutable.original.rings",
+      "implementation_id": "mutable.original.rings.dsp",
+      "category": "mutable.original",
+      "name": "Original Rings DSP",
+      "version": "f4cfa769",
+      "status": "not_admitted",
+      "source_revision": "pichenettes/eurorack@f4cfa7697095a28d292bff758beb51deb49b5a86; tree ff8f91e678a0bf64dfdc40dfe84e506c91849888; Rings subtree 713c6527a379a800888bbd8055af3d46b385347a",
+      "source_evidence": [
+        "goho_modules/rhea/SOURCE.md"
+      ],
+      "license_status": "MIT notices are retained in imported DSP files; no web package admission or complete module wrapper review.",
+      "runtime_status": "not_implemented",
+      "scope": "identity_and_provenance_only"
+    },
+    {
+      "module_id": "goho.enhanced.rhea",
+      "implementation_id": "goho.enhanced.rhea.product_dsp",
+      "category": "goho.enhanced",
+      "name": "GOHO Rhea",
+      "version": "0.2.4",
+      "status": "not_admitted",
+      "source_revision": "GOHO-eurorack@5943fe3838ac2e01d2d524158c1c62115583b375 (planned metadata only; not admitted)",
+      "source_evidence": [
+        "goho_modules/rhea/SOURCE.md"
+      ],
+      "license_status": "Product source provenance is documented; GOHO adaptation license and Web runtime package admission are not granted by this catalog.",
+      "runtime_status": "not_implemented",
+      "scope": "identity_and_provenance_only"
+    },
+    {
+      "module_id": "mutable.original.elements",
+      "implementation_id": "mutable.original.elements.dsp",
+      "category": "mutable.original",
+      "name": "Original Elements DSP",
+      "version": "f4cfa769",
+      "status": "not_admitted",
+      "source_revision": "pichenettes/eurorack@f4cfa7697095a28d292bff758beb51deb49b5a86; Elements tree e55a614f5d11c1a0b66a24ca7c8e71eed2743982",
+      "source_evidence": [
+        "goho_modules/eris/SOURCE.md"
+      ],
+      "license_status": "MIT headers and pinned README evidence are retained; no web package admission or complete module wrapper review.",
+      "runtime_status": "not_implemented",
+      "scope": "identity_and_provenance_only"
+    },
+    {
+      "module_id": "goho.enhanced.eris",
+      "implementation_id": "goho.enhanced.eris.product_dsp",
+      "category": "goho.enhanced",
+      "name": "GOHO Eris",
+      "version": "0.1.8",
+      "status": "not_admitted",
+      "source_revision": "GOHO-eurorack@5943fe3838ac2e01d2d524158c1c62115583b375 (planned metadata only; not admitted)",
+      "source_evidence": [
+        "goho_modules/eris/SOURCE.md"
+      ],
+      "license_status": "Product source provenance is documented; GOHO adaptations and retained stmlib dependency remain subject to source-specific license scope; no Web package admission.",
+      "runtime_status": "not_implemented",
+      "scope": "identity_and_provenance_only"
+    }
+  ]
+}

@@ -1,0 +1,175 @@
+{
+  "manifest_version": 1,
+  "handoff_format": "1.0",
+  "project": "GOHO Online Modular",
+  "source": {
+    "repository": "GOHO-eurorack",
+    "branch": "feature/goho-next019-webusb-graph-prototype",
+    "source_commit": "5943fe3838ac2e01d2d524158c1c62115583b375",
+    "requested_start_head": "d5926e2af9bf9480149a23308d3b4ab7b3a0a584",
+    "observed_prework_head": "1fc0c92d39c3a0eecb4b3214b863c3b6b79ea96d",
+    "source_commit_note": "The requested start HEAD differed from the branch HEAD observed before work. Runtime artifacts were built from source commit 5943fe3; this manifest and report are metadata added afterward."
+  },
+  "interfaces": {
+    "module_catalog_version": 1,
+    "web_dsp_abi_version": 1,
+    "webusb_protocol_version": 1,
+    "hardware_graph_schema_version": 1,
+    "webusb_bulk_out_endpoint": "0x05",
+    "webusb_bulk_in_endpoint": "0x85",
+    "webusb_frame_bytes": 64,
+    "webusb_max_payload_bytes": 54,
+    "webusb_max_message_bytes": 2048
+  },
+  "toolchain": {
+    "lock_file": "tools/web_dsp/TOOLCHAIN.lock.json",
+    "classification": "project-selected-and-verified-build-environment",
+    "os": "macOS 26.5.2",
+    "architecture": "arm64",
+    "cmake": "4.2.3",
+    "emscripten": "7.0.0-git",
+    "node": "v26.13.1",
+    "python": "3.14.0",
+    "host_cxx": "Apple clang 17.0.0",
+    "arm_gcc": "arm-none-eabi-gcc (GNU Arm Embedded Toolchain 10.3-2021.10) 10.3.1 20210824 (release)",
+    "arm_toolchain_path": "/Library/DaisyToolchain/0.2.0/arm/",
+    "emscripten_license_sha256": "620a78084fc7ca97c0b5dea9abf891f3ffcadfdbf305276f099c9c4e12fc1d86"
+  },
+  "runtime_artifacts": [
+    {
+      "path": "artifacts/goho_web_dsp.wasm",
+      "role": "GOHO DSP WebAssembly runtime",
+      "size_bytes": 54347,
+      "sha256": "a883983ba67c4fdafb62bc927283100b17ebc437bd9ad9acb9baacdcc22429b7"
+    },
+    {
+      "path": "artifacts/goho_web_dsp.mjs",
+      "role": "Emscripten JavaScript module glue",
+      "size_bytes": 32058,
+      "sha256": "d95e0a1e710db9173b5cf59879e5c4d881f5bc0954ed988ae3b087b746ea951b"
+    },
+    {
+      "path": "artifacts/goho_web_dsp_worklet_loader.mjs",
+      "role": "AudioWorklet module loader example",
+      "size_bytes": 763,
+      "sha256": "9012d60947572ddb1d6d2c7ae93600a0dd855b24dfe59176600a93f8d9cf42fa"
+    },
+    {
+      "path": "artifacts/goho_web_dsp_worklet_processor.mjs",
+      "role": "AudioWorklet processor example",
+      "size_bytes": 3839,
+      "sha256": "cb0575e4d03432ecae2032dfa2e0e2d26788f1c37b2391117e249b5f9e7d50af"
+    }
+  ],
+  "notices": [
+    {
+      "path": "notices/STMLIB_LICENSE.txt",
+      "license": "MIT",
+      "sha256": "6fde7600ac71ff9e4bdc28b642063d1a65e195f28bb07fb52a9b476efb5aa791"
+    },
+    {
+      "path": "notices/EMSCRIPTEN_LICENSE.txt",
+      "license": "MIT",
+      "sha256": "620a78084fc7ca97c0b5dea9abf891f3ffcadfdbf305276f099c9c4e12fc1d86"
+    }
+  ],
+  "verification": {
+    "catalog_validation": "PASS: 4 implemented module types, 8 planned product-family entries; planned entries are not admitted for execution or redistribution.",
+    "web_dsp_native_ctest": "PASS: 4/4",
+    "root_host_ctest": "PASS: 56/56",
+    "wasm_instantiation_and_native_parity": "PASS",
+    "worklet_javascript_syntax": "PASS",
+    "root_h743_builds": [
+      {
+        "target": "GOHO Graph Prototype",
+        "status": "PASS",
+        "path": "build/online_modular/graph-h743/goho_graph_prototype.bin",
+        "size_bytes": 154264,
+        "sha256": "b90b8aa5c132d192ea828ea89f282189ce97b608ffb9027630802eeb50df2099",
+        "vector_table": "0x08020000",
+        "dma_section": {
+          "address": "0x30040000",
+          "size_bytes": 17792
+        },
+        "ramd1_section": {
+          "address": "0x24000000",
+          "size_bytes": 199264
+        }
+      },
+      {
+        "target": "GOHO Bennu baseline",
+        "status": "PASS",
+        "path": "build/online_modular/bennu-baseline/goho_bennu.bin",
+        "size_bytes": 360404,
+        "sha256": "a9c1b9f634e06e36b2578cac875f51879c83e75113528ff3fef7de497dc73fa6"
+      },
+      {
+        "target": "GOHO Pluto baseline",
+        "status": "PASS",
+        "path": "build/online_modular/pluto-baseline/goho_pluto.bin",
+        "size_bytes": 342108,
+        "sha256": "e15e9fbdfd465080a1347c676aa599e7144ad9df751b8c8b02bc2a3508fdaf38"
+      },
+      {
+        "target": "GOHO Rhea baseline",
+        "status": "PASS",
+        "path": "build/online_modular/rhea-baseline/goho_rhea.bin",
+        "size_bytes": 219280,
+        "sha256": "505296b2d633ecb25f82835dc3147af516b412a63ab91ca354d3582ca3dc9d2b"
+      },
+      {
+        "target": "GOHO Eris baseline",
+        "status": "PASS",
+        "path": "build/online_modular/eris-baseline/goho_eris.bin",
+        "size_bytes": 556892,
+        "sha256": "557de8a4f7b2672641867b155f89890ce68b0a5b174fbb44beb382ac3505a928"
+      },
+      {
+        "target": "goho bootloader baseline",
+        "status": "PASS",
+        "path": "build/online_modular/bootloader-baseline/goho_bootloader.bin",
+        "size_bytes": 131072,
+        "sha256": "8781a3307a10ee2fcd788eee4d75537431d2068001bfb8696c95bb8ca3e86223"
+      }
+    ],
+    "browser_audio_worklet_execution": "NOT RUN",
+    "physical_webusb_and_device_tests": "NOT RUN"
+  },
+  "wasm_runtime_measurements": {
+    "method": "Node.js WASM runtime probe; not browser AudioWorklet timing",
+    "sample_rate_hz": 48000,
+    "callback_frames": 128,
+    "measured_blocks": 2048,
+    "callback_budget_ms": 2.6666666667,
+    "mean_block_ms": 0.0040632417,
+    "p99_block_ms": 0.016292,
+    "max_block_ms": 0.394333,
+    "ten_second_output_rms": 0.6581665271,
+    "linear_memory_bytes": 8388608,
+    "graph_context_bytes": 204352,
+    "graph_context_pool_bytes": 817408,
+    "graph_engine_bytes": 2648,
+    "reverb_workspace_bytes_per_node": 65536,
+    "parity": [
+      {
+        "test": "dual_branch_filter_reverb_gain",
+        "rmse": 0.0000022406842088,
+        "max_absolute_error": 0.0000165700912476
+      },
+      {
+        "test": "filter_response",
+        "rmse": 0.000000092828465,
+        "max_absolute_error": 0.000000298023224
+      },
+      {
+        "test": "reverb_and_gain",
+        "rmse": 0.0000019487419843,
+        "max_absolute_error": 0.0000168979167938
+      }
+    ]
+  },
+  "acceptance_limits": {
+    "goho_authored_code_license": "TODO / UNVERIFIED; this internal handoff does not grant public redistribution rights.",
+    "physical_hardware": "NOT RUN; Host/H743 build results are software verification only."
+  }
+}

@@ -1,0 +1,15 @@
+/** Loads the Emscripten worklet; its module fetches the adjacent WASM file. */
+export async function createGohoWebDspNode(audioContext, { onMessage } = {}) {
+  const processorUrl = new URL("./goho_web_dsp_worklet_processor.mjs", import.meta.url);
+  await audioContext.audioWorklet.addModule(processorUrl);
+
+  const node = new AudioWorkletNode(audioContext, "goho-web-dsp", {
+    numberOfInputs: 0,
+    numberOfOutputs: 1,
+    outputChannelCount: [2],
+  });
+  if (onMessage) node.port.addEventListener("message", onMessage);
+  node.port.start();
+  node.port.postMessage({ type: "initialize" });
+  return node;
+}

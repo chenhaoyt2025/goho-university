@@ -1,0 +1,72 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import {
+  inspectAudioHandoff,
+  AudioHandoffPendingError,
+  GOHO_AUDIO_HANDOFF_URL
+} from "../audio/audio-host.mjs";
+import { loadGohoModuleCatalog, validateGohoModuleCatalog } from "../catalog-loader.mjs";
+import { installModuleCatalog, NODE_DEFINITIONS } from "../module-catalog.mjs";
+
+const interopRoot = new URL("../../../docs/goho/interop/", import.meta.url);
+const canonicalManifest = JSON.parse(await readFile(new URL("GOHO_ONLINE_HANDOFF_MANIFEST.json", interopRoot), "utf8"));
+const canonicalCatalog = JSON.parse(await readFile(new URL("GOHO_ONLINE_MODULE_CATALOG.json", interopRoot), "utf8"));
+const manifestResponse = async () => ({ ok: true, json: async () => canonicalManifest });
+
+test("missing GOHO handoff is reported as pending, never replaced by fake DSP", async () => {
+  const status = await inspectAudioHandoff({ fetchImpl: async () => ({ ok: false, status: 404 }) });
+  assert.equal(status.ready, false);
+  assert.match(status.reason, /manifest has not been delivered/);
+  assert.equal(new AudioHandoffPendingError().code, "GOHO_DSP_HANDOFF_PENDING");
+});
+
+test("canonical program module catalog loads exact names, versions and parameter defaults", async () => {
+  const absent = await loadGohoModuleCatalog({ fetchImpl: async () => ({ ok: false, status: 404 }) });
+  assert.equal(absent.ready, false);
+  const ready = await loadGohoModuleCatalog({ fetchImpl: async () => ({ ok: true, json: async () => canonicalCatalog }) });
+  assert.equal(ready.ready, true);
+  assert.equal(ready.modules.length, 4);
+  installModuleCatalog(ready.catalog);
+  assert.equal(NODE_DEFINITIONS.reverb.catalog.name, "GOHO Shared Reverb");
+  assert.equal(NODE_DEFINITIONS.reverb.parameters.decay.editorDefault, 0.55);
+  assert.equal(NODE_DEFINITIONS.filter.parameters.cutoff_hz.editorDefault, 3000);
+  assert.equal(NODE_DEFINITIONS.master.parameters.gain.editorDefault, 0.75);
+});
+
+test("catalog v1 rejects duplicate stable module or parameter IDs", () => {
+  const duplicate = structuredClone(canonicalCatalog);
+  duplicate.modules.push(structuredClone(duplicate.modules[0]));
+  assert.throws(() => validateGohoModuleCatalog(duplicate), /Duplicate module_id/);
+});
+
+test("canonical manifest requires pinned ABI v1 and checksummed runtime artifacts", async () => {
+  const incomplete = await inspectAudioHandoff({
+    fetchImpl: async () => ({ ok: true, json: async () => ({ manifest_version: 1 }) }),
+    locationObject: { hostname: "localhost" }
+  });
+  assert.equal(incomplete.ready, false);
+  assert.match(incomplete.reason, /missing ABI v1/);
+
+  const local = await inspectAudioHandoff({ fetchImpl: manifestResponse, locationObject: { hostname: "localhost" } });
+  assert.equal(local.ready, true);
+  assert.equal(local.localTest, true);
+  assert.equal(local.manifest.dsp.abi_version, 1);
+  assert.equal(local.manifest.dsp.wasm_path, "artifacts/goho_web_dsp.wasm");
+  assert.equal(local.manifestUrl, String(GOHO_AUDIO_HANDOFF_URL));
+});
+
+test("unapproved GOHO DSP redistribution is rejected outside localhost", async () => {
+  const deployed = await inspectAudioHandoff({ fetchImpl: manifestResponse, locationObject: { hostname: "goho.party" } });
+  assert.equal(deployed.ready, false);
+  assert.match(deployed.reason, /only on localhost/);
+});
+
+test("copied official runtime artifacts match the program handoff manifest", async () => {
+  for (const artifact of canonicalManifest.runtime_artifacts) {
+    const bytes = await readFile(new URL(artifact.path, interopRoot));
+    assert.equal(bytes.byteLength, artifact.size_bytes, `${artifact.path} byte size`);
+    assert.equal(createHash("sha256").update(bytes).digest("hex"), artifact.sha256, `${artifact.path} SHA-256`);
+  }
+});

@@ -1,51 +1,122 @@
 import {
+  HARDWARE_SCHEMA,
   NODE_DEFINITIONS,
-  DEFAULT_DEMO_CONTROLS,
+  MODULE_LIBRARY_STATUS,
+  installModuleCatalog
+} from "./module-catalog.mjs";
+import {
   addNode,
   createDefaultDraft,
-  createLocalConfigDraft,
-  createOfflineMapping,
+  createHardwareMapping,
+  migrateDraft,
   moveNode,
   removeMapping,
   removeNode,
   setParameter,
+  updateMapping,
   validateLocalDraft
 } from "./graph-model.mjs";
+import { createGohoDspGraphV1, createHardwareConfig, mapControlValue, validateHardwareDraft } from "./hardware-config.mjs";
+import { createWebPatch, parseWebPatch, restoreDraftFromWebPatch } from "./web-patch.mjs";
+import { AudioHandoffPendingError, GohoAudioHost, inspectAudioHandoff } from "./audio/audio-host.mjs";
+import { GraphProtocolClient, WebUSBTransport } from "./webusb-client.mjs";
+import { loadGohoModuleCatalog } from "./catalog-loader.mjs";
 
-const STORAGE_KEY = "goho.modular-graph.prototype.draft.v1";
-const readDraft = () => {
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    return saved ? JSON.parse(saved) : createDefaultDraft();
-  } catch {
-    return createDefaultDraft();
-  }
-};
-
-let draft = readDraft();
+const STORAGE_KEY = "goho.online-modular.web-patch.v2";
+const LEGACY_STORAGE_KEY = "goho.modular-graph.prototype.draft.v1";
+const $ = (selector, root = document) => root.querySelector(selector);
+const graph = $("#graphCanvas");
+let toastTimer;
+let draft = loadDraft();
 let selectedNodeId = "osc-main";
 let selectedMappingParameter = null;
 let lastLane = "chain_a";
-let toastTimer;
+let registry = null;
+let transport = null;
+let deviceClient = null;
+let deviceIdentity = null;
+let capabilities = null;
+let activeDeviceConfig = null;
+let pendingDeviceConfig = null;
+let hardwareApplied = false;
+let controlValues = new Map();
+let controlPollTimer = null;
+let mode = "software";
+let audioHandoff = { ready: false, reason: "Checking GOHO DSP handoff…" };
+let moduleCatalogStatus = { ready: false, reason: "Checking program-team module catalog…" };
+const audioHost = new GohoAudioHost({ onStatus: renderAudioStatus });
+const undoStack = [];
+const redoStack = [];
+let lastDraftSnapshot = JSON.stringify(draft);
 
-const $ = (selector, root = document) => root.querySelector(selector);
-const graph = $("#graphCanvas");
+function syncAudioGraph() {
+  if (!audioHost.started) return;
+  try { audioHost.updatePatch(createGohoDspGraphV1(draft)); }
+  catch (error) {
+    void audioHost.stop().catch(() => {});
+    renderAudioStatus({ state: "incompatible", reason: error.message });
+  }
+}
 
-function setStatus(label, valid = false) {
-  $("#draftStatus").textContent = label;
-  $("#draftStatus").classList.toggle("is-valid", valid);
+function loadDraft() {
+  try {
+    const current = localStorage.getItem(STORAGE_KEY);
+    if (current) return migrateDraft(JSON.parse(current));
+    const legacy = localStorage.getItem(LEGACY_STORAGE_KEY);
+    return legacy ? migrateDraft(JSON.parse(legacy)) : createDefaultDraft();
+  } catch { return createDefaultDraft(); }
+}
+
+function setDraftStatus(text, valid = false) {
+  const status = $("#draftStatus");
+  status.textContent = text;
+  status.classList.toggle("is-valid", valid);
 }
 
 function persist() {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(draft)); } catch { showToast("Browser storage is unavailable; this draft stays in memory."); }
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(draft)); }
+  catch { showToast("Browser storage is unavailable; this Patch remains in memory."); }
 }
 
-function changed() {
-  setStatus("LOCAL DRAFT");
+function changed({ invalidateHardware = true, repaint = true } = {}) {
+  recordHistory();
+  setDraftStatus("LOCAL DRAFT");
   $("#validationIcon").textContent = "—";
-  $("#validationMessage").textContent = "Draft changed. Run the local structure check again.";
+  $("#validationMessage").textContent = "Local Patch changed. Hardware validation is a separate step.";
+  if (invalidateHardware) hardwareApplied = false;
+  pendingDeviceConfig = null;
   persist();
+  if (repaint) render();
+  syncAudioGraph();
+}
+
+function recordHistory() {
+  const snapshot = JSON.stringify(draft);
+  if (snapshot === lastDraftSnapshot) return;
+  undoStack.push(JSON.parse(lastDraftSnapshot));
+  if (undoStack.length > 80) undoStack.shift();
+  redoStack.length = 0;
+  lastDraftSnapshot = snapshot;
+  renderHistoryButtons();
+}
+
+function renderHistoryButtons() {
+  $("#undoPatch").disabled = undoStack.length === 0;
+  $("#redoPatch").disabled = redoStack.length === 0;
+}
+
+function restoreHistory(from, to) {
+  if (!from.length) return;
+  to.push(structuredClone(draft));
+  draft = from.pop();
+  lastDraftSnapshot = JSON.stringify(draft);
+  selectedNodeId = getNode(selectedNodeId) ? selectedNodeId : draft.source.id;
+  hardwareApplied = false;
+  pendingDeviceConfig = null;
+  persist();
+  setDraftStatus("LOCAL DRAFT");
   render();
+  syncAudioGraph();
 }
 
 function getNode(nodeId) {
@@ -59,110 +130,148 @@ function formatValue(spec, value) {
   return `${Number(value).toFixed(digits)}${spec.unit ? ` ${spec.unit}` : ""}`;
 }
 
+function stableJSON(value) {
+  if (Array.isArray(value)) return `[${value.map(stableJSON).join(",")}]`;
+  if (value && typeof value === "object") return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${stableJSON(value[key])}`).join(",")}}`;
+  return JSON.stringify(value);
+}
+
 function shortSummary(node) {
   const specs = NODE_DEFINITIONS[node.type].parameters;
-  return Object.entries(specs).map(([key, spec]) => `${spec.label} ${formatValue(spec, node.params[key])}`).join("  ·  ");
+  return Object.entries(specs).map(([key, spec]) => `${spec.label} ${formatValue(spec, node.params[key])}`).join(" · ");
 }
 
 function renderGraph() {
   $("#oscSummary").textContent = shortSummary(draft.source);
+  $("#oscNode").dataset.nodeId = draft.source.id;
+  $("[data-select-node]").dataset.selectNode = draft.source.id;
   for (const laneName of ["chain_a", "chain_b", "post_merge"]) {
     const container = $(`[data-drop-lane="${laneName}"]`);
     const nodes = draft[laneName];
     container.innerHTML = nodes.map((node) => {
       const def = NODE_DEFINITIONS[node.type];
       const selected = node.id === selectedNodeId ? " is-selected" : "";
+      const label = laneName === "post_merge" ? "POST-MERGE" : laneName.replace("chain_", "CHAIN ").toUpperCase();
       return `<article class="unit-card${selected}" draggable="true" data-node-id="${escapeAttr(node.id)}" tabindex="0" role="button" aria-label="Select ${escapeAttr(def.type)}">
-        <div class="unit-card-head"><span class="node-icon">${node.type === "filter" ? "◒" : node.type === "reverb" ? "≋" : "◉"}</span><strong>${escapeHTML(def.type)}</strong><small>${escapeHTML(laneName === "post_merge" ? "POST-MERGE" : laneName.replace("chain_", "CHAIN ").toUpperCase())}</small><button class="node-delete" type="button" data-remove-node="${escapeAttr(node.id)}" aria-label="Remove ${escapeAttr(def.type)}">×</button></div>
+        <div class="unit-card-head"><span class="node-icon">${node.type === "filter" ? "◒" : node.type === "reverb" ? "≋" : "◉"}</span><strong>${escapeHTML(def.type)}</strong><small>${escapeHTML(label)}</small><button class="node-delete" type="button" data-remove-node="${escapeAttr(node.id)}" aria-label="Remove ${escapeAttr(def.type)}">×</button></div>
         <div class="unit-card-summary">${escapeHTML(shortSummary(node))}</div>
       </article>`;
     }).join("");
     const count = $(`[data-count="${laneName}"]`);
     if (count) count.textContent = String(nodes.length);
-    const addButton = $(`[data-add-lane="${laneName}"]`);
-    if (addButton) addButton.hidden = laneName === "post_merge" && nodes.some((node) => node.type === "master");
   }
-  $("#oscNode").classList.toggle("is-selected", selectedNodeId === "osc-main");
+  $("#oscNode").classList.toggle("is-selected", selectedNodeId === draft.source.id);
+}
+
+function renderModuleLibrary() {
+  const parent = $("#moduleLibraryList");
+  if (!moduleCatalogStatus.ready) {
+    parent.innerHTML = `<div class="library-note">${escapeHTML(moduleCatalogStatus.reason)}</div>`;
+    return;
+  }
+  const modules = moduleCatalogStatus.modules.filter((module) => module.status === "implemented");
+  const typeById = new Map(Object.entries(NODE_DEFINITIONS).map(([type, definition]) => [definition.moduleId, type]));
+  parent.innerHTML = modules.map((module) => {
+    const type = typeById.get(module.module_id);
+    const definition = type && NODE_DEFINITIONS[type];
+    if (!definition) return "";
+    const ports = `${module.inputs.length ? "Audio mono IN" : ""}${module.inputs.length && module.outputs.length ? " → " : ""}${module.outputs.length ? "Audio mono OUT" : ""}`;
+    const parameters = module.parameters.map((parameter) => parameter.protocol_parameter_key).join(" · ") || "Fixed parameters";
+    const detail = `${ports} · ${parameters} · v${module.version}`;
+    if (definition.group === "source") {
+      return `<div class="fixed-source"><span class="unit-symbol">∿</span><span><b>${escapeHTML(module.name)}</b><small>${escapeHTML(detail)}</small></span><span class="unit-fixed-label">SOURCE</span></div>`;
+    }
+    const symbol = type === "filter" ? "F" : type === "reverb" ? "R" : "M";
+    const tone = type === "reverb" || type === "master" ? " violet" : "";
+    return `<button class="unit-tile" draggable="true" data-unit="${escapeAttr(type)}" type="button" aria-label="Add ${escapeAttr(module.name)}"><span class="unit-symbol${tone}">${symbol}</span><span><b>${escapeHTML(module.name)}</b><small>${escapeHTML(detail)}</small></span><span class="unit-add">+</span></button>`;
+  }).join("");
 }
 
 function renderInspector() {
   const body = $("#inspectorBody");
   const node = getNode(selectedNodeId);
-  if (!node) {
-    selectedNodeId = "osc-main";
-    return renderInspector();
-  }
+  if (!node) { selectedNodeId = draft.source.id; return renderInspector(); }
   const definition = NODE_DEFINITIONS[node.type];
   $("#selectedType").textContent = definition.type.toUpperCase();
-  const canRemove = node.id !== "osc-main";
+  const canRemove = node.id !== draft.source.id;
   const controls = Object.entries(definition.parameters).map(([parameterId, spec]) => {
     const value = node.params[parameterId];
     const draggable = spec.kind === "number";
     const selected = selectedMappingParameter?.nodeId === node.id && selectedMappingParameter?.parameterId === parameterId;
-    const mapHint = draggable ? `<small class="param-map-hint">${selected ? "Selected — choose a demo control" : "Drag to a local demo knob to map"}</small>` : "";
+    const mapHint = draggable ? `<small class="param-map-hint">${selected ? "Choose a connected hardware knob" : "Select to map to a hardware knob"}</small>` : "";
     if (spec.kind === "choice") {
       return `<label class="param-row"><span class="param-label">${escapeHTML(spec.label)}</span><span class="param-value">${escapeHTML(formatValue(spec, value))}</span><select class="param-select" data-param-node="${escapeAttr(node.id)}" data-param-id="${escapeAttr(parameterId)}">${spec.options.map((option) => `<option value="${escapeAttr(option)}" ${option === value ? "selected" : ""}>${escapeHTML(option.toUpperCase())}</option>`).join("")}</select></label>`;
     }
     const displayValue = spec.percent ? Math.round(value * 100) : value;
     const rangeMin = spec.percent ? 0 : spec.min;
     const rangeMax = spec.percent ? 100 : spec.max;
-    const rangeStep = spec.percent ? 1 : spec.step;
-    return `<div class="param-row" draggable="${draggable}" data-map-parameter="${draggable ? "true" : "false"}" data-param-node="${escapeAttr(node.id)}" data-param-id="${escapeAttr(parameterId)}" tabindex="0">
-      <span class="param-label"><span class="param-drag" aria-hidden="true">⠿</span>${escapeHTML(spec.label)}</span><output class="param-value" data-param-value="${escapeAttr(parameterId)}">${escapeHTML(formatValue(spec, value))}</output>
+    const rangeStep = spec.percent ? Math.max(1, spec.step * 100) : spec.step;
+    return `<div class="param-row" draggable="true" data-map-parameter="true" data-param-node="${escapeAttr(node.id)}" data-param-id="${escapeAttr(parameterId)}" tabindex="0">
+      <span class="param-label"><span class="param-drag" aria-hidden="true">↗</span>${escapeHTML(spec.label)}</span><output class="param-value" data-param-value="${escapeAttr(parameterId)}">${escapeHTML(formatValue(spec, value))}</output>
       <input class="param-input" type="range" min="${rangeMin}" max="${rangeMax}" step="${rangeStep}" value="${displayValue}" data-param-node="${escapeAttr(node.id)}" data-param-id="${escapeAttr(parameterId)}" aria-label="${escapeAttr(spec.label)}" />${mapHint}
     </div>`;
   }).join("");
-  body.innerHTML = `<div class="inspector-unit"><div><strong>${escapeHTML(definition.type)}</strong><small>${escapeHTML(definition.description)}</small></div>${canRemove ? `<button class="node-delete" type="button" data-remove-node="${escapeAttr(node.id)}">REMOVE</button>` : ""}</div>${controls}`;
-  body.querySelectorAll("[data-map-parameter='true']").forEach((row) => {
-    row.addEventListener("click", (event) => {
-      if (event.target.matches("input")) return;
-      selectedMappingParameter = { nodeId: row.dataset.paramNode, parameterId: row.dataset.paramId };
-      renderInspector();
-    });
-    row.addEventListener("dragstart", (event) => {
-      selectedMappingParameter = { nodeId: row.dataset.paramNode, parameterId: row.dataset.paramId };
-      event.dataTransfer.setData("application/x-goho-parameter", JSON.stringify(selectedMappingParameter));
-      event.dataTransfer.effectAllowed = "copy";
-    });
-  });
+  const legacyNote = node.legacy_parameters?.decay_s !== undefined
+    ? `<p class="legacy-warning">Previous decay value (${escapeHTML(node.legacy_parameters.decay_s)} s) is preserved in this draft. Review the normalized 0–1 value before hardware deployment.</p>` : "";
+  body.innerHTML = `<div class="inspector-unit"><div><strong>${escapeHTML(definition.type)}</strong><small>${escapeHTML(definition.description)}</small></div>${canRemove ? `<button class="node-delete" type="button" data-remove-node="${escapeAttr(node.id)}">REMOVE</button>` : ""}</div>${legacyNote}${controls}`;
+  body.querySelectorAll("[data-map-parameter]").forEach((row) => row.addEventListener("dragstart", (event) => {
+    event.dataTransfer.setData("application/x-goho-parameter", JSON.stringify({ nodeId: row.dataset.paramNode, parameterId: row.dataset.paramId }));
+    event.dataTransfer.effectAllowed = "copy";
+    selectedMappingParameter = { nodeId: row.dataset.paramNode, parameterId: row.dataset.paramId };
+  }));
 }
 
-function renderDemoControls() {
-  const parent = $("#demoControls");
-  parent.innerHTML = DEFAULT_DEMO_CONTROLS.map((control, index) => {
-    const mapping = draft.mappings.find((item) => item.control_id === control.id);
-    return `<button class="demo-control${mapping ? " is-mapped" : ""}" type="button" data-demo-control="${control.id}" aria-label="Local simulation control ${index + 1}${mapping ? ` mapped to ${mapping.parameter_id}` : ""}">
-      <span class="knob" style="--angle:${[-42, -15, 18, 44][index]}deg"></span><small>${control.label}</small>
-    </button>`;
+function controlLabel(controlId) {
+  return registry?.potentiometers?.find((item) => item.control_id === controlId)?.physical_label || controlId;
+}
+
+function renderHardwareControls() {
+  const parent = $("#hardwareControls");
+  const controls = registry?.potentiometers || [];
+  const advertised = new Set((capabilities?.controls || []).map((item) => item.id));
+  if (!controls.length) {
+    parent.innerHTML = "<div class='no-mappings'>Control registry unavailable.</div>";
+    return;
+  }
+  parent.innerHTML = controls.map((control) => {
+    const mapping = draft.mappings.find((item) => item.control_id === control.control_id);
+    const target = mapping ? getNode(mapping.node_id) : null;
+    const parameter = target && NODE_DEFINITIONS[target.type].parameters[mapping.parameter_id];
+    const registered = controls.some((item) => item.control_id === control.control_id);
+    const known = registered && (!deviceIdentity || advertised.has(control.control_id));
+    const value = controlValues.get(control.control_id);
+    const valueText = Number.isFinite(value) ? `${Math.round(value * 100)}%` : "—";
+    return `<button class="physical-control${mapping ? " is-mapped" : ""}" type="button" data-control-id="${escapeAttr(control.control_id)}" ${known ? "" : "disabled"} aria-label="${escapeAttr(control.physical_label)} ${known ? "hardware control" : "not advertised by connected device"}">
+      <span class="control-pot"></span><strong>${escapeHTML(control.physical_label)}</strong><small>${mapping ? `${escapeHTML(parameter?.label || mapping.parameter_id)} · ${escapeHTML(target.id)}` : escapeHTML(control.control_id)}</small><output>${valueText}</output></button>`;
   }).join("");
-  parent.querySelectorAll(".demo-control").forEach((target) => {
-    target.addEventListener("click", () => {
-      if (!selectedMappingParameter) return showToast("Select or drag a numeric parameter first.");
-      try {
-        draft = createOfflineMapping(draft, target.dataset.demoControl, selectedMappingParameter.nodeId, selectedMappingParameter.parameterId);
-        selectedMappingParameter = null;
-        changed();
-        showToast("Local simulation mapping added. No hardware command was sent.");
-      } catch (error) { showToast(error.message); }
-    });
-    target.addEventListener("dragover", (event) => {
-      if ([...event.dataTransfer.types].includes("application/x-goho-parameter")) {
+  parent.querySelectorAll("[data-control-id]").forEach((button) => button.addEventListener("click", () => {
+    if (!selectedMappingParameter) return showToast("Select a numeric parameter first, then choose a GOHO control.");
+    try {
+      draft = createHardwareMapping(draft, button.dataset.controlId, selectedMappingParameter.nodeId, selectedMappingParameter.parameterId);
+      selectedMappingParameter = null;
+      changed();
+      showToast("Mapped to the registered GOHO control ID.");
+    } catch (error) { showToast(error.message); }
+  }));
+  parent.querySelectorAll("[data-control-id]").forEach((button) => {
+    button.addEventListener("dragover", (event) => {
+      if ([...event.dataTransfer.types].includes("application/x-goho-parameter") && !button.disabled) {
         event.preventDefault();
-        target.classList.add("is-target");
+        button.classList.add("is-drop-target");
       }
     });
-    target.addEventListener("dragleave", () => target.classList.remove("is-target"));
-    target.addEventListener("drop", (event) => {
-      event.preventDefault();
-      target.classList.remove("is-target");
+    button.addEventListener("dragleave", () => button.classList.remove("is-drop-target"));
+    button.addEventListener("drop", (event) => {
       const raw = event.dataTransfer.getData("application/x-goho-parameter");
-      if (!raw) return;
+      if (!raw || button.disabled) return;
+      event.preventDefault();
+      button.classList.remove("is-drop-target");
       try {
-        const parameter = JSON.parse(raw);
-        draft = createOfflineMapping(draft, target.dataset.demoControl, parameter.nodeId, parameter.parameterId);
+        const target = JSON.parse(raw);
+        draft = createHardwareMapping(draft, button.dataset.controlId, target.nodeId, target.parameterId);
         selectedMappingParameter = null;
         changed();
-        showToast("Local simulation mapping added. No hardware command was sent.");
+        showToast(`Mapped to ${controlLabel(button.dataset.controlId)}.`);
       } catch (error) { showToast(error.message); }
     });
   });
@@ -170,27 +279,118 @@ function renderDemoControls() {
 
 function renderMappings() {
   const list = $("#mappingList");
-  if (!draft.mappings.length) {
-    list.innerHTML = "<div class='no-mappings'>No local mappings</div>";
-    return;
-  }
+  if (!draft.mappings.length) { list.innerHTML = "<div class='no-mappings'>No hardware mappings</div>"; return; }
   list.innerHTML = draft.mappings.map((mapping) => {
     const node = getNode(mapping.node_id);
     const label = node ? NODE_DEFINITIONS[node.type].parameters[mapping.parameter_id]?.label : mapping.parameter_id;
-    return `<div class="mapping-item"><span>${escapeHTML(mapping.control_id.replace("offline-demo-", "DEMO "))} → ${escapeHTML(label || mapping.parameter_id)}</span><button type="button" data-remove-mapping="${escapeAttr(mapping.control_id)}" aria-label="Remove mapping">×</button></div>`;
+    return `<div class="mapping-item"><span>${escapeHTML(controlLabel(mapping.control_id))} → ${escapeHTML(label || mapping.parameter_id)}</span><label class="invert-control"><input type="checkbox" data-invert-control="${escapeAttr(mapping.control_id)}" ${mapping.invert ? "checked" : ""}> invert</label><button type="button" data-remove-mapping="${escapeAttr(mapping.control_id)}" aria-label="Remove mapping">×</button></div>`;
   }).join("");
 }
 
+function renderIdentity() {
+  const state = $("#deviceIdentity");
+  const connectButton = $("#connectGoho");
+  const disconnectButton = $("#disconnectGoho");
+  const pendingPill = $("#devicePill");
+  if (!deviceIdentity) {
+    state.textContent = "No GOHO device connected";
+    $("#deviceDetails").innerHTML = "<span>WebUSB · GOHO-H743 only</span>";
+    $("#deviceApplyState").textContent = "No Web Patch has been applied to the device.";
+    $("#deviceProtocolPreview").textContent = "Not connected.";
+    connectButton.disabled = !globalThis.isSecureContext || !navigator.usb;
+    disconnectButton.disabled = true;
+    $("#refreshGoho").disabled = true;
+    pendingPill.textContent = navigator.usb ? "DISCONNECTED" : "WEBUSB UNAVAILABLE";
+    return;
+  }
+  const app = deviceIdentity.app || {};
+  const boot = deviceIdentity.bootloader || {};
+  state.textContent = `${deviceIdentity.board_id} connected`;
+  $("#deviceDetails").innerHTML = `<span>Bootloader: ${escapeHTML(boot.name || "???")} v${escapeHTML(boot.version || "???")}</span><span>APP: ${escapeHTML(app.name || "???")} v${escapeHTML(app.version || "???")}</span><span>Protocol v${escapeHTML(deviceIdentity.protocol_version)} · ${escapeHTML(deviceIdentity.build_type || "unknown build")}</span>`;
+  $("#deviceApplyState").textContent = hardwareApplied ? "Current Web Patch matches the running device config." : "Device is connected; current Web Patch is not confirmed as applied.";
+  $("#deviceProtocolPreview").textContent = JSON.stringify({ capabilities, active_config: activeDeviceConfig }, null, 2);
+  connectButton.disabled = true;
+  disconnectButton.disabled = false;
+  $("#refreshGoho").disabled = false;
+  pendingPill.textContent = "GOHO VERIFIED";
+}
+
+function renderAudioStatus(status) {
+  $("#audioContextState").textContent = status.state === "running" ? "Running" : "Not created";
+  const metrics = {
+    "#audioContextState": status.state === "running" ? "Running" : "Not created",
+    "#audioSampleRate": status.sampleRate ? `${status.sampleRate} Hz` : "—",
+    "#audioBlockSize": status.blockFrames ?? "—",
+    "#audioMemoryBytes": status.wasmMemoryBytes ?? "—",
+    "#audioWasmBytes": status.wasmBytes ? `${status.wasmBytes} B` : "—",
+    "#audioProcessTime": status.processTimeMs != null ? `${Number(status.processTimeMs).toFixed(2)} ms` : "—",
+    "#audioBudget": status.budgetMs != null ? `${Number(status.budgetMs).toFixed(2)} ms` : "—",
+    "#audioXruns": status.xruns ?? "—",
+    "#audioInstanceCount": status.activeInstances ?? "—"
+  };
+  for (const [selector, value] of Object.entries(metrics)) $(selector).textContent = String(value);
+  if (status.state === "running") {
+    $("#audioState").textContent = `RUNNING · ${status.sampleRate} Hz`;
+    $("#audioDetails").textContent = `${audioHandoff.localTest ? "LOCAL TEST BUILD · " : ""}GOHO WASM runtime · output: browser audio · block: ${status.blockFrames ?? "runtime supplied"}`;
+    $("#startAudio").disabled = true;
+    $("#stopAudio").disabled = false;
+  } else if (status.state === "stopped") {
+    $("#audioState").textContent = mode === "hardware" ? "HARDWARE MODE · SOFTWARE AUDIO OFF" : audioHandoff.ready ? "READY · NOT STARTED" : "DSP HANDOFF PENDING";
+    $("#audioDetails").textContent = mode === "hardware" ? "Browser audio is off in Hardware mode. GOHO hardware audio is not routed into the browser." : audioHandoff.ready ? "Handoff metadata is valid. Start Audio verifies the WASM hash before starting." : audioHandoff.reason;
+    $("#startAudio").disabled = mode === "hardware" || !audioHandoff.ready;
+    $("#stopAudio").disabled = true;
+  } else if (status.state === "error") {
+    $("#audioState").textContent = "AUDIO ERROR";
+    $("#audioDetails").textContent = status.reason || status.message || "GOHO DSP runtime failed.";
+    $("#startAudio").disabled = mode === "hardware" || !audioHandoff.ready;
+    $("#stopAudio").disabled = true;
+  } else {
+    $("#audioState").textContent = status.state === "incompatible" ? "PATCH NOT RUNNING" : "DSP HANDOFF PENDING";
+    $("#audioDetails").textContent = status.reason || audioHandoff.reason;
+    $("#startAudio").disabled = true;
+    $("#stopAudio").disabled = true;
+  }
+}
+
+function renderMode() {
+  document.body.dataset.mode = mode;
+  document.querySelectorAll("[data-mode]").forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.mode === mode)));
+  $("#modeExplanation").textContent = mode === "software" ? "Edit and store the Web Patch locally. Hardware deployment actions are disabled." : mode === "hardware" ? "Inspect and deploy to GOHO. Browser software audio is off in this mode." : "Keep the Web Patch and hardware config separate. Any browser audio remains local; DSP is not streamed over USB.";
+  renderAudioStatus({ state: audioHost.started ? "running" : "stopped" });
+}
+
 function renderJSON() {
-  $("#jsonPreview").textContent = JSON.stringify(createLocalConfigDraft(draft), null, 2);
+  $("#jsonPreview").textContent = JSON.stringify(createWebPatch(draft), null, 2);
+}
+
+function renderValidation() {
+  const local = validateLocalDraft(draft);
+  const hardware = deviceIdentity && capabilities ? validateHardwareDraft(draft, registry, capabilities) : null;
+  const button = $("#prepareHardware");
+  const canDeploy = mode !== "software";
+  button.disabled = !canDeploy || !deviceIdentity || !capabilities || !local.valid || !hardware?.valid;
+  $("#exportHardware").disabled = !canDeploy || !deviceIdentity || !capabilities || !local.valid || !hardware?.valid;
+  $("#applyHardware").disabled = !canDeploy || !deviceClient || !pendingDeviceConfig;
+  $("#saveHardware").disabled = !canDeploy || !deviceClient || !hardwareApplied;
+  if (!deviceIdentity) $("#hardwareValidation").textContent = "Connect and identify a GOHO board to check deployment compatibility.";
+  else if (!local.valid) $("#hardwareValidation").textContent = local.errors.join(" ");
+  else if (!hardware.valid) $("#hardwareValidation").textContent = hardware.errors.join(" ");
+  else $("#hardwareValidation").textContent = "Schema v1 checks passed locally. Device VALIDATE_CONFIG is still required before Apply.";
 }
 
 function render() {
+  renderModuleLibrary();
   renderGraph();
   renderInspector();
-  renderDemoControls();
+  renderHardwareControls();
   renderMappings();
+  renderIdentity();
+  renderAudioStatus({ state: audioHost.started ? "running" : "stopped" });
+  renderMode();
   renderJSON();
+  renderValidation();
+  $("#migrationWarnings").innerHTML = (draft.migrationWarnings || []).map((message) => `<p>${escapeHTML(message)}</p>`).join("");
+  renderHistoryButtons();
 }
 
 function escapeHTML(value) {
@@ -203,16 +403,15 @@ function showToast(message) {
   toast.textContent = message;
   toast.classList.add("is-visible");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toast.classList.remove("is-visible"), 2800);
+  toastTimer = setTimeout(() => toast.classList.remove("is-visible"), 3600);
 }
 
 function addFromLibrary(type, destination = lastLane) {
-  const def = NODE_DEFINITIONS[type];
-  if (!def) return;
-  const lane = def.group === "post_merge" ? "post_merge" : destination;
   try {
+    const lane = type === "master" ? "post_merge" : destination;
+    const priorIds = new Set(draft[lane].map((node) => node.id));
     draft = addNode(draft, type, lane);
-    selectedNodeId = lane === "post_merge" ? draft.post_merge.at(-1)?.id : draft[lane].at(-1)?.id;
+    selectedNodeId = draft[lane].find((node) => !priorIds.has(node.id))?.id || selectedNodeId;
     lastLane = lane === "post_merge" ? "chain_a" : lane;
     changed();
   } catch (error) {
@@ -224,6 +423,106 @@ function addFromLibrary(type, destination = lastLane) {
   }
 }
 
+function updateControlMappingFromState(state) {
+  if (!Array.isArray(state?.controls)) return;
+  let changedByHardware = false;
+  for (const control of state.controls) {
+    if (!Number.isFinite(control.value)) continue;
+    controlValues.set(control.id, control.value);
+    if (!hardwareApplied) continue;
+    const mapping = draft.mappings.find((item) => item.control_id === control.id);
+    if (!mapping) continue;
+    const nextValue = mapControlValue(mapping, control.value);
+    const node = getNode(mapping.node_id);
+    if (!node || !NODE_DEFINITIONS[node.type]?.parameters[mapping.parameter_id]) continue;
+    if (Math.abs(node.params[mapping.parameter_id] - nextValue) > 0.0005) {
+      draft = setParameter(draft, mapping.node_id, mapping.parameter_id, nextValue);
+      deviceClient?.setParameter(mapping.node_id, mapping.parameter_id, nextValue).then(() => {
+        const hardwareNode = [activeDeviceConfig?.source, ...(activeDeviceConfig?.parallel?.chain_a || []), ...(activeDeviceConfig?.parallel?.chain_b || []), ...(activeDeviceConfig?.post_merge || [])].find((item) => item?.id === mapping.node_id);
+        if (hardwareNode) hardwareNode.params[mapping.parameter_id] = nextValue;
+      }).catch((error) => showToast(error.message));
+      changedByHardware = true;
+    }
+  }
+  if (changedByHardware) changed({ invalidateHardware: false });
+  if (changedByHardware) setDraftStatus("APPLIED · NOT SAVED", true);
+  else renderHardwareControls();
+}
+
+async function pollControlState() {
+  if (!deviceClient || !deviceIdentity) return;
+  try { updateControlMappingFromState(await deviceClient.getControlState()); }
+  catch (error) { if (deviceIdentity) $("#hardwareValidation").textContent = `Control read failed: ${error.message}`; }
+  finally { if (deviceClient && deviceIdentity) controlPollTimer = setTimeout(pollControlState, 250); }
+}
+
+async function disconnectGoho({ silent = false } = {}) {
+  clearTimeout(controlPollTimer);
+  const current = transport;
+  transport = null;
+  deviceClient = null;
+  deviceIdentity = null;
+  capabilities = null;
+  activeDeviceConfig = null;
+  pendingDeviceConfig = null;
+  hardwareApplied = false;
+  controlValues = new Map();
+  if (current) await current.close();
+  render();
+  if (!silent) showToast("GOHO device disconnected. The Web Patch remains local.");
+}
+
+async function connectTransport(nextTransport) {
+  transport = nextTransport;
+  deviceClient = new GraphProtocolClient(transport);
+  transport.onDisconnect = () => void disconnectGoho({ silent: true });
+  try {
+    deviceIdentity = await deviceClient.hello();
+    capabilities = await deviceClient.capabilities();
+    if (!Array.isArray(capabilities.nodes) || !Array.isArray(capabilities.parameters) || capabilities.sample_rate_hz !== HARDWARE_SCHEMA.sampleRateHz) {
+      throw new Error("GOHO capabilities do not match the supported Graph Schema v1 contract.");
+    }
+    activeDeviceConfig = await deviceClient.getConfig();
+    try {
+      const localConfig = createHardwareConfig(draft, registry, capabilities);
+      hardwareApplied = stableJSON(localConfig) === stableJSON(activeDeviceConfig);
+    } catch { hardwareApplied = false; }
+    updateControlMappingFromState(await deviceClient.getControlState());
+    render();
+    showToast("GOHO board verified. Hardware capabilities and active config loaded.");
+    void pollControlState();
+  } catch (error) {
+    await disconnectGoho({ silent: true });
+    throw error;
+  }
+}
+
+async function connectByRequest() {
+  const device = await WebUSBTransport.requestDevice();
+  const nextTransport = await WebUSBTransport.open(device);
+  await connectTransport(nextTransport);
+}
+
+async function restoreGrantedDevice() {
+  try {
+    const devices = await WebUSBTransport.getGrantedDevices();
+    for (const device of devices) {
+      try {
+        await connectTransport(await WebUSBTransport.open(device));
+        return;
+      } catch (error) { $("#hardwareValidation").textContent = `Previously authorized USB device was not recognized as GOHO: ${error.message}`; }
+    }
+  } catch (error) { $("#hardwareValidation").textContent = `USB restore check failed: ${error.message}`; }
+}
+
+function downloadJSON(filename, content) {
+  const blob = new Blob([JSON.stringify(content, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url; anchor.download = filename; anchor.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 document.querySelectorAll(".unit-tile").forEach((tile) => {
   tile.addEventListener("click", () => addFromLibrary(tile.dataset.unit));
   tile.addEventListener("dragstart", (event) => {
@@ -232,22 +531,18 @@ document.querySelectorAll(".unit-tile").forEach((tile) => {
   });
 });
 
-document.querySelectorAll("[data-add-lane]").forEach((button) => {
-  button.addEventListener("click", () => {
-    const lane = button.dataset.addLane;
-    const menu = $(`[data-quick-menu="${lane}"]`);
-    menu.hidden = !menu.hidden;
-    button.setAttribute("aria-expanded", String(!menu.hidden));
-    lastLane = lane;
-  });
-});
-document.querySelectorAll("[data-quick-menu]").forEach((menu) => {
-  menu.querySelectorAll("[data-quick-unit]").forEach((choice) => choice.addEventListener("click", () => {
-    menu.hidden = true;
-    $(`[data-add-lane="${menu.dataset.quickMenu}"]`).setAttribute("aria-expanded", "false");
-    addFromLibrary(choice.dataset.quickUnit, menu.dataset.quickMenu);
-  }));
-});
+document.querySelectorAll("[data-add-lane]").forEach((button) => button.addEventListener("click", () => {
+  const lane = button.dataset.addLane;
+  const menu = $(`[data-quick-menu="${lane}"]`);
+  menu.hidden = !menu.hidden;
+  button.setAttribute("aria-expanded", String(!menu.hidden));
+  lastLane = lane;
+}));
+document.querySelectorAll("[data-quick-menu]").forEach((menu) => menu.querySelectorAll("[data-quick-unit]").forEach((choice) => choice.addEventListener("click", () => {
+  menu.hidden = true;
+  $(`[data-add-lane="${menu.dataset.quickMenu}"]`).setAttribute("aria-expanded", "false");
+  addFromLibrary(choice.dataset.quickUnit, menu.dataset.quickMenu);
+})));
 
 graph.addEventListener("click", (event) => {
   if (event.target.closest("[data-remove-node]")) return;
@@ -261,11 +556,27 @@ graph.addEventListener("click", (event) => {
 
 document.addEventListener("click", (event) => {
   const removeButton = event.target.closest("[data-remove-node]");
-  if (!removeButton) return;
-  const id = removeButton.dataset.removeNode;
-  draft = removeNode(draft, id);
-  if (selectedNodeId === id) selectedNodeId = "osc-main";
-  changed();
+  if (removeButton) {
+    const id = removeButton.dataset.removeNode;
+    draft = removeNode(draft, id);
+    if (selectedNodeId === id) selectedNodeId = draft.source.id;
+    changed();
+  }
+  const remove = event.target.closest("[data-remove-mapping]");
+  if (remove) { draft = removeMapping(draft, remove.dataset.removeMapping); changed(); }
+  const paramRow = event.target.closest("[data-map-parameter]");
+  if (paramRow && !event.target.matches("input")) {
+    selectedMappingParameter = { nodeId: paramRow.dataset.paramNode, parameterId: paramRow.dataset.paramId };
+    document.querySelectorAll("[data-map-parameter]").forEach((item) => item.classList.toggle("is-map-selected", item === paramRow));
+    showToast("Now choose a registered GOHO potentiometer.");
+  }
+});
+
+document.addEventListener("change", (event) => {
+  const invert = event.target.closest("[data-invert-control]");
+  if (invert) { draft = updateMapping(draft, invert.dataset.invertControl, { invert: invert.checked }); changed(); return; }
+  const select = event.target.closest(".param-select");
+  if (select) { draft = setParameter(draft, select.dataset.paramNode, select.dataset.paramId, select.value); changed(); }
 });
 
 graph.addEventListener("dragstart", (event) => {
@@ -285,9 +596,7 @@ document.querySelectorAll("[data-drop-lane]").forEach((lane) => {
       lane.closest(".lane, .post-lane")?.classList.add("is-drop-target");
     }
   });
-  lane.addEventListener("dragleave", (event) => {
-    if (!lane.contains(event.relatedTarget)) lane.closest(".lane, .post-lane")?.classList.remove("is-drop-target");
-  });
+  lane.addEventListener("dragleave", (event) => { if (!lane.contains(event.relatedTarget)) lane.closest(".lane, .post-lane")?.classList.remove("is-drop-target"); });
   lane.addEventListener("drop", (event) => {
     event.preventDefault();
     lane.closest(".lane, .post-lane")?.classList.remove("is-drop-target");
@@ -304,10 +613,11 @@ document.querySelectorAll("[data-drop-lane]").forEach((lane) => {
         draft = moveNode(draft, movingId, destination, index < 0 ? draft[destination].length : index);
         selectedNodeId = movingId;
       } else if (unitType) {
+        const priorIds = new Set(draft[destination].map((node) => node.id));
         draft = addNode(draft, unitType, destination);
-        selectedNodeId = draft[destination].at(-1)?.id || selectedNodeId;
-        lastLane = destination === "post_merge" ? "chain_a" : destination;
+        selectedNodeId = draft[destination].find((node) => !priorIds.has(node.id))?.id || selectedNodeId;
       }
+      lastLane = destination === "post_merge" ? "chain_a" : destination;
       changed();
     } catch (error) { showToast(error.message); }
   });
@@ -316,38 +626,30 @@ document.querySelectorAll("[data-drop-lane]").forEach((lane) => {
 document.addEventListener("input", (event) => {
   const input = event.target.closest(".param-input");
   if (!input) return;
-  const nodeId = input.dataset.paramNode;
-  const parameterId = input.dataset.paramId;
+  const { paramNode: nodeId, paramId: parameterId } = input.dataset;
   const node = getNode(nodeId);
   const spec = NODE_DEFINITIONS[node.type].parameters[parameterId];
   const raw = spec.percent ? Number(input.value) / 100 : Number(input.value);
   draft = setParameter(draft, nodeId, parameterId, raw);
-  const updatedNode = getNode(nodeId);
-  setStatus("LOCAL DRAFT");
-  $("#validationIcon").textContent = "—";
-  $("#validationMessage").textContent = "Draft changed. Run the local structure check again.";
+  const value = getNode(nodeId).params[parameterId];
   const output = $(`[data-param-value="${parameterId}"]`, $("#inspectorBody"));
-  if (output) output.textContent = formatValue(spec, updatedNode.params[parameterId]);
+  if (output) output.textContent = formatValue(spec, value);
+  const activeMapping = draft.mappings.find((mapping) => mapping.node_id === nodeId && mapping.parameter_id === parameterId);
+  const updateLiveHardware = Boolean(activeMapping && deviceClient && hardwareApplied && activeDeviceConfig);
+  setDraftStatus(updateLiveHardware ? "APPLIED · NOT SAVED" : "LOCAL DRAFT", updateLiveHardware);
+  if (!updateLiveHardware) hardwareApplied = false;
+  pendingDeviceConfig = null;
+  recordHistory();
+  persist();
   renderGraph();
   renderJSON();
-  persist();
-});
-
-document.addEventListener("change", (event) => {
-  const input = event.target.closest(".param-input, .param-select");
-  if (!input) return;
-  const node = getNode(input.dataset.paramNode);
-  const spec = NODE_DEFINITIONS[node.type].parameters[input.dataset.paramId];
-  const value = spec.percent && input.matches(".param-input") ? Number(input.value) / 100 : input.matches(".param-input") ? Number(input.value) : input.value;
-  draft = setParameter(draft, input.dataset.paramNode, input.dataset.paramId, value);
-  changed();
-});
-
-document.addEventListener("click", (event) => {
-  const remove = event.target.closest("[data-remove-mapping]");
-  if (remove) {
-    draft = removeMapping(draft, remove.dataset.removeMapping);
-    changed();
+  renderValidation();
+  if (audioHost.started) audioHost.setParameter(nodeId, parameterId, value).catch((error) => showToast(error.message));
+  if (updateLiveHardware) {
+    deviceClient.setParameter(nodeId, parameterId, value).then(() => {
+      const hardwareNode = [activeDeviceConfig.source, ...activeDeviceConfig.parallel.chain_a, ...activeDeviceConfig.parallel.chain_b, ...activeDeviceConfig.post_merge].find((item) => item.id === nodeId);
+      if (hardwareNode) hardwareNode.params[parameterId] = value;
+    }).catch((error) => { hardwareApplied = false; renderValidation(); showToast(error.message); });
   }
 });
 
@@ -355,27 +657,151 @@ $("#validateDraft").addEventListener("click", () => {
   const result = validateLocalDraft(draft);
   $("#validationIcon").textContent = result.valid ? "✓" : "!";
   $("#validationIcon").style.color = result.valid ? "var(--green)" : "var(--red)";
-  $("#validationMessage").textContent = result.valid ? "Local graph structure is valid. Device schema validation is still pending." : result.errors.join(" ");
-  if (result.valid) setStatus("LOCAL VALIDATED", true);
-  else setStatus("LOCAL DRAFT");
+  $("#validationMessage").textContent = result.valid ? "Local graph is valid. DSP runtime and hardware validation are separate." : result.errors.join(" ");
+  if (result.valid) setDraftStatus("LOCAL VALIDATED", true); else setDraftStatus("LOCAL DRAFT");
 });
 
-$("#exportDraft").addEventListener("click", () => {
-  const blob = new Blob([JSON.stringify(createLocalConfigDraft(draft), null, 2)], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = "goho-modular-graph-local-draft.json";
-  anchor.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+$("#savePatch").addEventListener("click", () => { persist(); setDraftStatus("PATCH SAVED", true); showToast("Web Patch saved in this browser."); });
+$("#undoPatch").addEventListener("click", () => restoreHistory(undoStack, redoStack));
+$("#redoPatch").addEventListener("click", () => restoreHistory(redoStack, undoStack));
+$("#exportPatch").addEventListener("click", () => downloadJSON("goho-web-patch.json", createWebPatch(draft)));
+$("#importPatchButton").addEventListener("click", () => $("#importPatchFile").click());
+$("#importPatchFile").addEventListener("change", async (event) => {
+  const file = event.target.files?.[0];
+  if (!file) return;
+  try {
+    const parsed = parseWebPatch(await file.text());
+    draft = migrateDraft(restoreDraftFromWebPatch(parsed));
+    selectedNodeId = draft.source.id;
+    changed();
+    showToast("Web Patch imported and stored locally.");
+  } catch (error) { showToast(`Import failed: ${error.message}`); }
+  finally { event.target.value = ""; }
 });
 
 $("#resetDraft").addEventListener("click", () => {
   draft = createDefaultDraft();
-  selectedNodeId = "osc-main";
+  selectedNodeId = draft.source.id;
   selectedMappingParameter = null;
   changed();
-  showToast("Local graph draft reset.");
+  showToast("New empty Web Patch created.");
 });
 
-render();
+document.querySelectorAll("[data-mode]").forEach((button) => button.addEventListener("click", async () => {
+  mode = button.dataset.mode;
+  if (mode === "hardware" && audioHost.started) {
+    await audioHost.stop();
+    showToast("Browser audio stopped for Hardware mode.");
+  }
+  render();
+}));
+$("#connectGoho").addEventListener("click", async () => {
+  try { await connectByRequest(); }
+  catch (error) { await disconnectGoho({ silent: true }); render(); showToast(error.message); }
+});
+$("#disconnectGoho").addEventListener("click", () => void disconnectGoho());
+$("#refreshGoho").addEventListener("click", async () => {
+  if (!deviceClient) return;
+  try {
+    deviceIdentity = await deviceClient.hello();
+    capabilities = await deviceClient.capabilities();
+    activeDeviceConfig = await deviceClient.getConfig();
+    try {
+      const localConfig = createHardwareConfig(draft, registry, capabilities);
+      hardwareApplied = stableJSON(localConfig) === stableJSON(activeDeviceConfig);
+    } catch { hardwareApplied = false; }
+    updateControlMappingFromState(await deviceClient.getControlState());
+    render(); showToast("GOHO identity, capabilities and active config refreshed.");
+  } catch (error) { showToast(error.message); }
+});
+
+$("#prepareHardware").addEventListener("click", async () => {
+  if (mode === "software") return showToast("Switch to Hardware or Hybrid mode before device validation.");
+  if (!deviceClient || !deviceIdentity || !capabilities) return showToast("Connect and verify a GOHO-H743 device first.");
+  pendingDeviceConfig = null;
+  $("#applyHardware").disabled = true;
+  try {
+    const config = createHardwareConfig(draft, registry, capabilities);
+    const localResult = await deviceClient.validateConfig(config);
+    if (!localResult.valid) {
+      $("#deviceValidationResult").textContent = `GOHO rejected this config (error code ${localResult.error_code}). No Apply was sent.`;
+      $("#hardwareConfigPreview").textContent = JSON.stringify(config, null, 2);
+      return;
+    }
+    $("#hardwareConfigPreview").textContent = JSON.stringify(config, null, 2);
+    $("#deviceValidationResult").textContent = `Device VALIDATE_CONFIG passed (error code ${localResult.error_code}).`;
+    pendingDeviceConfig = config;
+    $("#applyHardware").disabled = false;
+    $("#saveHardware").disabled = true;
+    showToast("Hardware config passed device validation. Apply is now enabled.");
+  } catch (error) { $("#deviceValidationResult").textContent = error.message; showToast(error.message); }
+});
+
+$("#applyHardware").addEventListener("click", async () => {
+  if (mode === "software") return showToast("Switch to Hardware or Hybrid mode before applying.");
+  if (!deviceClient || !pendingDeviceConfig) return;
+  try {
+    const result = await deviceClient.applyConfig(pendingDeviceConfig);
+    if (result.applied !== true) throw new Error("GOHO did not confirm that the config was applied.");
+    activeDeviceConfig = pendingDeviceConfig;
+    pendingDeviceConfig = null;
+    hardwareApplied = true;
+    $("#deviceValidationResult").textContent = "Applied to running GOHO DSP. Not saved to Flash.";
+    $("#saveHardware").disabled = false;
+    setDraftStatus("APPLIED · NOT SAVED", true);
+    renderIdentity();
+    renderValidation();
+    showToast("GOHO confirmed Apply. Use Save to GOHO separately to write Flash.");
+  } catch (error) { $("#deviceValidationResult").textContent = error.message; showToast(error.message); }
+});
+
+$("#saveHardware").addEventListener("click", async () => {
+  if (mode === "software") return showToast("Switch to Hardware or Hybrid mode before saving to GOHO.");
+  if (!deviceClient || !hardwareApplied) return;
+  try {
+    const result = await deviceClient.saveConfig();
+    if (result.saved !== true) throw new Error(`GOHO did not save the config (${result.status || "unknown status"}).`);
+    setDraftStatus("SAVED ON GOHO", true);
+    $("#deviceValidationResult").textContent = `Saved to GOHO Flash (${result.status}).`;
+    renderValidation();
+    showToast("GOHO confirmed the configuration was saved.");
+  } catch (error) { $("#deviceValidationResult").textContent = error.message; showToast(error.message); }
+});
+
+$("#exportHardware").addEventListener("click", () => {
+  try { downloadJSON("goho-hardware-config-v1.json", createHardwareConfig(draft, registry, capabilities)); }
+  catch (error) { showToast(error.message); }
+});
+
+$("#startAudio").addEventListener("click", async () => {
+  try { await audioHost.start({ patch: createGohoDspGraphV1(draft) }); }
+  catch (error) {
+    if (error instanceof AudioHandoffPendingError) { audioHandoff = { ready: false, reason: error.message }; renderAudioStatus({ state: "pending", reason: error.message }); }
+    else renderAudioStatus({ state: "error", reason: error.message });
+    showToast(error.message);
+  }
+});
+$("#stopAudio").addEventListener("click", () => void audioHost.stop().catch((error) => showToast(error.message)));
+
+async function initialize() {
+  try {
+    const response = await fetch("./data/hardware_controls.json", { cache: "no-store" });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    registry = await response.json();
+  } catch (error) { $("#hardwareValidation").textContent = `GOHO control registry failed to load: ${error.message}`; }
+  moduleCatalogStatus = await loadGohoModuleCatalog();
+  if (moduleCatalogStatus.ready) installModuleCatalog(moduleCatalogStatus.catalog);
+  audioHandoff = await inspectAudioHandoff();
+  if (!audioHandoff.ready) renderAudioStatus({ state: "pending", reason: audioHandoff.reason });
+  const audioCatalogLabel = audioHandoff.ready
+    ? (audioHandoff.localTest ? "localhost WASM test package" : "verified WASM handoff")
+    : "WASM package pending";
+  $("#libraryStatus").textContent = moduleCatalogStatus.ready
+    ? `${moduleCatalogStatus.modules.length} catalog modules · ${moduleCatalogStatus.plannedModules.length} planned identities · ${audioCatalogLabel}`
+    : `${MODULE_LIBRARY_STATUS.source} · ${moduleCatalogStatus.reason}`;
+  render();
+  await restoreGrantedDevice();
+}
+
+window.addEventListener("pagehide", () => { void audioHost.stop().catch(() => {}); });
+void initialize();

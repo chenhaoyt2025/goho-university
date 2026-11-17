@@ -1,0 +1,56 @@
+{
+  "registry_version": 1,
+  "board_id": "GOHO-H743",
+  "evidence": {
+    "pot_scan": "goho_core/board/goho_h743/pot_hardware_map.h",
+    "pot_driver": "goho_core/board/goho_h743/pots_adc.cc",
+    "cv_profile": "goho_core/board/goho_h743/cv_hardware_profile.h",
+    "pins": "goho_core/board/goho_h743/pins.h",
+    "gate_semantics": "goho_modules/bennu/drivers/seed_input.h and freeze_input.h; goho_core/board/goho_h743/audio_runtime.cc"
+  },
+  "potentiometers": [
+    {"control_id":"pot.k1","physical_label":"K1","control_type":"potentiometer","adc_source":"ADC2_CH18","mcu_pin":"PA4","mux_channel":null,"scan_index":7,"normalized_range":[0.0,1.0],"raw_normalization":"raw/65536.0","direction":"raw_increasing; physical_clockwise_unverified","calibration_source":"raw ADC; no pot calibration layer","verified":{"adc_source":true,"mux_channel":true,"scan_index":true,"physical_direction":false}},
+    {"control_id":"pot.k2","physical_label":"K2","control_type":"potentiometer","adc_source":"ADC2_CH19","mcu_pin":"PA5","mux_channel":null,"scan_index":8,"normalized_range":[0.0,1.0],"raw_normalization":"raw/65536.0","direction":"raw_increasing; physical_clockwise_unverified","calibration_source":"raw ADC; no pot calibration layer","verified":{"adc_source":true,"mux_channel":true,"scan_index":true,"physical_direction":false}},
+    {"control_id":"pot.k3","physical_label":"K3","control_type":"potentiometer","adc_source":"ADC2_CH3","mcu_pin":"PA6","mux_channel":null,"scan_index":9,"normalized_range":[0.0,1.0],"raw_normalization":"raw/65536.0","direction":"raw_increasing; physical_clockwise_unverified","calibration_source":"raw ADC; no pot calibration layer","verified":{"adc_source":true,"mux_channel":true,"scan_index":true,"physical_direction":false}},
+    {"control_id":"pot.k4","physical_label":"K4","control_type":"potentiometer","adc_source":"ADC2_CH7","mcu_pin":"PA7","mux_channel":null,"scan_index":10,"normalized_range":[0.0,1.0],"raw_normalization":"raw/65536.0","direction":"raw_increasing; physical_clockwise_unverified","calibration_source":"raw ADC; no pot calibration layer","verified":{"adc_source":true,"mux_channel":true,"scan_index":true,"physical_direction":false}},
+    {"control_id":"pot.k5","physical_label":"K5","control_type":"potentiometer","adc_source":"ADC2_CH4","mcu_pin":"PC4","mux_channel":null,"scan_index":11,"normalized_range":[0.0,1.0],"raw_normalization":"raw/65536.0","direction":"raw_increasing; physical_clockwise_unverified","calibration_source":"raw ADC; no pot calibration layer","verified":{"adc_source":true,"mux_channel":true,"scan_index":true,"physical_direction":false}},
+    {"control_id":"pot.mux1","physical_label":"MUX1","control_type":"potentiometer","adc_source":"ADC3_CH1","mcu_pin":"PC3","mux_channel":"4051_X0","scan_index":0,"normalized_range":[0.0,1.0],"raw_normalization":"raw/65536.0","direction":"raw_increasing; physical_clockwise_unverified","calibration_source":"raw ADC; first post-address conversion discarded","verified":{"adc_source":true,"mux_channel":true,"scan_index":true,"physical_direction":false}},
+    {"control_id":"pot.mux2","physical_label":"MUX2","control_type":"potentiometer","adc_source":"ADC3_CH1","mcu_pin":"PC3","mux_channel":"4051_X1","scan_index":1,"normalized_range":[0.0,1.0],"raw_normalization":"raw/65536.0","direction":"raw_increasing; physical_clockwise_unverified","calibration_source":"raw ADC; first post-address conversion discarded","verified":{"adc_source":true,"mux_channel":true,"scan_index":true,"physical_direction":false}},
+    {"control_id":"pot.mux3","physical_label":"MUX3","control_type":"potentiometer","adc_source":"ADC3_CH1","mcu_pin":"PC3","mux_channel":"4051_X2","scan_index":2,"normalized_range":[0.0,1.0],"raw_normalization":"raw/65536.0","direction":"raw_increasing; physical_clockwise_unverified","calibration_source":"raw ADC; first post-address conversion discarded","verified":{"adc_source":true,"mux_channel":true,"scan_index":true,"physical_direction":false}},
+    {"control_id":"pot.mux4","physical_label":"MUX4","control_type":"potentiometer","adc_source":"ADC3_CH1","mcu_pin":"PC3","mux_channel":"4051_X3","scan_index":3,"normalized_range":[0.0,1.0],"raw_normalization":"raw/65536.0","direction":"raw_increasing; physical_clockwise_unverified","calibration_source":"raw ADC; first post-address conversion discarded","verified":{"adc_source":true,"mux_channel":true,"scan_index":true,"physical_direction":false}},
+    {"control_id":"pot.mux5","physical_label":"MUX5","control_type":"potentiometer","adc_source":"ADC3_CH1","mcu_pin":"PC3","mux_channel":"4051_X4","scan_index":4,"normalized_range":[0.0,1.0],"raw_normalization":"raw/65536.0","direction":"raw_increasing; physical_clockwise_unverified","calibration_source":"raw ADC; first post-address conversion discarded","verified":{"adc_source":true,"mux_channel":true,"scan_index":true,"physical_direction":false}},
+    {"control_id":"pot.mux6","physical_label":"MUX6","control_type":"potentiometer","adc_source":"ADC3_CH1","mcu_pin":"PC3","mux_channel":"4051_X5","scan_index":5,"normalized_range":[0.0,1.0],"raw_normalization":"raw/65536.0","direction":"raw_increasing; physical_clockwise_unverified","calibration_source":"raw ADC; first post-address conversion discarded","verified":{"adc_source":true,"mux_channel":true,"scan_index":true,"physical_direction":false}},
+    {"control_id":"pot.mux7","physical_label":"MUX7","control_type":"potentiometer","adc_source":"ADC3_CH1","mcu_pin":"PC3","mux_channel":"4051_X6","scan_index":6,"normalized_range":[0.0,1.0],"raw_normalization":"raw/65536.0","direction":"raw_increasing; physical_clockwise_unverified","calibration_source":"raw ADC; first post-address conversion discarded","verified":{"adc_source":true,"mux_channel":true,"scan_index":true,"physical_direction":false}}
+  ],
+  "cv_inputs": [
+    {"control_id":"cv1.assign","physical_label":"CV1","signal":"Assign","adc_source":"ADC1_CH16","mcu_pin":"PA0","scan_index":0,"range_volts":[-5.0,5.0],"polarity":"reverse","normalized_range":[-1.0,1.0],"probe":null,"calibration_source":"shared hardware affine calibration after reverse-polarity correction","verified":true},
+    {"control_id":"cv2.density","physical_label":"CV2","signal":"Density","adc_source":"ADC1_CH17","mcu_pin":"PA1","scan_index":1,"range_volts":[-5.0,5.0],"polarity":"reverse","normalized_range":[-1.0,1.0],"probe":"CV_DENSITY","calibration_source":"shared hardware affine calibration after reverse-polarity correction","verified":true},
+    {"control_id":"cv3.pitch","physical_label":"CV3","signal":"Pitch","adc_source":"ADC1_CH14","mcu_pin":"PA2","scan_index":2,"range_volts":[-5.0,5.0],"polarity":"reverse","normalized_range":[-1.0,1.0],"probe":"CV_PITCH","calibration_source":"shared hardware affine calibration after reverse-polarity correction","verified":true},
+    {"control_id":"cv4.time","physical_label":"CV4","signal":"Time","adc_source":"ADC1_CH15","mcu_pin":"PA3","scan_index":3,"range_volts":[-8.0,8.0],"polarity":"reverse","normalized_range":[-1.0,1.0],"probe":"CV_TIME","calibration_source":"shared hardware affine calibration after reverse-polarity correction","verified":true},
+    {"control_id":"cv5.size","physical_label":"CV5","signal":"Size","adc_source":"ADC1_CH10","mcu_pin":"PC0","scan_index":4,"range_volts":[-8.0,8.0],"polarity":"reverse","normalized_range":[-1.0,1.0],"probe":"CV_SIZE","calibration_source":"shared hardware affine calibration after reverse-polarity correction","verified":true},
+    {"control_id":"cv6.shape","physical_label":"CV6","signal":"Shape","adc_source":"ADC1_CH11","mcu_pin":"PC1","scan_index":5,"range_volts":[-8.0,8.0],"polarity":"reverse","normalized_range":[-1.0,1.0],"probe":"CV_SHAPE","calibration_source":"shared hardware affine calibration after reverse-polarity correction","verified":true}
+  ],
+  "buttons": [
+    {"control_id":"button.freeze","physical_label":"B1","mcu_pin":"PA11","active_level":"low","role":"Freeze","verified":true},
+    {"control_id":"button.seed","physical_label":"B2","mcu_pin":"PA12","active_level":"low","role":"Seed","verified":true},
+    {"control_id":"button.media","physical_label":"B3","mcu_pin":"PE8","active_level":"low","role":"Media","verified":true},
+    {"control_id":"button.assign","physical_label":"B4","mcu_pin":"PE7","active_level":"low","role":"Assign","verified":true},
+    {"control_id":"button.user1","physical_label":"U1","mcu_pin":"PD11","active_level":"low","electrical_mode":"internal_pull_up","role":"User button 1","verified":true},
+    {"control_id":"button.user2","physical_label":"U2","mcu_pin":"PD12","active_level":"low","electrical_mode":"internal_pull_up","role":"User button 2","verified":true}
+  ],
+  "gate_inputs": [
+    {"control_id":"gate.seed","physical_label":"T1","mcu_pin":"PB10","active_level":"low","probe":"SEED_GATE","probe_verified":true,"connected_decision":"Seed jack probe; event accepted only when connected","verified":true},
+    {"control_id":"gate.freeze","physical_label":"T2","mcu_pin":"PB11","active_level":"low","probe":null,"probe_verified":false,"connected_decision":"No dedicated Freeze gate probe in current tracker","verified":true}
+  ],
+  "audio": {
+    "inputs": [
+      {"control_id":"audio.in.left","physical_label":"Audio L In","codec":"PCM3060","probe":"AUDIO_LEFT","scan_index":0,"verified":true},
+      {"control_id":"audio.in.right","physical_label":"Audio R In","codec":"PCM3060","probe":"AUDIO_RIGHT","scan_index":1,"verified":true}
+    ],
+    "outputs": [
+      {"control_id":"audio.out.left","physical_label":"Audio L Out","codec":"PCM3060","verified":true},
+      {"control_id":"audio.out.right","physical_label":"Audio R Out","codec":"PCM3060","verified":true}
+    ],
+    "cv_outputs": []
+  }
+}
