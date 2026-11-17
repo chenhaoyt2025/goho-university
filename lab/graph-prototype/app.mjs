@@ -44,17 +44,35 @@ let controlPollTimer = null;
 let mode = "software";
 let audioHandoff = { ready: false, reason: "Checking GOHO DSP handoff…" };
 let moduleCatalogStatus = { ready: false, reason: "Checking program-team module catalog…" };
+let latestAudioStatus = { state: "stopped" };
+const audioDiagnosticEvents = [];
 const audioHost = new GohoAudioHost({ onStatus: renderAudioStatus });
 const undoStack = [];
 const redoStack = [];
 let lastDraftSnapshot = JSON.stringify(draft);
 
 function syncAudioGraph() {
-  if (!audioHost.started) return;
-  try { audioHost.updatePatch(createGohoDspGraphV1(draft)); }
+  try {
+    const graph = createGohoDspGraphV1(draft);
+    if (!audioHost.started) {
+      if (latestAudioStatus.state === "incompatible") renderAudioStatus({ state: "stopped", reason: "" });
+      return;
+    }
+    void audioHost.updatePatch(graph)?.catch((error) => {
+      renderAudioStatus({
+        state: "incompatible",
+        reason: `Graph update failed; the previous valid graph remains active. ${error.message}`,
+        previousGraphActive: true
+      });
+    });
+    renderAudioStatus({ state: "running", graphUpdatePending: true });
+  }
   catch (error) {
-    void audioHost.stop().catch(() => {});
-    renderAudioStatus({ state: "incompatible", reason: error.message });
+    renderAudioStatus({
+      state: "incompatible",
+      reason: `This Patch is not supported by the running DSP; the previous valid graph remains active. ${error.message}`,
+      previousGraphActive: audioHost.started
+    });
   }
 }
 
@@ -185,6 +203,14 @@ function renderModuleLibrary() {
     const tone = type === "reverb" || type === "master" ? " violet" : "";
     return `<button class="unit-tile" draggable="true" data-unit="${escapeAttr(type)}" type="button" aria-label="Add ${escapeAttr(module.name)}"><span class="unit-symbol${tone}">${symbol}</span><span><b>${escapeHTML(module.name)}</b><small>${escapeHTML(detail)}</small></span><span class="unit-add">+</span></button>`;
   }).join("");
+  const runtimeNotice = $("#libraryRuntimeNotice");
+  if (runtimeNotice) {
+    runtimeNotice.textContent = !audioHandoff.ready
+      ? audioHandoff.reason
+      : audioHandoff.localTest
+        ? "Verified GOHO DSP is available for localhost testing only; public redistribution is not approved."
+        : "Verified GOHO DSP is available in the browser runtime.";
+  }
 }
 
 function renderInspector() {
@@ -316,37 +342,77 @@ function renderIdentity() {
 }
 
 function renderAudioStatus(status) {
-  $("#audioContextState").textContent = status.state === "running" ? "Running" : "Not created";
+  const previousErrors = latestAudioStatus.processErrors || 0;
+  if (status.state === "running" && latestAudioStatus.state === "incompatible"
+    && latestAudioStatus.previousGraphActive && status.graphApplied !== true) {
+    status = { ...status, state: "incompatible", reason: latestAudioStatus.reason, previousGraphActive: true };
+  }
+  latestAudioStatus = { ...latestAudioStatus, ...status };
+  if (status.state === "starting") {
+    for (const key of ["blockFrames", "quantumFramesMin", "quantumFramesMax", "dspMeanMs", "dspP95Ms", "dspP99Ms", "dspMaxMs", "budgetMs", "processErrors", "wasmMemoryBytes"]) {
+      delete latestAudioStatus[key];
+    }
+  }
+  if (status.graphApplied === true) {
+    latestAudioStatus.graphUpdatePending = false;
+    delete latestAudioStatus.reason;
+    delete latestAudioStatus.previousGraphActive;
+  }
+  if (status.state === "incompatible") latestAudioStatus.graphUpdatePending = false;
+  if (status.state === "error" || status.state === "incompatible") {
+    recordAudioDiagnosticEvent(status.state, status.reason || status.message || "");
+  }
+  if (Number.isFinite(status.processErrors) && status.processErrors > previousErrors) {
+    recordAudioDiagnosticEvent("dsp-process-error", `Total processing errors: ${status.processErrors}`);
+  }
+  const current = latestAudioStatus;
+  const contextState = audioHost.context?.state || (current.sampleRate ? "closed" : "not created");
+  const formatMs = (value) => Number.isFinite(value) ? `${Number(value).toFixed(3)} ms` : "—";
+  $("#audioContextState").textContent = contextState;
   const metrics = {
-    "#audioContextState": status.state === "running" ? "Running" : "Not created",
-    "#audioSampleRate": status.sampleRate ? `${status.sampleRate} Hz` : "—",
-    "#audioBlockSize": status.blockFrames ?? "—",
-    "#audioMemoryBytes": status.wasmMemoryBytes ?? "—",
-    "#audioWasmBytes": status.wasmBytes ? `${status.wasmBytes} B` : "—",
-    "#audioProcessTime": status.processTimeMs != null ? `${Number(status.processTimeMs).toFixed(2)} ms` : "—",
-    "#audioBudget": status.budgetMs != null ? `${Number(status.budgetMs).toFixed(2)} ms` : "—",
-    "#audioXruns": status.xruns ?? "—",
-    "#audioInstanceCount": status.activeInstances ?? "—"
+    "#audioContextState": contextState,
+    "#audioSampleRate": current.sampleRate ? `${current.sampleRate} Hz` : "—",
+    "#audioBlockSize": current.blockFrames ?? "—",
+    "#audioBlockRange": current.quantumFramesMin != null ? `${current.quantumFramesMin}–${current.quantumFramesMax}` : "—",
+    "#audioTimingSource": current.timingSource || "—",
+    "#audioMemoryBytes": current.wasmMemoryBytes ?? "—",
+    "#audioWasmBytes": current.wasmBytes ? `${current.wasmBytes} B` : "—",
+    "#audioProcessTime": formatMs(current.dspMeanMs),
+    "#audioProcessPercentiles": Number.isFinite(current.dspP95Ms) ? `${formatMs(current.dspP95Ms)} / ${formatMs(current.dspP99Ms)}` : "—",
+    "#audioProcessMax": formatMs(current.dspMaxMs),
+    "#audioBudget": formatMs(current.budgetMs),
+    "#audioProcessErrors": current.processErrors ?? "—",
+    "#audioInstanceCount": current.activeInstances ?? "—"
   };
   for (const [selector, value] of Object.entries(metrics)) $(selector).textContent = String(value);
-  if (status.state === "running") {
-    $("#audioState").textContent = `RUNNING · ${status.sampleRate} Hz`;
-    $("#audioDetails").textContent = `${audioHandoff.localTest ? "LOCAL TEST BUILD · " : ""}GOHO WASM runtime · output: browser audio · block: ${status.blockFrames ?? "runtime supplied"}`;
+  if (current.state === "running") {
+    $("#audioState").textContent = `RUNNING · ${current.sampleRate || "AudioContext"} Hz`;
+    $("#audioDetails").textContent = `${audioHandoff.localTest ? "LOCAL TEST BUILD · " : ""}${current.graphUpdatePending ? "Applying graph update…" : current.graphApplied ? "Graph update applied · " : ""}GOHO WASM runtime · browser output · block: ${current.blockFrames ?? "waiting for first render"}`;
     $("#startAudio").disabled = true;
     $("#stopAudio").disabled = false;
-  } else if (status.state === "stopped") {
+  } else if (current.state === "stopped") {
     $("#audioState").textContent = mode === "hardware" ? "HARDWARE MODE · SOFTWARE AUDIO OFF" : audioHandoff.ready ? "READY · NOT STARTED" : "DSP HANDOFF PENDING";
     $("#audioDetails").textContent = mode === "hardware" ? "Browser audio is off in Hardware mode. GOHO hardware audio is not routed into the browser." : audioHandoff.ready ? "Handoff metadata is valid. Start Audio verifies the WASM hash before starting." : audioHandoff.reason;
     $("#startAudio").disabled = mode === "hardware" || !audioHandoff.ready;
     $("#stopAudio").disabled = true;
-  } else if (status.state === "error") {
-    $("#audioState").textContent = "AUDIO ERROR";
-    $("#audioDetails").textContent = status.reason || status.message || "GOHO DSP runtime failed.";
-    $("#startAudio").disabled = mode === "hardware" || !audioHandoff.ready;
+  } else if (current.state === "starting") {
+    $("#audioState").textContent = "STARTING GOHO WASM";
+    $("#audioDetails").textContent = "Verifying the runtime and initializing AudioWorklet…";
+    $("#startAudio").disabled = true;
     $("#stopAudio").disabled = true;
+  } else if (current.state === "error") {
+    $("#audioState").textContent = "AUDIO ERROR";
+    $("#audioDetails").textContent = current.reason || current.message || "GOHO DSP runtime failed.";
+    $("#startAudio").disabled = audioHost.started || mode === "hardware" || !audioHandoff.ready;
+    $("#stopAudio").disabled = !audioHost.started;
+  } else if (current.state === "incompatible") {
+    $("#audioState").textContent = audioHost.started ? "PATCH REJECTED · LAST GRAPH ACTIVE" : "PATCH NOT RUNNABLE";
+    $("#audioDetails").textContent = current.reason || "The current Patch is not supported by GOHO DSP Graph v1.";
+    $("#startAudio").disabled = true;
+    $("#stopAudio").disabled = !audioHost.started;
   } else {
-    $("#audioState").textContent = status.state === "incompatible" ? "PATCH NOT RUNNING" : "DSP HANDOFF PENDING";
-    $("#audioDetails").textContent = status.reason || audioHandoff.reason;
+    $("#audioState").textContent = current.reason ? "DSP HANDOFF PENDING" : "READY · NOT STARTED";
+    $("#audioDetails").textContent = current.reason || audioHandoff.reason;
     $("#startAudio").disabled = true;
     $("#stopAudio").disabled = true;
   }
@@ -356,7 +422,8 @@ function renderMode() {
   document.body.dataset.mode = mode;
   document.querySelectorAll("[data-mode]").forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.mode === mode)));
   $("#modeExplanation").textContent = mode === "software" ? "Edit and store the Web Patch locally. Hardware deployment actions are disabled." : mode === "hardware" ? "Inspect and deploy to GOHO. Browser software audio is off in this mode." : "Keep the Web Patch and hardware config separate. Any browser audio remains local; DSP is not streamed over USB.";
-  renderAudioStatus({ state: audioHost.started ? "running" : "stopped" });
+  const viewState = audioHost.started && latestAudioStatus.state === "incompatible" ? "incompatible" : audioHost.started ? "running" : "stopped";
+  renderAudioStatus({ state: viewState });
 }
 
 function renderJSON() {
@@ -385,7 +452,8 @@ function render() {
   renderHardwareControls();
   renderMappings();
   renderIdentity();
-  renderAudioStatus({ state: audioHost.started ? "running" : "stopped" });
+  const audioViewState = audioHost.started && latestAudioStatus.state === "incompatible" ? "incompatible" : audioHost.started ? "running" : "stopped";
+  renderAudioStatus({ state: audioViewState });
   renderMode();
   renderJSON();
   renderValidation();
@@ -405,6 +473,14 @@ function showToast(message) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => toast.classList.remove("is-visible"), 3600);
 }
+
+function recordAudioDiagnosticEvent(state, message) {
+  audioDiagnosticEvents.push({ at: new Date().toISOString(), state, message });
+  if (audioDiagnosticEvents.length > 20) audioDiagnosticEvents.shift();
+}
+
+window.addEventListener("error", (event) => recordAudioDiagnosticEvent("javascript-error", event.message || "Uncaught page error"));
+window.addEventListener("unhandledrejection", (event) => recordAudioDiagnosticEvent("unhandled-rejection", String(event.reason?.message || event.reason || "Unhandled promise rejection")));
 
 function addFromLibrary(type, destination = lastLane) {
   try {
@@ -782,6 +858,43 @@ $("#startAudio").addEventListener("click", async () => {
   }
 });
 $("#stopAudio").addEventListener("click", () => void audioHost.stop().catch((error) => showToast(error.message)));
+$("#downloadAudioDiagnostics").addEventListener("click", () => {
+  const context = audioHost.context;
+  downloadJSON("goho-audio-diagnostics.json", {
+    created_at: new Date().toISOString(),
+    page: `${location.origin}${location.pathname}`,
+    browser_user_agent: navigator.userAgent,
+    browser_capabilities: {
+      secure_context: Boolean(globalThis.isSecureContext),
+      webassembly: Boolean(globalThis.WebAssembly),
+      audio_context: Boolean(globalThis.AudioContext),
+      audio_worklet_node: Boolean(globalThis.AudioWorkletNode),
+      webusb: Boolean(navigator.usb)
+    },
+    handoff: {
+      ready: audioHandoff.ready,
+      local_test_only: Boolean(audioHandoff.localTest),
+      source_commit: audioHandoff.manifest?.source?.source_commit || null,
+      wasm_sha256: audioHandoff.manifest?.dsp?.sha256 || null,
+      reason: audioHandoff.reason || null
+    },
+    audio: {
+      started: audioHost.started,
+      context_state: context?.state || latestAudioStatus.sampleRate && "closed" || "not created",
+      ...latestAudioStatus
+    },
+    graph: {
+      node_count: 1 + draft.chain_a.length + draft.chain_b.length + draft.post_merge.length,
+      patch_valid: validateLocalDraft(draft).valid
+    },
+    webusb: {
+      connected: Boolean(deviceIdentity),
+      board_id: deviceIdentity?.board_id || null,
+      protocol_version: deviceIdentity?.protocol_version || null
+    },
+    recent_events: audioDiagnosticEvents.slice()
+  });
+});
 
 async function initialize() {
   try {
@@ -793,6 +906,13 @@ async function initialize() {
   if (moduleCatalogStatus.ready) installModuleCatalog(moduleCatalogStatus.catalog);
   audioHandoff = await inspectAudioHandoff();
   if (!audioHandoff.ready) renderAudioStatus({ state: "pending", reason: audioHandoff.reason });
+  if (moduleCatalogStatus.ready) {
+    $("#libraryRuntimeNotice").textContent = !audioHandoff.ready
+      ? audioHandoff.reason
+      : audioHandoff.localTest
+        ? "Verified GOHO DSP is available for localhost testing only; public redistribution is not approved."
+        : "Verified GOHO DSP is available in the browser runtime.";
+  }
   const audioCatalogLabel = audioHandoff.ready
     ? (audioHandoff.localTest ? "localhost WASM test package" : "verified WASM handoff")
     : "WASM package pending";

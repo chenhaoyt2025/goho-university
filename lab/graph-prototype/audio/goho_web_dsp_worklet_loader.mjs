@@ -8,8 +8,10 @@ export async function createGohoWebDspNode(audioContext, { onMessage } = {}) {
     numberOfOutputs: 1,
     outputChannelCount: [2],
   });
-  if (onMessage) node.port.addEventListener("message", onMessage);
+  if (onMessage) {
+    node.gohoMessageListener = (event) => onMessage(event.data);
+    node.port.addEventListener("message", node.gohoMessageListener);
+  }
   node.port.start();
-  node.port.postMessage({ type: "initialize" });
   return node;
 }

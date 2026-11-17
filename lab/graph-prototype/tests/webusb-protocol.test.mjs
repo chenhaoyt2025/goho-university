@@ -133,3 +133,28 @@ test("HELLO rejects a generic STM32 USB identity that is not GOHO-H743", async (
   const client = new GraphProtocolClient(new FakeTransport(async () => ({ body: { board_id: "unknown", protocol_version: 1 } })));
   await assert.rejects(client.hello(), /not a supported GOHO board/);
 });
+
+test("rapid updates to one hardware parameter coalesce to the latest value", async () => {
+  const seen = [];
+  let releaseFirst;
+  let markFirstStarted;
+  const firstStarted = new Promise((resolve) => { markFirstStarted = resolve; });
+  const firstGate = new Promise((resolve) => { releaseFirst = resolve; });
+  const transport = new FakeTransport(async (type, body) => {
+    if (type === WEBUSB_PROTOCOL.request.setParameter) {
+      seen.push(body.value);
+      if (seen.length === 1) { markFirstStarted(); await firstGate; }
+      return { body: { set: true, value: body.value } };
+    }
+    return { body: { ok: true } };
+  });
+  const client = new GraphProtocolClient(transport);
+  const first = client.setParameter("osc1", "frequency_hz", 220);
+  await firstStarted;
+  const second = client.setParameter("osc1", "frequency_hz", 330);
+  const third = client.setParameter("osc1", "frequency_hz", 440);
+  releaseFirst();
+  const results = await Promise.all([first, second, third]);
+  assert.deepEqual(seen, [220, 440]);
+  assert.deepEqual(results.map((result) => result.value), [440, 440, 440]);
+});

@@ -105,6 +105,7 @@ export class GraphProtocolClient {
     this.timeoutMs = timeoutMs;
     this.transactionId = 0;
     this.queue = Promise.resolve();
+    this.pendingParameters = new Map();
   }
 
   request(command, payload = {}) {
@@ -156,7 +157,50 @@ export class GraphProtocolClient {
   validateConfig(config) { return this.request(WEBUSB_PROTOCOL.request.validateConfig, { config }); }
   applyConfig(config) { return this.request(WEBUSB_PROTOCOL.request.applyConfig, { config }); }
   saveConfig() { return this.request(WEBUSB_PROTOCOL.request.saveConfig, {}); }
-  setParameter(nodeId, parameterId, value) { return this.request(WEBUSB_PROTOCOL.request.setParameter, { node_id: nodeId, parameter_id: parameterId, value }); }
+  setParameter(nodeId, parameterId, value) {
+    const key = `${nodeId}\u0000${parameterId}`;
+    let entry = this.pendingParameters.get(key);
+    if (!entry) {
+      entry = { latestValue: value, dirty: true, running: false, waiters: [] };
+      this.pendingParameters.set(key, entry);
+    } else {
+      entry.latestValue = value;
+      entry.dirty = true;
+    }
+    const result = new Promise((resolve, reject) => entry.waiters.push({ resolve, reject }));
+    if (!entry.running) {
+      entry.running = true;
+      queueMicrotask(() => void this.#flushParameterWrites(key, entry));
+    }
+    return result;
+  }
+
+  async #flushParameterWrites(key, entry) {
+    try {
+      while (entry.dirty) {
+        const value = entry.latestValue;
+        entry.dirty = false;
+        let response;
+        try {
+          response = await this.request(WEBUSB_PROTOCOL.request.setParameter, {
+            node_id: key.split("\u0000")[0],
+            parameter_id: key.split("\u0000")[1],
+            value
+          });
+        } catch (error) {
+          for (const waiter of entry.waiters.splice(0)) waiter.reject(error);
+          entry.dirty = false;
+          return;
+        }
+        if (!entry.dirty) {
+          for (const waiter of entry.waiters.splice(0)) waiter.resolve(response);
+        }
+      }
+    } finally {
+      entry.running = false;
+      if (this.pendingParameters.get(key) === entry) this.pendingParameters.delete(key);
+    }
+  }
   getControlState() { return this.request(WEBUSB_PROTOCOL.request.controlState, {}); }
 }
 

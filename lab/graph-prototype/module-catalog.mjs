@@ -68,7 +68,7 @@ export const HARDWARE_SCHEMA = Object.freeze({
       group: "source",
       hardwareType: "oscillator.basic",
       implementationId: "goho.native.sine_oscillator.v1",
-      runtimeStatus: "catalogued-wasm-artifact-pending",
+      runtimeStatus: "implemented-in-goho-web-dsp-abi-v1",
       description: "Fixed mono source; Graph Schema v1 permits sine only.",
       ports: Object.freeze({ inputs: [], outputs: [{ id: "out", type: "audio.mono" }] }),
       parameters: Object.freeze({
@@ -82,7 +82,7 @@ export const HARDWARE_SCHEMA = Object.freeze({
       group: "effect",
       hardwareType: "filter.lowpass",
       implementationId: "goho.native.biquad_lowpass.v1",
-      runtimeStatus: "catalogued-wasm-artifact-pending",
+      runtimeStatus: "implemented-in-goho-web-dsp-abi-v1",
       description: "GOHO Graph Schema v1 low-pass filter.",
       ports: Object.freeze({ inputs: [{ id: "in", type: "audio.mono" }], outputs: [{ id: "out", type: "audio.mono" }] }),
       parameters: Object.freeze({
@@ -96,7 +96,7 @@ export const HARDWARE_SCHEMA = Object.freeze({
       group: "effect",
       hardwareType: "reverb.goho",
       implementationId: "goho.enhanced.shared_bennu_reverb.v1",
-      runtimeStatus: "catalogued-wasm-artifact-pending",
+      runtimeStatus: "implemented-in-goho-web-dsp-abi-v1",
       description: "Shared GOHO Bennu reverb; decay is normalized from 0 to 1.",
       ports: Object.freeze({ inputs: [{ id: "in", type: "audio.mono" }], outputs: [{ id: "out", type: "audio.mono" }] }),
       parameters: Object.freeze({
@@ -110,7 +110,7 @@ export const HARDWARE_SCHEMA = Object.freeze({
       group: "post_merge",
       hardwareType: "gain.volume",
       implementationId: "goho.native.linear_master_gain.v1",
-      runtimeStatus: "catalogued-wasm-artifact-pending",
+      runtimeStatus: "implemented-in-goho-web-dsp-abi-v1",
       description: "Final linear gain after Merge.",
       ports: Object.freeze({ inputs: [{ id: "in", type: "audio.mono" }], outputs: [{ id: "out", type: "audio.mono" }] }),
       parameters: Object.freeze({
@@ -158,6 +158,6 @@ export function installModuleCatalog(catalog) {
 export const MODULE_LIBRARY_STATUS = Object.freeze({
   source: "GOHO Online module catalog v1",
   dspCatalog: "loaded-from-program-handoff",
-  wasmRuntime: "pending-artifact-manifest-and-wasm",
-  playable: false
+  wasmRuntime: "manifest-verified-goho-web-dsp-abi-v1",
+  playable: true
 });

@@ -14,6 +14,7 @@ export async function createGohoAudioRuntime(context, { manifest, wasmBytes, was
   let nextRequestId = 1;
   let disposed = false;
   const pending = new Map();
+  const pendingParameters = new Map();
   let latestPatch = null;
   let graphPumpRunning = false;
   let graphPumpPromise = Promise.resolve();
@@ -53,42 +54,70 @@ export async function createGohoAudioRuntime(context, { manifest, wasmBytes, was
     });
   }
 
-  const ready = new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error("GOHO WASM did not initialize in the AudioWorklet.")), 15000);
-    function onReady(event) {
-      const message = event.data;
-      if (message?.type === "error") {
-        clearTimeout(timer);
-        node.port.removeEventListener("message", onReady);
-        reject(new Error(message.message || "GOHO WASM initialization failed."));
-      } else if (message?.type === "ready") {
-        clearTimeout(timer);
-        node.port.removeEventListener("message", onReady);
-        if (message.abiVersion !== ABI_VERSION) reject(new Error(`Unsupported GOHO DSP ABI ${message.abiVersion}; expected ${ABI_VERSION}.`));
-        else resolve(message);
+  async function requestWithBusyRetry(type, values) {
+    let lastError;
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+      try { return await request(type, values); }
+      catch (error) {
+        lastError = error;
+        if (error.code !== -4 || disposed) throw error;
+        await new Promise((resolve) => setTimeout(resolve, 8));
       }
     }
-    node.port.addEventListener("message", onReady);
-  });
+    throw lastError || new Error(`${type} remained busy.`);
+  }
+
+  async function flushParameter(key, entry) {
+    try {
+      while (entry.dirty && !disposed) {
+        const update = entry.latest;
+        entry.dirty = false;
+        await requestWithBusyRetry("set-parameter", update);
+        if (!entry.dirty) {
+          for (const waiter of entry.waiters.splice(0)) waiter.resolve();
+        }
+      }
+    } catch (error) {
+      for (const waiter of entry.waiters.splice(0)) waiter.reject(error);
+      entry.dirty = false;
+    } finally {
+      entry.running = false;
+      if (pendingParameters.get(key) === entry) pendingParameters.delete(key);
+    }
+  }
+
+  function initializeWorklet() {
+    return new Promise((resolve, reject) => {
+      const cleanup = () => {
+        clearTimeout(timer);
+        node.port.removeEventListener("message", onReady);
+      };
+      const timer = setTimeout(() => {
+        cleanup();
+        reject(new Error("GOHO WASM did not initialize in the AudioWorklet."));
+      }, 15000);
+      function onReady(event) {
+        const message = event.data;
+        if (message?.type === "error") {
+          cleanup();
+          reject(new Error(message.message || "GOHO WASM initialization failed."));
+        } else if (message?.type === "ready") {
+          cleanup();
+          if (message.abiVersion !== ABI_VERSION) reject(new Error(`Unsupported GOHO DSP ABI ${message.abiVersion}; expected ${ABI_VERSION}.`));
+          else resolve(message);
+        }
+      }
+      node.port.addEventListener("message", onReady);
+      node.port.postMessage({ type: "initialize" });
+    });
+  }
 
   try {
     node = await createGohoWebDspNode(context, {
       onMessage: finishRequest
     });
-    await ready;
+    await initializeWorklet();
     await requestWithBusyRetry("apply-graph", { json });
-    async function requestWithBusyRetry(type, values) {
-      let lastError;
-      for (let attempt = 0; attempt < 8; attempt += 1) {
-        try { return await request(type, values); }
-        catch (error) {
-          lastError = error;
-          if (error.code !== -4 || disposed) throw error;
-          await new Promise((resolve) => setTimeout(resolve, 8));
-        }
-      }
-      throw lastError || new Error(`${type} remained busy.`);
-    }
     const pumpGraphUpdates = async () => {
       if (graphPumpRunning || disposed) return;
       graphPumpRunning = true;
@@ -96,9 +125,17 @@ export async function createGohoAudioRuntime(context, { manifest, wasmBytes, was
         while (latestPatch && !disposed) {
           const next = latestPatch;
           latestPatch = null;
-          try { await requestWithBusyRetry("apply-graph", { json: JSON.stringify(next) }); }
+          try {
+            const result = await requestWithBusyRetry("apply-graph", { json: JSON.stringify(next) });
+            onMetrics({ state: "running", graphApplied: true, graphApplyStatus: result.status });
+          }
           catch (error) {
-            onMetrics({ state: "error", message: error.message });
+            onMetrics({
+              state: "incompatible",
+              message: error.message,
+              reason: `Graph update was rejected; the previous valid graph remains active. ${error.message}`,
+              previousGraphActive: true
+            });
           }
         }
       } finally {
@@ -111,7 +148,11 @@ export async function createGohoAudioRuntime(context, { manifest, wasmBytes, was
       node,
       updatePatch(nextPatch) {
         if (!nextPatch || nextPatch.schema_version !== 1 || nextPatch.sample_rate_hz !== 48000) {
-          onMetrics({ state: "error", message: "Patch update is not GOHO DSP Graph Config v1." });
+          onMetrics({
+            state: "incompatible",
+            reason: "Patch update is not GOHO DSP Graph Config v1; the previous valid graph remains active.",
+            previousGraphActive: true
+          });
           return;
         }
         latestPatch = nextPatch;
@@ -120,15 +161,29 @@ export async function createGohoAudioRuntime(context, { manifest, wasmBytes, was
       },
       async setParameter(nodeId, parameterId, value) {
         if (typeof nodeId !== "string" || typeof parameterId !== "string" || !Number.isFinite(value)) throw new Error("Invalid GOHO DSP parameter update.");
-        return requestWithBusyRetry("set-parameter", { nodeId, parameterId, value });
+        const key = `${nodeId}\u0000${parameterId}`;
+        let entry = pendingParameters.get(key);
+        if (!entry) {
+          entry = { latest: { nodeId, parameterId, value }, dirty: true, running: false, waiters: [] };
+          pendingParameters.set(key, entry);
+        } else {
+          entry.latest = { nodeId, parameterId, value };
+          entry.dirty = true;
+        }
+        const result = new Promise((resolve, reject) => entry.waiters.push({ resolve, reject }));
+        if (!entry.running) {
+          entry.running = true;
+          queueMicrotask(() => void flushParameter(key, entry));
+        }
+        return result;
       },
       async dispose() {
         if (disposed) return;
         await graphPumpPromise;
-        while (graphPumpRunning) await new Promise((resolve) => setTimeout(resolve, 4));
+        while (graphPumpRunning || pendingParameters.size) await new Promise((resolve) => setTimeout(resolve, 4));
         await request("dispose", {}, 1500);
         disposed = true;
-        node.port.removeEventListener("message", finishRequest);
+        if (node.gohoMessageListener) node.port.removeEventListener("message", node.gohoMessageListener);
         node.disconnect();
       }
     };

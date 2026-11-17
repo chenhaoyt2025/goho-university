@@ -62,6 +62,7 @@ export class GohoAudioHost {
   }
 
   async start({ patch } = {}) {
+    this.onStatus({ state: "starting" });
     const status = await inspectAudioHandoff();
     if (!status.ready) {
       this.onStatus({ state: "pending", reason: status.reason });

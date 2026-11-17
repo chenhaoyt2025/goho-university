@@ -1,6 +1,12 @@
 import createGohoWebDsp from "../../../docs/goho/interop/artifacts/goho_web_dsp.mjs";
 
 const kWasmChunkFrames = 512;
+const kMetricsWindowBlocks = 256;
+
+function percentile(sortedValues, fraction) {
+  if (!sortedValues.length) return 0;
+  return sortedValues[Math.min(sortedValues.length - 1, Math.ceil(fraction * sortedValues.length) - 1)];
+}
 
 class GohoWebDspProcessor extends AudioWorkletProcessor {
   constructor() {
@@ -10,8 +16,46 @@ class GohoWebDspProcessor extends AudioWorkletProcessor {
     this.outputPointer = 0;
     this.ready = false;
     this.disposed = false;
-    this.blockCounter = 0;
+    this.metricBlocks = [];
+    this.processErrors = 0;
+    const performanceApi = globalThis.performance;
+    this.timer = typeof performanceApi?.now === "function"
+      ? () => performanceApi.now()
+      : null;
     this.port.onmessage = (event) => this.onMessage(event.data);
+  }
+
+  reportMetrics() {
+    if (!this.metricBlocks.length || !this.module) return;
+    const blocks = this.metricBlocks;
+    const dspTimes = blocks.map((block) => block.dspMs).filter(Number.isFinite).sort((a, b) => a - b);
+    const workletTimes = blocks.map((block) => block.workletMs).filter(Number.isFinite).sort((a, b) => a - b);
+    const sum = (values) => values.reduce((total, value) => total + value, 0);
+    const frames = blocks.map((block) => block.frames);
+    const last = blocks.at(-1);
+    this.port.postMessage({
+      type: "metrics",
+      state: "running",
+      sampleRate,
+      timingSource: this.timer ? "performance.now" : "unavailable",
+      blockFrames: last.frames,
+      quantumFramesMin: Math.min(...frames),
+      quantumFramesMax: Math.max(...frames),
+      windowBlocks: blocks.length,
+      dspMeanMs: dspTimes.length ? sum(dspTimes) / dspTimes.length : null,
+      dspP95Ms: dspTimes.length ? percentile(dspTimes, 0.95) : null,
+      dspP99Ms: dspTimes.length ? percentile(dspTimes, 0.99) : null,
+      dspMaxMs: dspTimes.at(-1) ?? null,
+      workletMeanMs: workletTimes.length ? sum(workletTimes) / workletTimes.length : null,
+      workletP95Ms: workletTimes.length ? percentile(workletTimes, 0.95) : null,
+      workletP99Ms: workletTimes.length ? percentile(workletTimes, 0.99) : null,
+      workletMaxMs: workletTimes.at(-1) ?? null,
+      budgetMs: last.budgetMs,
+      processErrors: this.processErrors,
+      wasmMemoryBytes: this.module.HEAPU8.buffer.byteLength,
+      activeInstances: 1
+    });
+    this.metricBlocks = [];
   }
 
   async onMessage(message) {
@@ -96,18 +140,22 @@ class GohoWebDspProcessor extends AudioWorkletProcessor {
       return true;
     }
 
-    const sampleMetrics = this.blockCounter++ % 64 === 0;
-    const startedAt = sampleMetrics ? performance.now() : 0;
+    const callbackStartedAt = this.timer?.() ?? 0;
+    let dspMs = 0;
+    let processFailed = false;
     let offset = 0;
     while (offset < frames) {
       const count = Math.min(kWasmChunkFrames, frames - offset);
+      const dspStartedAt = this.timer?.() ?? 0;
       const status = this.module._goho_web_dsp_process(
         this.handle, this.outputPointer, count,
       );
+      if (this.timer) dspMs += this.timer() - dspStartedAt;
       if (status !== 0) {
-        for (const channel of channels) channel.fill(0, offset);
-        this.port.postMessage({ type: "error", message: `audio process failed: ${status}` });
-        return true;
+        for (const channel of channels) channel.fill(0);
+        this.processErrors += 1;
+        processFailed = true;
+        break;
       }
       const start = this.outputPointer >>> 2;
       if (channels[0]) {
@@ -122,17 +170,13 @@ class GohoWebDspProcessor extends AudioWorkletProcessor {
         channels[channel].fill(0, offset, offset + count);
       offset += count;
     }
-    if (sampleMetrics) {
-      const budgetMs = frames / sampleRate * 1000;
-      this.port.postMessage({
-        type: "metrics",
-        blockFrames: frames,
-        processTimeMs: performance.now() - startedAt,
-        budgetMs,
-        wasmMemoryBytes: this.module.HEAPU8.buffer.byteLength,
-        activeInstances: 1
-      });
-    }
+    this.metricBlocks.push({
+      frames,
+      dspMs: this.timer ? dspMs : null,
+      workletMs: this.timer ? this.timer() - callbackStartedAt : null,
+      budgetMs: frames / sampleRate * 1000
+    });
+    if (processFailed || this.metricBlocks.length >= kMetricsWindowBlocks) this.reportMetrics();
     return true;
   }
 }

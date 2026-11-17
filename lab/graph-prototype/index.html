@@ -36,10 +36,10 @@
       <section class="audio-panel panel" aria-label="GOHO Web DSP audio runtime">
         <div class="audio-main">
           <div><span class="eyebrow">SOFTWARE DSP</span><strong id="audioState">DSP HANDOFF PENDING</strong><small id="audioDetails">Checking GOHO DSP handoff…</small></div>
-          <div class="audio-actions"><button id="startAudio" class="button button-primary" type="button" disabled>Start Audio</button><button id="stopAudio" class="button button-secondary" type="button" disabled>Stop</button></div>
+          <div class="audio-actions"><button id="startAudio" class="button button-primary" type="button" disabled>Start Audio</button><button id="stopAudio" class="button button-secondary" type="button" disabled>Stop</button><button id="downloadAudioDiagnostics" class="button button-quiet" type="button">Download diagnostics</button></div>
         </div>
         <div class="audio-metrics">
-          <span>Context <b id="audioContextState">Not created</b></span><span>Rate <b id="audioSampleRate">—</b></span><span>Block <b id="audioBlockSize">—</b></span><span>WASM <b id="audioWasmBytes">—</b></span><span>Linear memory <b id="audioMemoryBytes">—</b></span><span>DSP time <b id="audioProcessTime">—</b></span><span>Budget <b id="audioBudget">—</b></span><span>XRuns <b id="audioXruns">—</b></span><span>Instances <b id="audioInstanceCount">—</b></span><span>Output <b>Browser default</b></span>
+          <span>Context <b id="audioContextState">Not created</b></span><span>Rate <b id="audioSampleRate">—</b></span><span>Block <b id="audioBlockSize">—</b></span><span>Quantum range <b id="audioBlockRange">—</b></span><span>WASM <b id="audioWasmBytes">—</b></span><span>Linear memory <b id="audioMemoryBytes">—</b></span><span>Timer <b id="audioTimingSource">—</b></span><span>DSP avg <b id="audioProcessTime">—</b></span><span>p95 / p99 <b id="audioProcessPercentiles">—</b></span><span>DSP max <b id="audioProcessMax">—</b></span><span>Budget <b id="audioBudget">—</b></span><span>DSP errors <b id="audioProcessErrors">—</b></span><span>Contexts <b id="audioInstanceCount">—</b></span><span>Output <b>Browser default</b></span>
         </div>
       </section>
 
@@ -54,7 +54,7 @@
         <aside class="library panel">
           <div class="panel-heading"><span class="eyebrow">MODULES</span><span class="micro">SCHEMA V1</span></div>
           <div id="moduleLibraryList" class="unit-list"><div class="fixed-source"><span class="unit-symbol">∿</span><span><b>OSC</b><small>Loading program module catalog…</small></span><span class="unit-fixed-label">FIXED</span></div></div>
-          <div class="library-note">Catalog metadata comes from the program handoff. Audio remains locked until its verified WASM package is present.</div>
+          <div id="libraryRuntimeNotice" class="library-note">Catalog metadata comes from the program handoff. Checking the verified local audio runtime…</div>
           <div class="library-footer"><span class="signal-dot"></span><span id="libraryStatus">Loading module catalog status…</span></div>
         </aside>
 
