@@ -1,4 +1,4 @@
-import { applyBandMap, buildBandMap, dbToByte } from './spectrum3d/src/bands.js';
+import { applyBandMap, bandCount, buildBandMap, dbToByte } from './spectrum3d/src/bands.js';
 import { OrbitCamera } from './spectrum3d/src/camera.js';
 import { LOOK } from './spectrum3d/src/look.js';
 import { Renderer } from './spectrum3d/src/renderer.js';
@@ -6,8 +6,8 @@ import { Renderer } from './spectrum3d/src/renderer.js';
 const ROW_RATE = 60;
 const HISTORY_SECONDS = 0.5;
 const HISTORY_ROWS = ROW_RATE * HISTORY_SECONDS;
-const SUBDIVISIONS = 1;
-const COLUMNS = (127 - 1) * Math.max(2, SUBDIVISIONS);
+const SUBDIVISIONS = 8;
+const COLUMNS = (127 - 1) * SUBDIVISIONS;
 const STYLE_MAP = { surface: 'sculpt', mesh: 'lattice' };
 const VIEW_MAP = { perspective: 'perspective', front: 'front', top: 'top' };
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
@@ -18,7 +18,7 @@ function makeLook() {
   look.style = 'sculpt';
   look.size.tail = 1;
   look.labels.seconds = HISTORY_SECONDS / 2;
-  look.grid = { ...look.grid, everyFreq: 1, everyTime: 1 };
+  look.grid = { ...look.grid, everyFreq: SUBDIVISIONS, everyTime: 1 };
   return look;
 }
 
@@ -37,8 +37,8 @@ class SpectrumChannelView {
     this.renderer = null;
     this.lastSize = [0, 0];
     this.bandMap = null;
-    this.bands = new Float32Array(127);
-    this.bytes = new Uint8Array(127);
+    this.bands = new Float32Array(bandCount(SUBDIVISIONS));
+    this.bytes = new Uint8Array(bandCount(SUBDIVISIONS));
     this.nextRowAt = 0;
     this.bindInput();
   }

@@ -407,7 +407,6 @@ let audioScopeXytLoad;
 let audioScopeXytFailed = false;
 const audioScopeXytControls = {
   preset: document.querySelector('#audioScopePreset'),
-  style: document.querySelector('#audioScopeXytStyle'),
   x: document.querySelector('#audioScopeXMap'),
   y: document.querySelector('#audioScopeYMap'),
   z: document.querySelector('#audioScopeZMap'),
@@ -2897,7 +2896,7 @@ function audioScopeXytConfig() {
 async function ensureAudioScopeXyt() {
   configureAudioScopeXytControls();
   if (!audioScopeXytLoad) {
-    audioScopeXytLoad = import('./audio-scope-xyt.js?v=0.18.43')
+    audioScopeXytLoad = import('./audio-scope-xyt.js?v=0.18.44')
       .then(({ AudioScopeXyt }) => {
         audioScopeXyt = new AudioScopeXyt(audioScopeXytCanvas);
         audioScopeXyt.setConfig(audioScopeXytConfig());
@@ -2914,7 +2913,7 @@ async function ensureAudioScopeXyt() {
 
 async function ensureAudioScopeWaterfall() {
   if (!audioScopeWaterfallLoad) {
-    audioScopeWaterfallLoad = import('./audio-scope-waterfall.js?v=0.18.43')
+    audioScopeWaterfallLoad = import('./audio-scope-waterfall.js?v=0.18.44')
       .then(({ AudioScopeWaterfall }) => {
         audioScopeWaterfall = new AudioScopeWaterfall(audioScopeWaterfallCanvas, audioScopeWaterfallRightCanvas);
         audioScopeWaterfall.setConfig(audioScopeWaterfallConfig());
@@ -3213,7 +3212,7 @@ function drawTriggeredAudioTrace(samples, context, width, amplitude, trigger) {
 function drawAudioScopeFrame(time) {
   audioScopeFrame = requestAnimationFrame(drawAudioScopeFrame);
   if (audioScopeWindow.hidden || !audioStream || !audioScopeAnalyserLeft || !audioScopeAnalyserRight) return;
-  const frameInterval = audioScopeMode === 'waterfall' ? 1000 / 60 : 1000 / 30;
+  const frameInterval = ['waterfall', 'xyt'].includes(audioScopeMode) ? 1000 / 60 : 1000 / 30;
   if (time - audioScopeLastFrameTime < frameInterval) return;
   audioScopeLastFrameTime = time;
 
@@ -3769,28 +3768,24 @@ function updateAudioScopeXytOutput(key) {
 }
 
 const audioScopeXytPresets = {
-  cone: { x: 'left', y: 'right', z: 'time', symmetry: 'rotation', symmetryCount: '2', depthSpread: '-90', curvature: '8', style: 'surface' },
-  cylinder: { x: 'left', y: 'right', z: 'time', symmetry: 'rotation', symmetryCount: '2', depthSpread: '0', curvature: '0', style: 'surface' },
-  expansion: { x: 'left', y: 'right', z: 'time', symmetry: 'rotation', symmetryCount: '2', depthSpread: '110', curvature: '8', style: 'surface' },
-  tunnel: { x: 'left', y: 'right', z: 'phase', symmetry: 'kaleidoscope', symmetryCount: '4', depthSpread: '-24', curvature: '22', sector: true, style: 'surface' },
-  pencil: { x: 'left', y: 'right', z: 'time', symmetry: 'center', symmetryCount: '2', depthSpread: '6', curvature: '0', decayMode: 'ease-out', style: 'surface' },
-  kaleidoscope: { x: 'oscillator', y: 'left', z: 'right', symmetry: 'kaleidoscope', symmetryCount: '6', depthSpread: '35', curvature: '36', sector: true, style: 'mesh' },
-  volume: { x: 'left', y: 'right', z: 'spectrum', symmetry: 'rotation', symmetryCount: '5', depthSpread: '45', curvature: '18', style: 'surface' },
+  cone: { x: 'left', y: 'right', z: 'time', symmetry: 'rotation', symmetryCount: '2', depthSpread: '-90', curvature: '8' },
+  cylinder: { x: 'left', y: 'right', z: 'time', symmetry: 'rotation', symmetryCount: '2', depthSpread: '0', curvature: '0' },
+  expansion: { x: 'left', y: 'right', z: 'time', symmetry: 'rotation', symmetryCount: '2', depthSpread: '110', curvature: '8' },
+  tunnel: { x: 'left', y: 'right', z: 'phase', symmetry: 'kaleidoscope', symmetryCount: '4', depthSpread: '-24', curvature: '22', sector: true },
+  pencil: { x: 'left', y: 'right', z: 'time', symmetry: 'center', symmetryCount: '2', depthSpread: '6', curvature: '0', decayMode: 'ease-out' },
+  kaleidoscope: { x: 'oscillator', y: 'left', z: 'right', symmetry: 'kaleidoscope', symmetryCount: '6', depthSpread: '35', curvature: '36', sector: true },
+  volume: { x: 'left', y: 'right', z: 'spectrum', symmetry: 'rotation', symmetryCount: '5', depthSpread: '45', curvature: '18' },
 };
 
 function applyAudioScopeXytPreset(name) {
   const preset = audioScopeXytPresets[name];
   if (!preset) return;
   for (const [key, value] of Object.entries(preset)) {
-    if (key === 'style') {
-      audioScopeXytControls.style.value = value;
-      continue;
-    }
     if (key === 'sector') audioScopeXytControls.sector.checked = value;
     else if (audioScopeXytControls[key]) audioScopeXytControls[key].value = String(value);
     updateAudioScopeXytOutput(key);
   }
-  audioScopeXyt?.setConfig({ ...audioScopeXytConfig(), style: preset.style || 'surface' });
+  audioScopeXyt?.setConfig(audioScopeXytConfig());
 }
 
 configureAudioScopeXytControls();
