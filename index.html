@@ -10,7 +10,7 @@
     <title>All about noise</title>
     <link rel="icon" type="image/svg+xml" href="./assets/images/goho-cat-red.svg?v=2" />
     <link rel="apple-touch-icon" href="./assets/images/goho-cat.png" />
-    <link rel="stylesheet" href="./styles.css?v=0.17.32" />
+    <link rel="stylesheet" href="./styles.css?v=0.17.33" />
     <link rel="stylesheet" href="./panel-layout.css?v=3" />
     <link rel="stylesheet" href="./community/cat-clash.css?v=2" />
     <script type="importmap">
@@ -448,6 +448,8 @@
                 <label><span>Y</span><select id="audioScopeYMap"></select></label>
                 <label><span>Z</span><select id="audioScopeZMap"></select></label>
               </div>
+              <details class="audio-scope-xyt-advanced">
+                <summary>PARAMETERS</summary>
               <div class="audio-scope-setting-row">
                 <label><span>SYMMETRY</span><select id="audioScopeSymmetry"><option value="rotation">ROTATION</option><option value="center">CENTRAL</option><option value="mirror">AXIS MIRROR</option><option value="kaleidoscope">KALEIDOSCOPE</option><option value="tile">TILE</option></select></label>
                 <label><span>ORDER</span><select id="audioScopeSymmetryCount"><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option></select></label>
@@ -469,6 +471,7 @@
                 <label class="audio-scope-check"><input id="audioScopeSector" type="checkbox" /><span>SECTOR</span></label>
                 <label class="audio-scope-check"><input id="audioScopeSpatial" type="checkbox" checked /><span>3D LINK</span></label>
               </div>
+              </details>
             </div>
           </div>
           <div class="audio-scope-render-surface audio-scope-waterfall-pair is-single">
@@ -572,7 +575,7 @@
         </div>
       </div>
     </section>
-    <script src="./app.js?v=0.18.44" type="module"></script>
+    <script src="./app.js?v=0.18.45" type="module"></script>
     <script src="./chat.js?v=3" type="module"></script>
     <script src="./panel-layout.js?v=3" type="module"></script>
     <script src="./games-overlay.js?v=1" type="module"></script>

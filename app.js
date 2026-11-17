@@ -2896,7 +2896,7 @@ function audioScopeXytConfig() {
 async function ensureAudioScopeXyt() {
   configureAudioScopeXytControls();
   if (!audioScopeXytLoad) {
-    audioScopeXytLoad = import('./audio-scope-xyt.js?v=0.18.44')
+    audioScopeXytLoad = import('./audio-scope-xyt.js?v=0.18.45')
       .then(({ AudioScopeXyt }) => {
         audioScopeXyt = new AudioScopeXyt(audioScopeXytCanvas);
         audioScopeXyt.setConfig(audioScopeXytConfig());
@@ -2913,7 +2913,7 @@ async function ensureAudioScopeXyt() {
 
 async function ensureAudioScopeWaterfall() {
   if (!audioScopeWaterfallLoad) {
-    audioScopeWaterfallLoad = import('./audio-scope-waterfall.js?v=0.18.44')
+    audioScopeWaterfallLoad = import('./audio-scope-waterfall.js?v=0.18.45')
       .then(({ AudioScopeWaterfall }) => {
         audioScopeWaterfall = new AudioScopeWaterfall(audioScopeWaterfallCanvas, audioScopeWaterfallRightCanvas);
         audioScopeWaterfall.setConfig(audioScopeWaterfallConfig());
@@ -3149,29 +3149,6 @@ function drawAudioScopeIdle(message = 'WAITING FOR INPUT') {
     return;
   }
 
-  if (audioScopeMode === 'xyt') {
-    if (audioScopeXytFailed) return;
-    audioScopeAnalyserLeft.getFloatFrequencyData(audioScopeFrequencyLeft);
-    audioScopeAnalyserRight.getFloatFrequencyData(audioScopeFrequencyRight);
-    if (audioScopeAnalyserAux && audioScopeDataAux) audioScopeAnalyserAux.getFloatTimeDomainData(audioScopeDataAux);
-    const rendererConfig = {
-      left: audioScopeDataLeft,
-      right: audioScopeDataRight,
-      frequencyLeft: audioScopeFrequencyLeft,
-      frequencyRight: audioScopeFrequencyRight,
-      aux: audioScopeDataAux,
-      time: time / 1000,
-      config: { ...audioScopeXytConfig(), mono: String(audioScopeInputMode).startsWith('MONO'), gain: audioScopeDisplayGain },
-    };
-    const drawXyt = (renderer) => renderer.render(rendererConfig);
-    if (audioScopeXyt) drawXyt(audioScopeXyt);
-    else ensureAudioScopeXyt().then(drawXyt).catch((error) => {
-      audioScopeXytFailed = true;
-      audioScopeState.textContent = 'XYT UNAVAILABLE';
-      console.warn('USB Audio XYT renderer could not start:', error);
-    });
-    return;
-  }
   const surface = audioScopeCanvasContext();
   if (!surface) return;
   const { context, width, height } = surface;
@@ -3242,6 +3219,32 @@ function drawAudioScopeFrame(time) {
       audioScopeState.textContent = 'WATERFALL UNAVAILABLE';
       console.warn('USB Audio waterfall could not start:', error);
     });
+    return;
+  }
+
+  if (audioScopeMode === 'xyt') {
+    if (audioScopeXytFailed) return;
+    audioScopeAnalyserLeft.getFloatFrequencyData(audioScopeFrequencyLeft);
+    audioScopeAnalyserRight.getFloatFrequencyData(audioScopeFrequencyRight);
+    if (audioScopeAnalyserAux && audioScopeDataAux) audioScopeAnalyserAux.getFloatTimeDomainData(audioScopeDataAux);
+    const rendererConfig = {
+      left: audioScopeDataLeft,
+      right: audioScopeDataRight,
+      frequencyLeft: audioScopeFrequencyLeft,
+      frequencyRight: audioScopeFrequencyRight,
+      aux: audioScopeDataAux,
+      time: time / 1000,
+      config: { ...audioScopeXytConfig(), mono: String(audioScopeInputMode).startsWith('MONO'), gain: audioScopeDisplayGain },
+    };
+    const drawXyt = (renderer) => renderer.render(rendererConfig);
+    const showXytError = (error) => {
+      audioScopeXytFailed = true;
+      audioScopeState.textContent = `XYT ERROR · ${error.message || error}`;
+      console.error('USB Audio XYT renderer failed:', error);
+    };
+    if (audioScopeXyt) {
+      try { drawXyt(audioScopeXyt); } catch (error) { showXytError(error); }
+    } else ensureAudioScopeXyt().then(drawXyt).catch(showXytError);
     return;
   }
 
