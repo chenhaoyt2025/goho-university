@@ -21,7 +21,7 @@ import { createWebPatch, parseWebPatch, restoreDraftFromWebPatch } from "./web-p
 import { GraphProtocolClient, WebUSBTransport } from "./webusb-client.mjs";
 import { loadGohoModuleCatalog } from "./catalog-loader.mjs";
 
-const appVersion = new URL(import.meta.url).searchParams.get("v") || "goho-online-004";
+const appVersion = new URL(import.meta.url).searchParams.get("v") || "goho-web-online-005";
 const audioHostUrl = new URL("./audio/audio-host.mjs", import.meta.url);
 audioHostUrl.searchParams.set("v", appVersion);
 const { AudioHandoffPendingError, GohoAudioHost, inspectAudioHandoff } = await import(audioHostUrl.href);
@@ -51,7 +51,10 @@ let audioHandoff = { ready: false, reason: "Checking GOHO DSP handoff…" };
 let moduleCatalogStatus = { ready: false, reason: "Checking program-team module catalog…" };
 let latestAudioStatus = { state: "stopped" };
 const audioDiagnosticEvents = [];
-const audioHost = new GohoAudioHost({ onStatus: renderAudioStatus });
+const audioHost = new GohoAudioHost({
+  onStatus: renderAudioStatus,
+  onDiagnostic: (event) => recordAudioDiagnosticEvent(event.eventName || "audio-diagnostic", event.message || "", event)
+});
 const undoStack = [];
 const redoStack = [];
 let lastDraftSnapshot = JSON.stringify(draft);
@@ -355,18 +358,35 @@ function renderIdentity() {
 
 function renderAudioStatus(status) {
   const previousErrors = latestAudioStatus.processErrors || 0;
-  if (status.state === "running" && latestAudioStatus.state === "incompatible"
-    && latestAudioStatus.previousGraphActive && status.graphApplied !== true) {
-    status = { ...status, state: "incompatible", reason: latestAudioStatus.reason, previousGraphActive: true };
+  const graphActivationConfirmed = status.graphApplied === true
+    && status.graphApplyOutcome === "activated"
+    && status.graphApplyRequestId != null
+    && (latestAudioStatus.graphApplyOutcome !== "activated"
+      || latestAudioStatus.graphApplyRequestId !== status.graphApplyRequestId);
+  const parameterActivationConfirmed = status.parameterApplied === true
+    && status.parameterApplyPhase === "block-edge"
+    && status.parameterApplyRequestId != null
+    && latestAudioStatus.lastAppliedParameterRequestId !== status.parameterApplyRequestId;
+  if (status.state === "running" && latestAudioStatus.state === "incompatible" && !graphActivationConfirmed) {
+    status = { ...status, state: "incompatible", reason: latestAudioStatus.reason, previousGraphActive: latestAudioStatus.previousGraphActive };
+  }
+  if (status.state === "running" && latestAudioStatus.state === "error"
+    && !graphActivationConfirmed && !parameterActivationConfirmed) {
+    status = { ...status, state: "error", reason: latestAudioStatus.reason, message: latestAudioStatus.message, code: latestAudioStatus.code, phase: latestAudioStatus.phase };
   }
   if (status.state === "starting") latestAudioStatus = { state: "starting", contextState: "starting", ...status };
   else if (status.state === "stopped") latestAudioStatus = { state: "stopped", contextState: "closed", ...status };
   else latestAudioStatus = { ...latestAudioStatus, ...status };
-  if (status.graphApplied === true) {
+  if (graphActivationConfirmed) {
     latestAudioStatus.graphUpdatePending = false;
-    for (const key of ["reason", "message", "previousGraphActive", "requestId", "requestType", "phase", "code", "status", "stack", "remoteWorkletStack"]) {
+    for (const key of ["reason", "message", "previousGraphActive", "requestId", "requestType", "phase", "code", "status", "stack", "remoteWorkletStack", "lastGraphApplyError"]) {
       delete latestAudioStatus[key];
     }
+  } else if (parameterActivationConfirmed && latestAudioStatus.state !== "incompatible") {
+    for (const key of ["reason", "message", "requestId", "requestType", "phase", "code", "status", "stack", "remoteWorkletStack"]) {
+      delete latestAudioStatus[key];
+    }
+    latestAudioStatus.state = "running";
   }
   if (status.state === "incompatible") latestAudioStatus.graphUpdatePending = false;
   if (status.state === "error" || status.state === "incompatible") {
@@ -397,7 +417,14 @@ function renderAudioStatus(status) {
   for (const [selector, value] of Object.entries(metrics)) $(selector).textContent = String(value);
   if (current.state === "running") {
     $("#audioState").textContent = `RUNNING · ${current.sampleRate || "AudioContext"} Hz`;
-    $("#audioDetails").textContent = `${audioHandoff.localTest ? "LOCAL TEST BUILD · " : ""}${current.graphUpdatePending ? "Applying graph update…" : current.graphApplied ? "Graph update applied · " : ""}GOHO WASM runtime · browser output · block: ${current.blockFrames ?? "waiting for first render"}`;
+    const graphState = current.graphUpdatePending
+      ? `Graph pending · request ${current.pendingGraphRequestId ?? "?"}`
+      : current.graphApplied
+        ? `Graph active · gen ${current.graphGeneration ?? "?"} · request ${current.lastAppliedGraphRequestId ?? "?"}`
+        : "Graph status unavailable";
+    const frameState = current.lastRenderFrames ?? current.blockFrames ?? "waiting for callback";
+    const metricState = current.metricsAvailability || (current.windowBlocks ? "available" : "waiting for first 256-block metrics window");
+    $("#audioDetails").textContent = `${audioHandoff.localTest ? "LOCAL TEST BUILD · " : ""}${graphState} · render callbacks ${current.renderBlockCount ?? 0} · frame ${frameState} · metrics ${metricState}`;
     $("#startAudio").disabled = true;
     $("#stopAudio").disabled = false;
   } else if (current.state === "stopped") {
@@ -488,17 +515,27 @@ function showToast(message) {
 function recordAudioDiagnosticEvent(state, message, details = {}) {
   const { requestId, requestType, phase, code, status, retryable, stack, remoteWorkletStack } = details;
   audioDiagnosticEvents.push({
-    at: new Date().toISOString(), state, message,
+    at: details.at || new Date().toISOString(), state, event_name: details.eventName || null, message,
     request_id: requestId ?? null,
     request_type: requestType ?? null,
     phase: phase ?? null,
     code: code ?? null,
     status: status ?? null,
     retryable: retryable ?? false,
+    result: details.result ?? null,
+    activated: details.activated ?? null,
+    graph_generation: details.graphGeneration ?? null,
+    render_block_count: details.renderBlockCount ?? null,
+    successful_process_block_count: details.successfulProcessBlockCount ?? null,
+    last_render_frames: details.lastRenderFrames ?? null,
+    pending_graph_request_id: details.pendingGraphRequestId ?? null,
+    last_applied_graph_request_id: details.lastAppliedGraphRequestId ?? null,
+    graph_apply_outcome: details.graphApplyOutcome ?? null,
+    wasm_memory_bytes: details.wasmMemoryBytes ?? null,
     stack: stack || null,
     remote_worklet_stack: remoteWorkletStack || null
   });
-  if (audioDiagnosticEvents.length > 20) audioDiagnosticEvents.shift();
+  if (audioDiagnosticEvents.length > 300) audioDiagnosticEvents.shift();
 }
 
 window.addEventListener("error", (event) => recordAudioDiagnosticEvent("javascript-error", event.message || "Uncaught page error"));

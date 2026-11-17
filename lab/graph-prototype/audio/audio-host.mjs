@@ -103,25 +103,63 @@ export async function inspectAudioHandoff({ fetchImpl = fetch, manifestUrl = GOH
 }
 
 export class GohoAudioHost {
-  constructor({ onStatus = () => {} } = {}) {
+  constructor({ onStatus = () => {}, onDiagnostic = () => {} } = {}) {
     this.onStatus = onStatus;
+    this.onDiagnostic = onDiagnostic;
     this.context = null;
     this.runtime = null;
     this.started = false;
     this.localTest = false;
+    this.statusSnapshot = { state: "stopped", contextState: "not created" };
+    this.contextStateListener = null;
+  }
+
+  publishStatus(update, { reset = false } = {}) {
+    if (reset) this.statusSnapshot = {};
+    this.statusSnapshot = { ...this.statusSnapshot, ...update };
+    this.onStatus({ ...this.statusSnapshot });
+    return { ...this.statusSnapshot };
+  }
+
+  diagnostic(eventName, details = {}) {
+    try {
+      this.onDiagnostic({
+        eventName,
+        at: new Date().toISOString(),
+        result: "observed",
+        ...details
+      });
+    } catch { /* Diagnostics must not interfere with audio lifecycle. */ }
+  }
+
+  getStatus() {
+    return { ...this.statusSnapshot };
   }
 
   async start({ patch } = {}) {
     if (this.started) return { sampleRate: this.context?.sampleRate };
-    this.onStatus({ state: "starting" });
+    this.publishStatus({ state: "starting", contextState: "creating" }, { reset: true });
     try {
       if (!globalThis.AudioContext || !globalThis.WebAssembly || !globalThis.isSecureContext) {
         throw new Error("AudioWorklet and WebAssembly require a supported browser in a secure context.");
       }
       // Construct and resume synchronously from the Start Audio click before any network await.
-      this.context = new AudioContext({ latencyHint: "interactive" });
+      this.context = new AudioContext({ latencyHint: "interactive", sampleRate: 48000 });
       const context = this.context;
+      this.diagnostic("audio-context-created", { phase: "construct-context", result: "ok", sampleRate: context.sampleRate, state: context.state });
+      this.publishStatus({ contextState: context.state, sampleRate: context.sampleRate });
+      if (context.sampleRate !== 48000) {
+        throw new Error(`GOHO Graph Apply activation confirmation requires a 48000 Hz AudioContext; browser created ${context.sampleRate} Hz.`);
+      }
+      this.contextStateListener = () => {
+        if (this.context !== context) return;
+        this.diagnostic("audio-context-state-change", { phase: "context-state", result: "observed", state: context.state });
+        this.publishStatus({ contextState: context.state });
+      };
+      context.addEventListener?.("statechange", this.contextStateListener);
       await context.resume();
+      this.diagnostic("audio-context-resumed", { phase: "resume", result: "ok", sampleRate: context.sampleRate, state: context.state });
+      this.publishStatus({ contextState: context.state, sampleRate: context.sampleRate });
       if (context.state !== "running") throw new Error(`AudioContext did not start from the user gesture (state: ${context.state}).`);
       const status = await inspectAudioHandoff();
       if (!status.ready) {
@@ -150,17 +188,53 @@ export class GohoAudioHost {
         patch,
         onMetrics: (metrics) => {
           if (this.context !== context || context.state === "closed") return;
-          this.onStatus({ state: metrics.state || "running", sampleRate: context.sampleRate, localTest: this.localTest, ...metrics });
-        }
+          this.publishStatus({ ...metrics, state: metrics.state || (this.started ? "running" : "starting"), sampleRate: context.sampleRate, contextState: context.state, localTest: this.localTest });
+        },
+        onDiagnostic: (event) => this.diagnostic(event.eventName || "audio-diagnostic", event)
       });
       if (!this.runtime?.node || typeof this.runtime.dispose !== "function") throw new Error("GOHO Web DSP adapter returned an invalid AudioWorklet runtime.");
       if (typeof this.runtime.activateOutput === "function") this.runtime.activateOutput();
       else this.runtime.node.connect(context.destination);
+      this.diagnostic("audio-output-active", {
+        phase: "connect-output",
+        result: "ok",
+        sampleRate: context.sampleRate,
+        graphApplyRequestId: this.runtime.initialGraphAck?.requestId ?? null,
+        graphGeneration: this.runtime.initialGraphAck?.graphGeneration ?? null
+      });
       if (context.state !== "running") await context.resume();
       if (context.state !== "running") throw new Error(`AudioContext did not enter running state (state: ${context.state}).`);
       this.started = true;
-      this.onStatus({ state: "running", sampleRate: context.sampleRate, blockFrames: null, wasmBytes: wasm.bytes.byteLength, wasmMemoryBytes: null, activeInstances: 1, buildCommit, localTest: this.localTest });
-      return { sampleRate: context.sampleRate };
+      const initialAck = this.runtime.initialGraphAck || {};
+      this.publishStatus({
+        state: "running",
+        contextState: context.state,
+        sampleRate: context.sampleRate,
+        wasmBytes: wasm.bytes.byteLength,
+        wasmMemoryBytes: initialAck.wasmMemoryBytes ?? this.statusSnapshot.wasmMemoryBytes ?? null,
+        activeInstances: 1,
+        buildCommit,
+        localTest: this.localTest,
+        graphApplied: true,
+        graphRequestAccepted: true,
+        graphUpdatePending: false,
+        graphApplyOutcome: "activated",
+        graphApplyRequestId: initialAck.requestId,
+        graphApplyStatus: 0,
+        graphApplyPhase: "block-edge",
+        graphActivationEvidence: initialAck.activationEvidence,
+        activated: true,
+        graphGeneration: initialAck.graphGeneration,
+        renderBlockCount: initialAck.renderBlockCount,
+        successfulProcessBlockCount: initialAck.successfulProcessBlockCount,
+        lastRenderFrames: initialAck.lastRenderFrames,
+        pendingGraphRequestId: null,
+        lastAppliedGraphRequestId: initialAck.lastAppliedGraphRequestId,
+        lastGraphApplyError: null,
+        audioMetricsAvailable: initialAck.audioMetricsAvailable === true,
+        metricsAvailability: initialAck.audioMetricsAvailable ? "available" : "waiting for first 256-block metrics window"
+      });
+      return { sampleRate: context.sampleRate, initialGraphAck: { ...initialAck } };
     } catch (error) {
       const pending = error instanceof AudioHandoffPendingError;
       try { await this.stop(); } catch { /* Preserve the initialization failure. */ }
@@ -176,7 +250,7 @@ export class GohoAudioHost {
         stack: error.stack || null,
         remoteWorkletStack: error.remoteStack || null
       };
-      this.onStatus(details);
+      this.publishStatus({ contextState: "closed", ...details });
       throw error;
     }
   }
@@ -196,7 +270,10 @@ export class GohoAudioHost {
     try { await runtime?.dispose?.(); }
     catch (error) { stopError = error; }
     finally { if (context && context.state !== "closed") await context.close(); }
-    this.onStatus({
+    if (context && this.contextStateListener) context.removeEventListener?.("statechange", this.contextStateListener);
+    this.contextStateListener = null;
+    this.diagnostic("audio-runtime-stopped", { phase: "dispose", result: stopError ? "error" : "ok", code: stopError?.code || null, message: stopError?.message || null });
+    this.publishStatus({
       state: "stopped",
       contextState: "closed",
       sampleRate: null,
@@ -217,8 +294,24 @@ export class GohoAudioHost {
       wasmBytes: null,
       wasmMemoryBytes: null,
       activeInstances: 0,
-      graphUpdatePending: false
-    });
+      graphApplied: false,
+      graphRequestAccepted: false,
+      graphUpdatePending: false,
+      graphApplyOutcome: "idle",
+      graphApplyRequestId: null,
+      graphApplyPhase: null,
+      graphActivationEvidence: null,
+      activated: false,
+      graphGeneration: 0,
+      renderBlockCount: 0,
+      successfulProcessBlockCount: 0,
+      lastRenderFrames: null,
+      pendingGraphRequestId: null,
+      lastAppliedGraphRequestId: null,
+      lastGraphApplyError: null,
+      audioMetricsAvailable: false,
+      metricsAvailability: "unavailable"
+    }, { reset: true });
     if (stopError) throw stopError;
   }
 }

@@ -33,6 +33,14 @@ class GohoWebDspProcessor extends AudioWorkletProcessor {
     this.disposed = false;
     this.fatalProcessError = false;
     this.pendingConfirmations = [];
+    this.pendingGraphRequestId = null;
+    this.lastAppliedGraphRequestId = null;
+    this.lastGraphApplyError = null;
+    this.graphGeneration = 0;
+    this.renderBlockCount = 0;
+    this.successfulProcessBlockCount = 0;
+    this.lastRenderFrames = null;
+    this.lastReportedRenderBlockCount = 0;
     this.activeRequestIds = new Set();
     this.repliedRequestIds = new Set();
     this.metricBlocks = [];
@@ -78,8 +86,46 @@ class GohoWebDspProcessor extends AudioWorkletProcessor {
       code,
       status,
       retryable,
+      graphAccepted: request?.type === "apply-graph" && this.pendingGraphRequestId === request?.requestId,
+      lastGraphApplyError: request?.type === "apply-graph" ? this.lastGraphApplyError : null,
       message: details.message,
       stack: details.stack
+    });
+  }
+
+  emitDiagnostic(eventName, details = {}) {
+    this.port.postMessage({
+      type: "diagnostic-event",
+      eventName,
+      requestId: Number.isSafeInteger(details.requestId) ? details.requestId : null,
+      requestType: details.requestType || null,
+      result: details.result || "observed",
+      ...details
+    });
+  }
+
+  recordGraphApplyError(message, phase, error, code, status = null) {
+    const details = errorFields(error);
+    this.lastGraphApplyError = {
+      requestId: message.requestId,
+      requestType: message.type,
+      phase,
+      code,
+      status,
+      graphAccepted: this.pendingGraphRequestId === message.requestId,
+      message: details.message
+    };
+    if (this.pendingGraphRequestId === message.requestId) this.pendingGraphRequestId = null;
+    this.emitDiagnostic("graph-apply-failed", {
+      requestId: message.requestId,
+      requestType: message.type,
+      phase,
+      result: "error",
+      code,
+      status,
+      message: details.message,
+      renderBlockCount: this.renderBlockCount,
+      graphGeneration: this.graphGeneration
     });
   }
 
@@ -112,6 +158,15 @@ class GohoWebDspProcessor extends AudioWorkletProcessor {
       processErrors: this.processErrors,
       wasmMemoryBytes: this.module?.HEAPU8?.buffer?.byteLength ?? null,
       activeInstances: this.ready ? 1 : 0,
+      audioMetricsAvailable: blocks.length >= kMetricsWindowBlocks,
+      metricsAvailability: blocks.length >= kMetricsWindowBlocks ? "available" : "waiting for 256-block window",
+      renderBlockCount: this.renderBlockCount,
+      successfulProcessBlockCount: this.successfulProcessBlockCount,
+      lastRenderFrames: this.lastRenderFrames,
+      graphGeneration: this.graphGeneration,
+      pendingGraphRequestId: this.pendingGraphRequestId,
+      lastAppliedGraphRequestId: this.lastAppliedGraphRequestId,
+      lastGraphApplyError: this.lastGraphApplyError,
       ...extra
     });
     this.metricBlocks = [];
@@ -148,6 +203,9 @@ class GohoWebDspProcessor extends AudioWorkletProcessor {
       else if (message.type === "set-parameter") this.setParameter(message);
       else this.replyError(message, "dispatch", new Error(`Unsupported AudioWorklet request: ${message.type}`), "GOHO_UNSUPPORTED_REQUEST");
     } catch (error) {
+      if (message.type === "apply-graph") {
+        this.recordGraphApplyError(message, error?.phase || phase, error, error?.code || "GOHO_WORKLET_ERROR");
+      }
       this.replyError(message, error?.phase || phase, error, error?.code || "GOHO_WORKLET_ERROR");
     }
   }
@@ -162,6 +220,21 @@ class GohoWebDspProcessor extends AudioWorkletProcessor {
       if (message.buildCommit && message.buildCommit !== BUILD_COMMIT) {
         throw new Error(`GOHO runtime version mismatch: expected ${message.buildCommit}, loaded ${BUILD_COMMIT}.`);
       }
+      if (sampleRate !== 48000) {
+        const error = new Error(`GOHO Graph Apply block-edge confirmation requires a 48000 Hz AudioWorklet; got ${sampleRate} Hz.`);
+        error.code = "GOHO_UNSUPPORTED_SAMPLE_RATE";
+        error.phase = "verify-sample-rate";
+        throw error;
+      }
+      this.emitDiagnostic("wasm-initialize-started", {
+        requestId: Number.isSafeInteger(message.requestId) ? message.requestId : 0,
+        requestType: "initialize",
+        phase: "instantiate-wasm",
+        result: "started",
+        buildCommit: BUILD_COMMIT,
+        wasmBytes: message.wasmBytes.byteLength,
+        sampleRate
+      });
       this.module = await createGohoWebDsp({ wasmBinary: new Uint8Array(message.wasmBytes) });
       this.handle = this.module._goho_web_dsp_create(sampleRate);
       const outputPointer = this.module._malloc(kWasmChunkFrames * 2 * Float32Array.BYTES_PER_ELEMENT);
@@ -174,6 +247,14 @@ class GohoWebDspProcessor extends AudioWorkletProcessor {
       }
       this.outputPointer = outputPointer;
       this.ready = true;
+      this.emitDiagnostic("wasm-initialized", {
+        requestId: Number.isSafeInteger(message.requestId) ? message.requestId : 0,
+        requestType: "initialize",
+        result: "ok",
+        abiVersion: this.module._goho_web_dsp_abi_version(),
+        buildCommit: BUILD_COMMIT,
+        wasmMemoryBytes: this.module.HEAPU8.buffer.byteLength
+      });
       this.postReply({
         type: "ready",
         requestId: Number.isSafeInteger(message.requestId) ? message.requestId : 0,
@@ -183,7 +264,7 @@ class GohoWebDspProcessor extends AudioWorkletProcessor {
         buildCommit: BUILD_COMMIT
       });
     } catch (error) {
-      this.replyError(message, "initialize", error, "GOHO_WASM_INITIALIZE_FAILED");
+      this.replyError(message, error?.phase || "initialize", error, error?.code || "GOHO_WASM_INITIALIZE_FAILED");
     }
   }
 
@@ -235,11 +316,22 @@ class GohoWebDspProcessor extends AudioWorkletProcessor {
     }
     if (status !== 0) {
       const error = new Error(`GOHO Graph Apply returned ABI status ${status}.`);
+      this.recordGraphApplyError(message, "apply-graph", error, status === -4 ? "GOHO_DSP_BUSY" : "GOHO_DSP_ABI_STATUS", status);
       this.replyError(message, "apply-graph", error, status === -4 ? "GOHO_DSP_BUSY" : "GOHO_DSP_ABI_STATUS", status, status === -4);
       return;
     }
     this.pendingConfirmations.push({ requestId: message.requestId, type: "graph-applied", requestType: message.type, phase: "block-edge" });
     this.activeRequestIds.add(message.requestId);
+    this.pendingGraphRequestId = message.requestId;
+    this.emitDiagnostic("graph-request-accepted", {
+      requestId: message.requestId, requestType: message.type, phase: "abi-stage", result: "accepted", status: 0,
+      pendingGraphRequestId: this.pendingGraphRequestId, graphGeneration: this.graphGeneration,
+      renderBlockCount: this.renderBlockCount
+    });
+    this.emitDiagnostic("graph-pending", {
+      requestId: message.requestId, requestType: message.type, phase: "block-edge", result: "pending",
+      pendingGraphRequestId: this.pendingGraphRequestId, graphGeneration: this.graphGeneration
+    });
   }
 
   setParameter(message) {
@@ -285,7 +377,53 @@ class GohoWebDspProcessor extends AudioWorkletProcessor {
 
   completePendingConfirmations() {
     for (const confirmation of this.pendingConfirmations.splice(0)) {
-      this.postReply({ ...confirmation, status: 0 });
+      if (confirmation.type === "graph-applied") {
+        this.graphGeneration += 1;
+        this.lastAppliedGraphRequestId = confirmation.requestId;
+        this.pendingGraphRequestId = null;
+        this.lastGraphApplyError = null;
+        this.emitDiagnostic("graph-activated", {
+          requestId: confirmation.requestId,
+          requestType: confirmation.requestType,
+          phase: "block-edge",
+          result: "activated",
+          status: 0,
+          activated: true,
+          graphGeneration: this.graphGeneration,
+          renderBlockCount: this.renderBlockCount,
+          successfulProcessBlockCount: this.successfulProcessBlockCount,
+          lastRenderFrames: this.lastRenderFrames,
+          sampleRate,
+          activationEvidence: "wasm-process-returned-0-at-48000hz",
+          audioMetricsAvailable: this.metricBlocks.length >= kMetricsWindowBlocks,
+          lastAppliedGraphRequestId: this.lastAppliedGraphRequestId
+        });
+      }
+      const reply = {
+        ...confirmation,
+        status: 0,
+        activated: true,
+        graphGeneration: this.graphGeneration,
+        renderBlockCount: this.renderBlockCount,
+        successfulProcessBlockCount: this.successfulProcessBlockCount,
+        lastRenderFrames: this.lastRenderFrames,
+        sampleRate,
+        activationEvidence: "wasm-process-returned-0-at-48000hz",
+        audioMetricsAvailable: this.metricBlocks.length >= kMetricsWindowBlocks,
+        pendingGraphRequestId: this.pendingGraphRequestId,
+        lastAppliedGraphRequestId: this.lastAppliedGraphRequestId,
+        wasmMemoryBytes: this.module?.HEAPU8?.buffer?.byteLength ?? null
+      };
+      this.emitDiagnostic("graph-apply-ack-sent", {
+        requestId: confirmation.requestId,
+        requestType: confirmation.requestType,
+        phase: "block-edge",
+        result: "sent",
+        status: 0,
+        graphGeneration: this.graphGeneration,
+        renderBlockCount: this.renderBlockCount
+      });
+      this.postReply(reply);
     }
   }
 
@@ -293,6 +431,9 @@ class GohoWebDspProcessor extends AudioWorkletProcessor {
     const details = errorFields(error);
     for (const pending of this.pendingConfirmations.splice(0)) {
       this.activeRequestIds.delete(pending.requestId);
+      if (pending.type === "graph-applied") {
+        this.recordGraphApplyError({ requestId: pending.requestId, type: pending.requestType }, "process-block", error, code, status);
+      }
       this.postReply({
         type: "error",
         requestId: pending.requestId,
@@ -301,6 +442,8 @@ class GohoWebDspProcessor extends AudioWorkletProcessor {
         code,
         status,
         retryable: status === -4,
+        graphAccepted: pending.type === "graph-applied",
+        lastGraphApplyError: pending.type === "graph-applied" ? this.lastGraphApplyError : null,
         message: details.message,
         stack: details.stack
       });
@@ -343,7 +486,16 @@ class GohoWebDspProcessor extends AudioWorkletProcessor {
       requestType: message?.type || "process",
       phase: "process-block",
       processErrors: this.processErrors,
+      renderBlockCount: this.renderBlockCount,
+      successfulProcessBlockCount: this.successfulProcessBlockCount,
+      lastRenderFrames: this.lastRenderFrames,
+      graphGeneration: this.graphGeneration,
+      pendingGraphRequestId: this.pendingGraphRequestId,
+      lastAppliedGraphRequestId: this.lastAppliedGraphRequestId,
+      lastGraphApplyError: this.lastGraphApplyError,
       activeInstances: this.ready ? 1 : 0,
+      audioMetricsAvailable: false,
+      metricsAvailability: "unavailable after process error",
       wasmMemoryBytes: this.module?.HEAPU8?.buffer?.byteLength ?? null
     });
   }
@@ -352,6 +504,26 @@ class GohoWebDspProcessor extends AudioWorkletProcessor {
     if (this.disposed) return false;
     const channels = outputs[0] || [];
     const silence = () => { for (const channel of channels) channel.fill(0); };
+    const frames = channels.length > 0 ? channels[0].length : 0;
+    if (frames <= 0) return true;
+    if (this.ready) {
+      this.renderBlockCount += 1;
+      this.lastRenderFrames = frames;
+      if (this.renderBlockCount === 1 || this.renderBlockCount - this.lastReportedRenderBlockCount >= 512) {
+        this.lastReportedRenderBlockCount = this.renderBlockCount;
+        this.emitDiagnostic("audio-process-callback", {
+          requestId: this.pendingGraphRequestId,
+          requestType: this.pendingGraphRequestId == null ? "render" : "apply-graph",
+          phase: "process",
+          result: "observed",
+          renderBlockCount: this.renderBlockCount,
+          lastRenderFrames: frames,
+          graphGeneration: this.graphGeneration,
+          pendingGraphRequestId: this.pendingGraphRequestId,
+          lastAppliedGraphRequestId: this.lastAppliedGraphRequestId
+        });
+      }
+    }
     if (!this.ready || this.fatalProcessError) {
       silence();
       return true;
@@ -360,8 +532,6 @@ class GohoWebDspProcessor extends AudioWorkletProcessor {
     const callbackStartedAt = this.timer?.() ?? 0;
     let dspMs = 0;
     let offset = 0;
-    const frames = channels.length > 0 ? channels[0].length : 0;
-    if (frames <= 0) return true;
     try {
       while (offset < frames) {
         const count = Math.min(kWasmChunkFrames, frames - offset);
@@ -387,6 +557,7 @@ class GohoWebDspProcessor extends AudioWorkletProcessor {
         for (let channel = 2; channel < channels.length; channel++) channels[channel].fill(0, offset, offset + count);
         offset += count;
       }
+      this.successfulProcessBlockCount += 1;
       this.completePendingConfirmations();
       this.metricBlocks.push({
         frames,

@@ -87,8 +87,10 @@ test("GOHO WASM renders audio and applies real graph and parameter changes throu
       const id = requestId++;
       const ack = responseFor(processor.port, (message) => message.type === "graph-applied" && message.requestId === id);
       processor.port.onmessage({ data: { type: "apply-graph", requestId: id, json: JSON.stringify(graph) } });
+      assert.equal(processor.port.messages.some((message) => message.type === "graph-applied" && message.requestId === id), false,
+        "ABI acceptance is not a Graph activation acknowledgment");
       renderBlock(); // Graph Apply is acknowledged only after GOHO processes a block edge.
-      return { graph, ack: await ack };
+      return { graph, requestId: id, ack: await ack };
     }
     async function setParameter(nodeId, parameterId, value) {
       const id = requestId++;
@@ -99,7 +101,21 @@ test("GOHO WASM renders audio and applies real graph and parameter changes throu
     }
 
     let draft = createDefaultDraft();
-    assert.equal((await applyGraph(draft)).ack.status, 0);
+    const initialGraph = await applyGraph(draft);
+    assert.equal(initialGraph.ack.status, 0);
+    assert.equal(initialGraph.ack.phase, "block-edge");
+    assert.equal(initialGraph.ack.activated, true);
+    assert.equal(initialGraph.ack.requestId, initialGraph.requestId);
+    assert.equal(initialGraph.ack.lastAppliedGraphRequestId, initialGraph.requestId);
+    assert.equal(initialGraph.ack.sampleRate, 48000);
+    assert.equal(initialGraph.ack.activationEvidence, "wasm-process-returned-0-at-48000hz");
+    assert.equal(initialGraph.ack.pendingGraphRequestId, null);
+    assert.ok(initialGraph.ack.graphGeneration > 0);
+    assert.ok(initialGraph.ack.renderBlockCount > 0);
+    assert.ok(initialGraph.ack.successfulProcessBlockCount > 0);
+    assert.equal(initialGraph.ack.lastRenderFrames, 128);
+    assert.equal(processor.port.messages.some((message) => message.type === "metrics"), false,
+      "activation confirmation must not wait for the 256-block metrics window");
     const at220 = renderMany(32);
     assert.ok(at220.some((sample) => Math.abs(sample) > 0.01), "GOHO DSP must emit nonzero OSC samples");
     const crossings220 = countPositiveCrossings(at220);
@@ -125,6 +141,8 @@ test("GOHO WASM renders audio and applies real graph and parameter changes throu
     draft = setDraftParameter(draft, "reverb-main", "decay", 0.9);
     const firstOrder = await applyGraph(draft);
     assert.equal(firstOrder.ack.status, 0);
+    assert.equal(firstOrder.ack.lastAppliedGraphRequestId, firstOrder.requestId);
+    assert.equal(firstOrder.ack.graphGeneration, initialGraph.ack.graphGeneration + 1);
     assert.deepEqual(firstOrder.graph.parallel.chain_a.map((node) => node.id), ["filter-low", "reverb-main"]);
     renderBlock();
     const filteredReverb = renderMany(16);
@@ -133,6 +151,8 @@ test("GOHO WASM renders audio and applies real graph and parameter changes throu
     draft = moveNode(draft, "reverb-main", "chain_a", 0);
     const reordered = await applyGraph(draft);
     assert.equal(reordered.ack.status, 0);
+    assert.equal(reordered.ack.lastAppliedGraphRequestId, reordered.requestId);
+    assert.equal(reordered.ack.graphGeneration, firstOrder.ack.graphGeneration + 1);
     assert.deepEqual(reordered.graph.parallel.chain_a.map((node) => node.id), ["reverb-main", "filter-low"]);
     renderBlock();
     const reorderedAudio = renderMany(16);
@@ -235,5 +255,120 @@ test("AudioWorklet keeps running when its scope has no performance.now timer", a
     else globalThis.sampleRate = original.sampleRate;
     if (original.performance) Object.defineProperty(globalThis, "performance", original.performance);
     else delete globalThis.performance;
+  }
+});
+
+test("worklet refuses activation confirmation at a sample rate without an ABI activation proof", async () => {
+  const original = {
+    AudioWorkletProcessor: globalThis.AudioWorkletProcessor,
+    registerProcessor: globalThis.registerProcessor,
+    sampleRate: globalThis.sampleRate
+  };
+  let Processor;
+  globalThis.sampleRate = 44100;
+  globalThis.AudioWorkletProcessor = class { constructor() { this.port = new TestPort(); } };
+  globalThis.registerProcessor = (_name, processor) => { Processor = processor; };
+  try {
+    await import(`../audio/goho_web_dsp_worklet_processor.mjs?unsupported-rate=${Date.now()}`);
+    const processor = new Processor();
+    const response = responseFor(processor.port, (message) => message.type === "error" && message.requestId === 0);
+    processor.port.onmessage({ data: { type: "initialize", requestId: 0, wasmBytes: wasmBytes.slice(0) } });
+    const error = await response;
+    assert.equal(error.code, "GOHO_UNSUPPORTED_SAMPLE_RATE");
+    assert.equal(error.phase, "verify-sample-rate");
+    assert.equal(processor.ready, false);
+  } finally {
+    globalThis.AudioWorkletProcessor = original.AudioWorkletProcessor;
+    globalThis.registerProcessor = original.registerProcessor;
+    if (original.sampleRate === undefined) delete globalThis.sampleRate;
+    else globalThis.sampleRate = original.sampleRate;
+  }
+});
+
+test("actual GOHO WASM keeps accepted Graph pending without processing, returns BUSY, then matches retries by ID", async () => {
+  const original = {
+    AudioWorkletProcessor: globalThis.AudioWorkletProcessor,
+    registerProcessor: globalThis.registerProcessor,
+    sampleRate: globalThis.sampleRate
+  };
+  let Processor;
+  globalThis.sampleRate = 48000;
+  globalThis.AudioWorkletProcessor = class { constructor() { this.port = new TestPort(); } };
+  globalThis.registerProcessor = (_name, processor) => { Processor = processor; };
+  try {
+    await import(`../audio/goho_web_dsp_worklet_processor.mjs?busy-lifecycle=${Date.now()}`);
+    const processor = new Processor();
+    const initialized = responseFor(processor.port, (message) => message.type === "ready" || message.type === "error");
+    processor.port.onmessage({ data: { type: "initialize", requestId: 0, wasmBytes: wasmBytes.slice(0) } });
+    assert.equal((await initialized).type, "ready");
+    const graph = JSON.stringify(createGohoDspGraphV1(createDefaultDraft()));
+
+    const firstAck = responseFor(processor.port, (message) => message.type === "graph-applied" && message.requestId === 11);
+    processor.port.onmessage({ data: { type: "apply-graph", requestId: 11, json: graph } });
+    assert.equal(processor.pendingGraphRequestId, 11);
+    assert.equal(processor.port.messages.some((message) => message.type === "graph-applied" && message.requestId === 11), false);
+
+    const busy = responseFor(processor.port, (message) => message.type === "error" && message.requestId === 12);
+    processor.port.onmessage({ data: { type: "apply-graph", requestId: 12, json: graph } });
+    const busyReply = await busy;
+    assert.equal(busyReply.status, -4);
+    assert.equal(busyReply.code, "GOHO_DSP_BUSY");
+    assert.equal(processor.pendingGraphRequestId, 11);
+
+    processor.process([], [[new Float32Array(128), new Float32Array(128)]]);
+    const first = await firstAck;
+    assert.equal(first.lastAppliedGraphRequestId, 11);
+    assert.equal(first.graphGeneration, 1);
+
+    const retryAck = responseFor(processor.port, (message) => message.type === "graph-applied" && message.requestId === 13);
+    processor.port.onmessage({ data: { type: "apply-graph", requestId: 13, json: graph } });
+    processor.process([], [[new Float32Array(128), new Float32Array(128)]]);
+    const retried = await retryAck;
+    assert.equal(retried.requestId, 13);
+    assert.equal(retried.lastAppliedGraphRequestId, 13);
+    assert.equal(retried.graphGeneration, 2);
+  } finally {
+    globalThis.AudioWorkletProcessor = original.AudioWorkletProcessor;
+    globalThis.registerProcessor = original.registerProcessor;
+    if (original.sampleRate === undefined) delete globalThis.sampleRate;
+    else globalThis.sampleRate = original.sampleRate;
+  }
+});
+
+test("actual GOHO WASM never confirms a pending Graph without a positive process block and Dispose cancels it", async () => {
+  const original = {
+    AudioWorkletProcessor: globalThis.AudioWorkletProcessor,
+    registerProcessor: globalThis.registerProcessor,
+    sampleRate: globalThis.sampleRate
+  };
+  let Processor;
+  globalThis.sampleRate = 48000;
+  globalThis.AudioWorkletProcessor = class { constructor() { this.port = new TestPort(); } };
+  globalThis.registerProcessor = (_name, processor) => { Processor = processor; };
+  try {
+    await import(`../audio/goho_web_dsp_worklet_processor.mjs?no-render-confirmation=${Date.now()}`);
+    const processor = new Processor();
+    const initialized = responseFor(processor.port, (message) => message.type === "ready" || message.type === "error");
+    processor.port.onmessage({ data: { type: "initialize", requestId: 0, wasmBytes: wasmBytes.slice(0) } });
+    assert.equal((await initialized).type, "ready");
+    const graph = JSON.stringify(createGohoDspGraphV1(createDefaultDraft()));
+    const failure = responseFor(processor.port, (message) => message.type === "error" && message.requestId === 21);
+    processor.port.onmessage({ data: { type: "apply-graph", requestId: 21, json: graph } });
+    assert.equal(processor.process([], [[new Float32Array(0), new Float32Array(0)]]), true);
+    assert.equal(processor.port.messages.some((message) => message.type === "graph-applied" && message.requestId === 21), false);
+    assert.equal(processor.renderBlockCount, 0);
+
+    const disposed = responseFor(processor.port, (message) => message.type === "disposed" && message.requestId === 22);
+    processor.port.onmessage({ data: { type: "dispose", requestId: 22 } });
+    const cancelled = await failure;
+    assert.equal(cancelled.code, "GOHO_REQUEST_CANCELLED");
+    assert.equal(cancelled.graphAccepted, true);
+    assert.ok(await disposed);
+    assert.equal(processor.process([], [[new Float32Array(128), new Float32Array(128)]]), false);
+  } finally {
+    globalThis.AudioWorkletProcessor = original.AudioWorkletProcessor;
+    globalThis.registerProcessor = original.registerProcessor;
+    if (original.sampleRate === undefined) delete globalThis.sampleRate;
+    else globalThis.sampleRate = original.sampleRate;
   }
 });

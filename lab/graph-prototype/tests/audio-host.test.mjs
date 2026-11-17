@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import {
+  GohoAudioHost,
   inspectAudioHandoff,
   fetchVerifiedRuntimeArtifacts,
   AudioHandoffPendingError,
@@ -15,6 +16,23 @@ const interopRoot = new URL("../../../docs/goho/interop/", import.meta.url);
 const canonicalManifest = JSON.parse(await readFile(new URL("GOHO_ONLINE_HANDOFF_MANIFEST.json", interopRoot), "utf8"));
 const canonicalCatalog = JSON.parse(await readFile(new URL("GOHO_ONLINE_MODULE_CATALOG.json", interopRoot), "utf8"));
 const manifestResponse = async () => ({ ok: true, json: async () => canonicalManifest });
+
+test("audio host publishes a cumulative status snapshot and clears it on lifecycle reset", () => {
+  const snapshots = [];
+  const host = new GohoAudioHost({ onStatus: (status) => snapshots.push(status) });
+  host.publishStatus({ state: "starting", contextState: "running" }, { reset: true });
+  host.publishStatus({ graphRequestAccepted: true, graphApplyOutcome: "pending", graphApplyRequestId: 8, pendingGraphRequestId: 8 });
+  host.publishStatus({ graphApplied: true, graphApplyOutcome: "activated", graphApplyPhase: "block-edge", graphGeneration: 1, renderBlockCount: 2, successfulProcessBlockCount: 2, lastAppliedGraphRequestId: 8, pendingGraphRequestId: null });
+  host.publishStatus({ state: "running", contextState: "running", sampleRate: 48000 });
+  assert.equal(snapshots.at(-1).graphApplied, true);
+  assert.equal(snapshots.at(-1).graphApplyRequestId, 8);
+  assert.equal(snapshots.at(-1).lastAppliedGraphRequestId, 8);
+  assert.equal(snapshots.at(-1).graphGeneration, 1);
+
+  host.publishStatus({ state: "stopped", contextState: "closed", graphApplied: false, graphApplyOutcome: "idle" }, { reset: true });
+  assert.equal(snapshots.at(-1).graphApplyRequestId, undefined);
+  assert.equal(host.getStatus().state, "stopped");
+});
 
 test("missing GOHO handoff is reported as pending, never replaced by fake DSP", async () => {
   const status = await inspectAudioHandoff({ fetchImpl: async () => ({ ok: false, status: 404 }) });

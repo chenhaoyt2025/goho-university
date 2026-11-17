@@ -7,25 +7,69 @@ import { PARAMETER_IDS } from "../module-catalog.mjs";
 
 class FakePort {
   static parameterDelayMs = 0;
+  static applyDelayMs = 0;
   static applyBehavior = null;
   listeners = new Set();
   messages = [];
   transfers = [];
+  graphGeneration = 0;
+  renderBlockCount = 0;
+  successfulProcessBlockCount = 0;
   addEventListener(type, listener) { if (type === "message") this.listeners.add(listener); }
   removeEventListener(type, listener) { if (type === "message") this.listeners.delete(listener); }
   start() {}
   postMessage(message, transfer = []) {
     this.messages.push(message);
     this.transfers.push(transfer);
-    const reply = message.type === "initialize" ? { type: "ready", requestId: 0, abiVersion: 1 }
-      : message.type === "apply-graph" ? (FakePort.applyBehavior ? FakePort.applyBehavior(message) : { type: "graph-applied", requestId: message.requestId, phase: "block-edge", status: 0 })
-        : message.type === "set-parameter" ? { type: "parameter-set", requestId: message.requestId, phase: "block-edge", status: 0 }
+    let diagnostics = [];
+    let reply = message.type === "initialize" ? { type: "ready", requestId: 0, abiVersion: 1, buildCommit: "test-build" }
+      : message.type === "apply-graph" ? (() => {
+          const overridden = FakePort.applyBehavior?.(message);
+          if (overridden !== undefined) return overridden;
+          this.graphGeneration += 1;
+          this.renderBlockCount += 1;
+          this.successfulProcessBlockCount += 1;
+          diagnostics = [
+            { type: "diagnostic-event", eventName: "graph-request-accepted", requestId: message.requestId, pendingGraphRequestId: message.requestId, graphGeneration: this.graphGeneration - 1, renderBlockCount: this.renderBlockCount - 1 },
+            { type: "diagnostic-event", eventName: "graph-pending", requestId: message.requestId, pendingGraphRequestId: message.requestId, graphGeneration: this.graphGeneration - 1 },
+            { type: "diagnostic-event", eventName: "audio-process-callback", requestId: message.requestId, renderBlockCount: this.renderBlockCount, lastRenderFrames: 128 },
+            { type: "diagnostic-event", eventName: "graph-activated", requestId: message.requestId, activated: true, graphGeneration: this.graphGeneration, renderBlockCount: this.renderBlockCount },
+            { type: "diagnostic-event", eventName: "graph-apply-ack-sent", requestId: message.requestId, graphGeneration: this.graphGeneration }
+          ];
+          return {
+            type: "graph-applied", requestId: message.requestId, requestType: "apply-graph", phase: "block-edge", status: 0,
+            activated: true, graphGeneration: this.graphGeneration, renderBlockCount: this.renderBlockCount,
+            successfulProcessBlockCount: this.successfulProcessBlockCount, lastRenderFrames: 128, sampleRate: 48000,
+            activationEvidence: "wasm-process-returned-0-at-48000hz", pendingGraphRequestId: null,
+            lastAppliedGraphRequestId: message.requestId, wasmMemoryBytes: 8 * 1024 * 1024, audioMetricsAvailable: false
+          };
+        })()
+        : message.type === "set-parameter" ? (() => {
+            this.renderBlockCount += 1;
+            this.successfulProcessBlockCount += 1;
+            return {
+              type: "parameter-set", requestId: message.requestId, requestType: "set-parameter", phase: "block-edge", status: 0,
+              activated: true, graphGeneration: this.graphGeneration, renderBlockCount: this.renderBlockCount,
+              successfulProcessBlockCount: this.successfulProcessBlockCount, lastRenderFrames: 128, sampleRate: 48000,
+              activationEvidence: "wasm-process-returned-0-at-48000hz", pendingGraphRequestId: null,
+              lastAppliedGraphRequestId: null, wasmMemoryBytes: 8 * 1024 * 1024, audioMetricsAvailable: false
+            };
+          })()
           : message.type === "dispose" ? { type: "disposed", requestId: message.requestId }
             : null;
-    if (reply) {
-      const deliver = () => { for (const listener of this.listeners) listener({ data: reply }); };
-      if (message.type === "set-parameter" && FakePort.parameterDelayMs) setTimeout(deliver, FakePort.parameterDelayMs);
-      else queueMicrotask(deliver);
+    if (reply || diagnostics.length) {
+      const deliverDiagnostics = () => {
+        for (const diagnostic of diagnostics) for (const listener of this.listeners) listener({ data: diagnostic });
+      };
+      const deliverReply = () => { if (reply) for (const listener of this.listeners) listener({ data: reply }); };
+      if (message.type === "apply-graph" && FakePort.applyDelayMs) {
+        queueMicrotask(deliverDiagnostics);
+        setTimeout(deliverReply, FakePort.applyDelayMs);
+      } else if (message.type === "set-parameter" && FakePort.parameterDelayMs) {
+        setTimeout(() => { deliverDiagnostics(); deliverReply(); }, FakePort.parameterDelayMs);
+      } else {
+        queueMicrotask(() => { deliverDiagnostics(); deliverReply(); });
+      }
     }
   }
 }
@@ -43,6 +87,7 @@ test("AudioWorklet adapter initializes, applies graphs, updates parameters, and 
   const addedModules = [];
   const context = { audioWorklet: { async addModule(url) { addedModules.push(String(url)); } } };
   const metrics = [];
+  const diagnostics = [];
   const wasmUrl = new URL("../../../docs/goho/interop/artifacts/goho_web_dsp.wasm", import.meta.url).href;
   let runtime;
   try {
@@ -51,18 +96,26 @@ test("AudioWorklet adapter initializes, applies graphs, updates parameters, and 
       wasmBytes: new ArrayBuffer(8),
       wasmUrl,
       patch: createGohoDspGraphV1(createDefaultDraft()),
-      onMetrics: (message) => metrics.push(message)
+      onMetrics: (message) => metrics.push(message),
+      onDiagnostic: (event) => diagnostics.push(event)
     });
     assert.equal(addedModules.length, 1);
     const initialize = runtime.node.port.messages.find((message) => message.type === "initialize");
     assert.equal(initialize.wasmBytes.byteLength, 8);
     assert.equal(runtime.node.port.transfers[0].length, 1);
     assert.equal(runtime.node.port.messages.filter((message) => message.type === "apply-graph").length, 1);
+    assert.equal(runtime.initialGraphAck.sampleRate, 48000);
+    assert.equal(runtime.initialGraphAck.lastAppliedGraphRequestId, runtime.initialGraphAck.requestId);
+    assert.ok(runtime.initialGraphAck.successfulProcessBlockCount > 0);
+    assert.ok(metrics.some((message) => message.graphApplied === true && message.graphApplyOutcome === "activated"));
+    for (const eventName of ["audio-worklet-module-loaded", "graph-request-accepted", "graph-pending", "audio-process-callback", "graph-activated", "graph-apply-ack-sent", "graph-apply-ack-received"]) {
+      assert.ok(diagnostics.some((event) => event.eventName === eventName), `diagnostic event ${eventName}`);
+    }
 
     const nextDraft = setParameter(createDefaultDraft(), "master-main", "gain", 0.25);
     await runtime.updatePatch(createGohoDspGraphV1(nextDraft));
     assert.equal(runtime.node.port.messages.filter((message) => message.type === "apply-graph").length, 2);
-    assert.ok(metrics.some((message) => message.graphApplied === true));
+    assert.ok(metrics.some((message) => message.graphApplied === true && message.lastAppliedGraphRequestId === message.graphApplyRequestId));
 
     await runtime.setParameter("osc-main", "frequency_hz", 440);
     assert.ok(runtime.node.port.messages.some((message) => message.type === "set-parameter" && message.protocolParameterKey === "frequency_hz" && message.value === 440));
@@ -92,6 +145,72 @@ test("invalid Web Patch encoding is refused without sending a graph update", asy
     assert.equal(runtime.node.port.messages.filter((message) => message.type === "apply-graph").length, before);
     assert.ok(metrics.some((message) => message.state === "incompatible" && message.previousGraphActive === true));
   } finally {
+    if (runtime) await runtime.dispose();
+    if (priorNode === undefined) delete globalThis.AudioWorkletNode;
+    else globalThis.AudioWorkletNode = priorNode;
+  }
+});
+
+test("adapter retries bounded DSP BUSY responses and requires a matching activated ACK", async () => {
+  const priorNode = globalThis.AudioWorkletNode;
+  globalThis.AudioWorkletNode = FakeAudioWorkletNode;
+  const diagnostics = [];
+  const wasmUrl = new URL("../../../docs/goho/interop/artifacts/goho_web_dsp.wasm", import.meta.url).href;
+  let attempts = 0;
+  let runtime;
+  try {
+    FakePort.applyBehavior = () => {
+      attempts += 1;
+      if (attempts === 1) return {
+        type: "error", requestId: 1, requestType: "apply-graph", phase: "apply-graph",
+        code: "GOHO_DSP_BUSY", status: -4, retryable: true, message: "Pending plan has not crossed a render boundary."
+      };
+      return undefined;
+    };
+    runtime = await createGohoAudioRuntime({ audioWorklet: { async addModule() {} } }, {
+      wasmBytes: new ArrayBuffer(8), wasmUrl, patch: createGohoDspGraphV1(createDefaultDraft()),
+      onDiagnostic: (event) => diagnostics.push(event)
+    });
+    assert.equal(attempts, 2);
+    assert.ok(diagnostics.some((event) => event.eventName === "worklet-busy-retry" && event.status === -4));
+    assert.equal(runtime.initialGraphAck.lastAppliedGraphRequestId, runtime.initialGraphAck.requestId);
+    await runtime.dispose();
+    runtime = null;
+
+    FakePort.applyBehavior = (message) => ({
+      type: "graph-applied", requestId: message.requestId, requestType: "apply-graph", phase: "block-edge", status: 0
+    });
+    await assert.rejects(createGohoAudioRuntime({ audioWorklet: { async addModule() {} } }, {
+      wasmBytes: new ArrayBuffer(8), wasmUrl, patch: createGohoDspGraphV1(createDefaultDraft())
+    }), (error) => error.code === "GOHO_INVALID_ACTIVATION_ACK");
+  } finally {
+    FakePort.applyBehavior = null;
+    if (runtime) await runtime.dispose();
+    if (priorNode === undefined) delete globalThis.AudioWorkletNode;
+    else globalThis.AudioWorkletNode = priorNode;
+  }
+});
+
+test("late activation acknowledgment reconciles an expired Graph request by its original ID", async () => {
+  const priorNode = globalThis.AudioWorkletNode;
+  globalThis.AudioWorkletNode = FakeAudioWorkletNode;
+  const metrics = [];
+  const diagnostics = [];
+  const wasmUrl = new URL("../../../docs/goho/interop/artifacts/goho_web_dsp.wasm", import.meta.url).href;
+  let runtime;
+  try {
+    runtime = await createGohoAudioRuntime({ audioWorklet: { async addModule() {} } }, {
+      wasmBytes: new ArrayBuffer(8), wasmUrl, patch: createGohoDspGraphV1(createDefaultDraft()),
+      onMetrics: (event) => metrics.push(event), onDiagnostic: (event) => diagnostics.push(event), messageTimeoutMs: 20
+    });
+    FakePort.applyDelayMs = 60;
+    await runtime.updatePatch(createGohoDspGraphV1(setParameter(createDefaultDraft(), "master-main", "gain", 0.4)));
+    assert.ok(metrics.some((event) => event.graphApplyOutcome === "unknown" && event.graphAccepted === true));
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    assert.ok(metrics.some((event) => event.graphApplyOutcome === "activated" && event.lastAppliedGraphRequestId === event.graphApplyRequestId));
+    assert.ok(diagnostics.some((event) => event.eventName === "late-graph-apply-ack-received"));
+  } finally {
+    FakePort.applyDelayMs = 0;
     if (runtime) await runtime.dispose();
     if (priorNode === undefined) delete globalThis.AudioWorkletNode;
     else globalThis.AudioWorkletNode = priorNode;
