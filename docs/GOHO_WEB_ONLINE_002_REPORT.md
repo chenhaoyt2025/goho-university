@@ -71,6 +71,7 @@
 ## Git 与下一步
 
 - 本轮只提交到实验分支，不合并 `main`、不部署 Pages。
-- 最终实现提交 SHA 与 push 状态在交付消息中给出。
+- 实现与测试提交：`e8cd133`（本报告由后续文档提交补充）。
+- 实验分支在本报告提交后正常 push；最终分支 HEAD 见交付消息。
 - 下一步需要用户用本机 Chrome 执行上面的试听验收；然后接入实体 GOHO-H743 做 WebUSB 联调。
 - 收到程序 AI 正式 ONLINE-002 handoff ZIP 后，先验 SHA256SUMS、manifest、Catalog/Schema、ABI、WebUSB vectors、Panel Layout 与公开分发许可，再决定是否更新网页侧合同。
