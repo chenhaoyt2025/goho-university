@@ -1,150 +1,60 @@
-import * as THREE from 'three';
+import { applyBandMap, buildBandMap, dbToByte } from './spectrum3d/src/bands.js';
+import { OrbitCamera } from './spectrum3d/src/camera.js';
+import { LOOK } from './spectrum3d/src/look.js';
+import { Renderer } from './spectrum3d/src/renderer.js';
 
-const BAND_COUNT = 72;
-const HISTORY_FRAMES = 30;
-const MESH_ROWS = HISTORY_FRAMES;
-const MIN_HZ = 22;
-const MAX_HZ = 20000;
+const ROW_RATE = 60;
+const HISTORY_SECONDS = 0.5;
+const HISTORY_ROWS = ROW_RATE * HISTORY_SECONDS;
+const SUBDIVISIONS = 1;
+const COLUMNS = (127 - 1) * Math.max(2, SUBDIVISIONS);
+const STYLE_MAP = { surface: 'sculpt', mesh: 'lattice' };
+const VIEW_MAP = { perspective: 'perspective', front: 'front', top: 'top' };
+const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
 
-function clamp(value, min, max) {
-  return Math.min(max, Math.max(min, value));
+function makeLook() {
+  const look = structuredClone(LOOK);
+  look.palette = 'tungsten';
+  look.style = 'sculpt';
+  look.size.tail = 1;
+  look.labels.seconds = HISTORY_SECONDS / 2;
+  look.grid = { ...look.grid, everyFreq: 1, everyTime: 1 };
+  return look;
 }
 
-export class AudioScopeWaterfall {
-  constructor(canvas) {
+class SpectrumChannelView {
+  constructor(canvas, camera, look) {
     this.canvas = canvas;
-    this.renderer = new THREE.WebGLRenderer({
-      canvas,
-      antialias: false,
+    this.camera = camera;
+    this.look = look;
+    this.gl = canvas.getContext('webgl2', {
+      antialias: true,
       alpha: false,
-      powerPreference: 'low-power',
+      desynchronized: true,
+      powerPreference: 'high-performance',
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
-    this.renderer.setClearColor(0x050b13, 1);
-
-    this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x050b13);
-    this.camera = new THREE.PerspectiveCamera(42, 1, 0.1, 40);
-    this.view = 'perspective';
-    this.setView(this.view);
-
-    this.grid = new THREE.GridHelper(5.3, 20, 0x315d72, 0x173246);
-    this.grid.position.y = 0.015;
-    for (const material of Array.isArray(this.grid.material) ? this.grid.material : [this.grid.material]) {
-      material.transparent = true;
-      material.opacity = 0.22;
-    }
-    this.scene.add(this.grid);
-    this.channelMeshes = [
-      this.createChannelMesh(-1),
-      this.createChannelMesh(1),
-    ];
-    this.scene.add(...this.channelMeshes.map((item) => item.mesh));
-
-    this.history = Array.from({ length: 2 }, () =>
-      Array.from({ length: HISTORY_FRAMES }, () => new Float32Array(BAND_COUNT)));
-    this.historyHead = 0;
-    this.historyCount = 0;
-    this.nextRowAt = 0;
-    this.config = { scale: 'log', style: 'surface', gain: 1 };
+    if (!this.gl) throw new Error('WebGL2 is required for Spectrum 3D');
+    this.renderer = null;
     this.lastSize = [0, 0];
-    this.drag = null;
-    this.bindOrbit();
+    this.bandMap = null;
+    this.bands = new Float32Array(127);
+    this.bytes = new Uint8Array(127);
+    this.nextRowAt = 0;
+    this.bindInput();
   }
 
-  createChannelMesh(side) {
-    const geometry = new THREE.BufferGeometry();
-    const positions = new Float32Array(BAND_COUNT * MESH_ROWS * 3);
-    const colors = new Float32Array(BAND_COUNT * MESH_ROWS * 3);
-    const indices = new Uint32Array((BAND_COUNT - 1) * (MESH_ROWS - 1) * 6);
-    let write = 0;
-    for (let row = 0; row < MESH_ROWS - 1; row += 1) {
-      for (let band = 0; band < BAND_COUNT - 1; band += 1) {
-        const a = row * BAND_COUNT + band;
-        const b = a + 1;
-        const c = a + BAND_COUNT;
-        const d = c + 1;
-        indices.set([a, c, b, b, c, d], write);
-        write += 6;
-      }
-    }
-    geometry.setIndex(new THREE.BufferAttribute(indices, 1));
-    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3).setUsage(THREE.DynamicDrawUsage));
-    geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3).setUsage(THREE.DynamicDrawUsage));
-    geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.8, 0), 5);
-    const material = new THREE.MeshBasicMaterial({
-      color: 0xffffff,
-      vertexColors: true,
-      side: THREE.DoubleSide,
-      wireframe: false,
-      transparent: true,
-      opacity: 0.74,
-      depthWrite: false,
-    });
-    return { geometry, material, mesh: new THREE.Mesh(geometry, material), side };
-  }
-
-  bindOrbit() {
-    this.canvas.addEventListener('pointerdown', (event) => {
-      if (!event.isPrimary || (event.pointerType === 'mouse' && event.button !== 0)) return;
-      this.drag = { x: event.clientX, y: event.clientY };
-      this.canvas.setPointerCapture(event.pointerId);
-    });
-    this.canvas.addEventListener('pointermove', (event) => {
-      if (!this.drag) return;
-      const dx = event.clientX - this.drag.x;
-      const dy = event.clientY - this.drag.y;
-      this.drag = { x: event.clientX, y: event.clientY };
-      const spherical = new THREE.Spherical().setFromVector3(this.camera.position.clone().sub(new THREE.Vector3(0, 0.8, 0)));
-      spherical.theta -= dx * 0.008;
-      spherical.phi = clamp(spherical.phi + dy * 0.008, 0.12, Math.PI - 0.12);
-      this.camera.position.setFromSpherical(spherical).add(new THREE.Vector3(0, 0.8, 0));
-      this.camera.lookAt(0, 0.8, 0);
-    });
-    const stop = () => { this.drag = null; };
-    this.canvas.addEventListener('pointerup', stop);
-    this.canvas.addEventListener('pointercancel', stop);
-    this.canvas.addEventListener('wheel', (event) => {
-      event.preventDefault();
-      const distance = this.camera.position.length();
-      this.camera.position.multiplyScalar(clamp(1 + event.deltaY * 0.001, 0.88, 1.12));
-      const nextDistance = this.camera.position.length();
-      if (nextDistance < 3 || nextDistance > 14) this.camera.position.setLength(distance);
-      this.camera.lookAt(0, 0.8, 0);
-    }, { passive: false });
-  }
-
-  setView(view) {
-    this.view = view;
-    this.camera.up.set(0, 1, 0);
-    if (view === 'front') this.camera.position.set(0, 1.8, 8.2);
-    else if (view === 'top') {
-      this.camera.position.set(0, 9.2, 0.001);
-      this.camera.up.set(0, 0, -1);
-    } else this.camera.position.set(0, 3.5, 6.7);
-    this.camera.lookAt(0, 0.8, 0);
-    this.camera.updateProjectionMatrix();
+  async initialize() {
+    this.renderer = await Renderer.create(this.gl, this.look);
+    this.renderer.setBands(SUBDIVISIONS);
+    this.renderer.setPalette('tungsten');
+    this.renderer.buildMesh(COLUMNS + 1, HISTORY_ROWS, HISTORY_ROWS);
+    this.renderer.buildGuides(HISTORY_SECONDS);
   }
 
   setConfig(config) {
-    if (config.scale && config.scale !== this.config.scale) {
-      this.historyHead = 0;
-      this.historyCount = 0;
-      for (const channel of this.history) {
-        for (const row of channel) row.fill(0);
-      }
-    }
-    const viewChanged = config.view && config.view !== this.view;
-    const styleChanged = config.style && config.style !== this.config.style;
-    this.config = { ...this.config, ...config };
-    if (styleChanged) {
-      for (const item of this.channelMeshes) {
-        item.material.wireframe = this.config.style === 'mesh';
-        item.material.needsUpdate = true;
-      }
-    }
-    this.grid.visible = this.config.style === 'mesh';
-    if (viewChanged) this.setView(config.view);
+    this.look.style = STYLE_MAP[config.style] || STYLE_MAP.surface;
+    this.look.palette = 'tungsten';
+    if (this.renderer) this.renderer.melAxis = config.axis === 'mel' ? 1 : 0;
   }
 
   resize() {
@@ -152,86 +62,145 @@ export class AudioScopeWaterfall {
     const height = Math.max(1, this.canvas.clientHeight);
     if (this.lastSize[0] === width && this.lastSize[1] === height) return;
     this.lastSize = [width, height];
-    this.renderer.setSize(width, height, false);
-    this.camera.aspect = width / height;
-    this.camera.updateProjectionMatrix();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.canvas.width = Math.max(1, Math.round(width * dpr));
+    this.canvas.height = Math.max(1, Math.round(height * dpr));
+    this.gl.viewport(0, 0, this.canvas.width, this.canvas.height);
   }
 
-  makeBandRow(spectrum, sampleRate) {
-    const row = new Float32Array(BAND_COUNT);
-    const nyquist = sampleRate / 2;
-    for (let band = 0; band < BAND_COUNT; band += 1) {
-      const t = band / (BAND_COUNT - 1);
-      const hz = this.config.scale === 'log'
-        ? MIN_HZ * (MAX_HZ / MIN_HZ) ** t
-        : MIN_HZ + (nyquist - MIN_HZ) * t;
-      const bin = clamp(Math.round((hz / nyquist) * spectrum.length), 0, spectrum.length - 1);
-      const db = Number.isFinite(spectrum[bin]) ? spectrum[bin] : -120;
-      row[band] = clamp(((db + 90) / 90) * this.config.gain, 0, 1);
+  pushSpectrum(spectrum, sampleRate, fftSize, now, gain) {
+    if (!this.renderer || !spectrum) return;
+    if (!this.bandMap || this.bandMap.sampleRate !== sampleRate || this.bandMap.fftSize !== fftSize) {
+      this.bandMap = {
+        ...buildBandMap(sampleRate, fftSize, SUBDIVISIONS),
+        sampleRate,
+        fftSize,
+      };
     }
-    return row;
-  }
-
-  pushRow(left, right, sampleRate, now) {
-    const interval = 1000 / 60;
-    if (now < this.nextRowAt) return;
-    this.nextRowAt = now + interval;
-    this.history[0][this.historyHead].set(this.makeBandRow(left, sampleRate));
-    this.history[1][this.historyHead].set(this.makeBandRow(right, sampleRate));
-    this.historyHead = (this.historyHead + 1) % HISTORY_FRAMES;
-    this.historyCount = Math.min(this.historyCount + 1, HISTORY_FRAMES);
-  }
-
-  updateMesh(channelIndex) {
-    const item = this.channelMeshes[channelIndex];
-    const positions = item.geometry.attributes.position.array;
-    const colors = item.geometry.attributes.color.array;
-    const span = 2.55;
-    const startX = item.side < 0 ? -2.72 : 0.17;
-    let vertex = 0;
-    for (let row = 0; row < MESH_ROWS; row += 1) {
-      const age = (row / (MESH_ROWS - 1)) * Math.max(0, this.historyCount - 1);
-      const age0 = Math.floor(age);
-      const age1 = Math.min(age0 + 1, Math.max(this.historyCount - 1, 0));
-      const mix = age - age0;
-      const historyIndex0 = (this.historyHead - 1 - age0 + HISTORY_FRAMES) % HISTORY_FRAMES;
-      const historyIndex1 = (this.historyHead - 1 - age1 + HISTORY_FRAMES) % HISTORY_FRAMES;
-      const older = this.history[channelIndex][historyIndex0];
-      const newer = this.history[channelIndex][historyIndex1];
-      const z = 1.65 - (row / (MESH_ROWS - 1)) * 3.35;
-      for (let band = 0; band < BAND_COUNT; band += 1) {
-        const level = older[band] + (newer[band] - older[band]) * mix;
-        const x = startX + (band / (BAND_COUNT - 1)) * span;
-        positions[vertex * 3] = x;
-        positions[vertex * 3 + 1] = 0.08 + level * 2.15;
-        positions[vertex * 3 + 2] = z;
-        const timeFade = 1 - 0.65 * (row / (MESH_ROWS - 1));
-        const glow = (0.16 + level * 0.84) * timeFade;
-        colors[vertex * 3] = item.side < 0 ? 0.27 * glow : 0.56 * glow;
-        colors[vertex * 3 + 1] = item.side < 0 ? 0.68 * glow : 0.76 * glow;
-        colors[vertex * 3 + 2] = item.side < 0 ? 0.92 * glow : 0.88 * glow;
-        vertex += 1;
-      }
+    const gainDb = 20 * Math.log10(Math.max(0.05, gain));
+    applyBandMap(this.bandMap.map, spectrum, this.bands);
+    for (let band = 0; band < this.bands.length; band += 1) {
+      this.bytes[band] = dbToByte(clamp(this.bands[band] + gainDb, -120, 0));
     }
-    item.geometry.attributes.position.needsUpdate = true;
-    item.geometry.attributes.color.needsUpdate = true;
+    const interval = 1000 / ROW_RATE;
+    if (now >= this.nextRowAt) {
+      this.renderer.pushRow(this.bytes);
+      this.nextRowAt = now + interval;
+    }
   }
 
-  render(left, right, sampleRate, now) {
+  draw(now) {
+    if (!this.renderer) return;
     this.resize();
-    if (left && right) this.pushRow(left, right, sampleRate, now);
-    this.updateMesh(0);
-    this.updateMesh(1);
-    this.renderer.render(this.scene, this.camera);
+    const aspect = this.canvas.width / Math.max(this.canvas.height, 1);
+    const { viewProj } = this.camera.matrices(aspect);
+    const phase = clamp(1 - (this.nextRowAt - now) / (1000 / ROW_RATE), 0, 1);
+    this.renderer.draw({
+      viewProj,
+      phase,
+      rowRate: ROW_RATE,
+      spanRows: HISTORY_ROWS,
+      layers: { waterfall: true, spectrum: true },
+      maxHold: false,
+      keys: false,
+      tilt: 0,
+    });
   }
 
-  dispose() {
-    for (const item of this.channelMeshes) {
-      item.geometry.dispose();
-      item.material.dispose();
+  bindInput() {
+    const pointers = new Map();
+    let pinch = null;
+    const pinchState = () => {
+      const [a, b] = [...pointers.values()];
+      return {
+        distance: Math.max(8, Math.hypot(a.x - b.x, a.y - b.y)),
+        centerX: (a.x + b.x) / 2,
+        centerY: (a.y + b.y) / 2,
+      };
+    };
+    this.canvas.addEventListener('pointerdown', (event) => {
+      if (!event.isPrimary || (event.pointerType === 'mouse' && event.button !== 0)) return;
+      this.canvas.setPointerCapture(event.pointerId);
+      pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      if (pointers.size === 2) pinch = pinchState();
+    });
+    this.canvas.addEventListener('pointermove', (event) => {
+      const pointer = pointers.get(event.pointerId);
+      if (!pointer) return;
+      const dx = event.clientX - pointer.x;
+      const dy = event.clientY - pointer.y;
+      pointer.x = event.clientX;
+      pointer.y = event.clientY;
+      if (pointers.size === 1) this.camera.orbit(dx, dy);
+      else if (pointers.size === 2 && pinch) {
+        const next = pinchState();
+        this.camera.zoomBy(pinch.distance / next.distance);
+        this.camera.panBy(next.centerX - pinch.centerX, next.centerY - pinch.centerY, this.canvas.clientHeight);
+        pinch = next;
+      }
+    });
+    const release = (event) => {
+      pointers.delete(event.pointerId);
+      pinch = pointers.size === 2 ? pinchState() : null;
+    };
+    this.canvas.addEventListener('pointerup', release);
+    this.canvas.addEventListener('pointercancel', release);
+    this.canvas.addEventListener('wheel', (event) => {
+      event.preventDefault();
+      this.camera.zoomBy(Math.exp(-event.deltaY * (event.ctrlKey ? 0.01 : 0.0015)));
+    }, { passive: false });
+  }
+}
+
+export class AudioScopeWaterfall {
+  constructor(leftCanvas, rightCanvas) {
+    this.leftCanvas = leftCanvas;
+    this.rightCanvas = rightCanvas;
+    this.look = makeLook();
+    this.camera = new OrbitCamera(this.look);
+    this.left = new SpectrumChannelView(leftCanvas, this.camera, this.look);
+    this.rightLook = makeLook();
+    this.right = new SpectrumChannelView(rightCanvas, this.camera, this.rightLook);
+    this.config = { style: 'surface', axis: 'semitone', gain: 1 };
+    this.mode = 'stereo';
+    this.rendererReady = false;
+    this.ready = Promise.all([this.left.initialize(), this.right.initialize()]).then(() => {
+      this.rendererReady = true;
+      return this;
+    });
+    this.setConfig(this.config);
+  }
+
+  setConfig(config) {
+    this.config = { ...this.config, ...config };
+    this.left.setConfig(this.config);
+    this.right.setConfig(this.config);
+  }
+
+  setInputMode(mode) {
+    const nextMode = mode === 'mono' ? 'mono' : 'stereo';
+    if (nextMode === this.mode) return;
+    this.mode = nextMode;
+    this.rightCanvas.hidden = nextMode === 'mono';
+    this.leftCanvas.classList.toggle('is-mirrored', nextMode === 'stereo');
+    this.leftCanvas.parentElement?.classList.toggle('is-stereo', nextMode === 'stereo');
+    this.leftCanvas.parentElement?.classList.toggle('is-mono', nextMode === 'mono');
+  }
+
+  setView(view) {
+    this.camera.setView(VIEW_MAP[view] || 'perspective');
+  }
+
+  render(left, right, sampleRate, now, inputMode = 'stereo') {
+    this.setInputMode(String(inputMode).startsWith('MONO') ? 'mono' : 'stereo');
+    if (!this.rendererReady) return;
+    this.camera.update(1 / ROW_RATE);
+    const fftSize = Math.max(2, (left?.length || right?.length || 512) * 2);
+    this.left.pushSpectrum(left, sampleRate, fftSize, now, this.config.gain);
+    this.left.draw(now);
+    if (this.mode === 'stereo') {
+      this.right.pushSpectrum(right, sampleRate, fftSize, now, this.config.gain);
+      this.right.draw(now);
     }
-    this.grid.geometry.dispose();
-    this.grid.material.dispose();
-    this.renderer.dispose();
   }
 }

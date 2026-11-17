@@ -10,7 +10,7 @@
     <title>All about noise</title>
     <link rel="icon" type="image/svg+xml" href="./assets/images/goho-cat-red.svg?v=2" />
     <link rel="apple-touch-icon" href="./assets/images/goho-cat.png" />
-    <link rel="stylesheet" href="./styles.css?v=0.17.31" />
+    <link rel="stylesheet" href="./styles.css?v=0.17.32" />
     <link rel="stylesheet" href="./panel-layout.css?v=3" />
     <link rel="stylesheet" href="./community/cat-clash.css?v=2" />
     <script type="importmap">
@@ -413,7 +413,8 @@
           <div class="audio-scope-toolbar" role="group" aria-label="示波器显示模式">
             <button class="is-active" type="button" data-scope-mode="trace" aria-pressed="true">TRACE</button>
             <button type="button" data-scope-mode="xy" aria-pressed="false" title="L/R 分别映射到 X/Y，形成李萨如轨迹">XY ART</button>
-            <button type="button" data-scope-mode="waterfall" aria-pressed="false">WATERFALL</button>
+            <button type="button" data-scope-mode="waterfall" aria-pressed="false">SPECTRUM 3D</button>
+            <button type="button" data-scope-mode="xyt" aria-pressed="false">XYT</button>
             <span id="audioScopeChannels">L / R</span>
             <i class="audio-scope-auto" title="自动缩放显示；不改变输入音频">AUTO</i>
           </div>
@@ -434,15 +435,48 @@
             </div>
             <div class="audio-scope-setting-row" data-scope-controls="waterfall" hidden>
               <label><span>FFT</span><select id="audioScopeFft"><option>512</option><option selected>1024</option><option>2048</option><option>4096</option></select></label>
-              <label><span>FREQ</span><select id="audioScopeFreqScale"><option value="log" selected>LOG</option><option value="linear">LINEAR</option></select></label>
-              <label><span>STYLE</span><select id="audioScopeStyle"><option value="surface" selected>SMOOTH</option><option value="mesh">MESH GRID</option></select></label>
+              <label><span>FREQ</span><select id="audioScopeFreqScale"><option value="semitone" selected>NOTE</option><option value="mel">MEL</option></select></label>
+              <label><span>STYLE</span><select id="audioScopeStyle"><option value="surface" selected>LIT SURFACE</option><option value="mesh">MESH</option></select></label>
               <label><span>VIEW</span><select id="audioScopeView"><option value="perspective" selected>3D</option><option value="front">FRONT</option><option value="top">TOP</option></select></label>
               <label class="audio-scope-range"><span>LEVEL <output id="audioScopeWaterfallGainValue">1.0×</output></span><input id="audioScopeWaterfallGain" type="range" min="50" max="250" value="100" /></label>
+              <span class="audio-scope-fixed-look">TUNGSTEN</span>
+            </div>
+            <div class="audio-scope-xyt-controls" data-scope-controls="xyt" hidden>
+              <div class="audio-scope-setting-row">
+                <label><span>PRESET</span><select id="audioScopePreset"><option value="cone">XYT CONE</option><option value="cylinder">XYT CYLINDER</option><option value="expansion">XYT EXPANSION</option><option value="tunnel">SYMMETRIC TUNNEL</option><option value="pencil">PENCIL LISSAJOUS</option><option value="kaleidoscope">KALEIDOSCOPIC WIREFORM</option><option value="volume">MONOCHROME VOLUME</option></select></label>
+                <label><span>STYLE</span><select id="audioScopeXytStyle"><option value="surface" selected>LIT SURFACE</option><option value="mesh">MESH</option></select></label>
+                <label><span>X</span><select id="audioScopeXMap"></select></label>
+                <label><span>Y</span><select id="audioScopeYMap"></select></label>
+                <label><span>Z</span><select id="audioScopeZMap"></select></label>
+              </div>
+              <div class="audio-scope-setting-row">
+                <label><span>SYMMETRY</span><select id="audioScopeSymmetry"><option value="rotation">ROTATION</option><option value="center">CENTRAL</option><option value="mirror">AXIS MIRROR</option><option value="kaleidoscope">KALEIDOSCOPE</option><option value="tile">TILE</option></select></label>
+                <label><span>ORDER</span><select id="audioScopeSymmetryCount"><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option></select></label>
+                <label class="audio-scope-range"><span>DEPTH SPREAD <output id="audioScopeSpreadValue">-90</output></span><input id="audioScopeDepthSpread" type="range" min="-100" max="150" value="-90" /></label>
+                <label class="audio-scope-range"><span>CURVATURE <output id="audioScopeCurvatureValue">8</output></span><input id="audioScopeCurvature" type="range" min="-100" max="100" value="8" /></label>
+              </div>
+              <div class="audio-scope-setting-row">
+                <label><span>DECAY</span><select id="audioScopeDecayMode"><option value="linear">LINEAR</option><option value="exponential" selected>EXP</option><option value="ease-in">SLOW → FAST</option><option value="ease-out">FAST → SLOW</option><option value="smooth">S CURVE</option></select></label>
+                <label class="audio-scope-range"><span>DECAY CURVE <output id="audioScopeDecayShapeValue">1.4</output></span><input id="audioScopeDecayShape" type="range" min="35" max="300" value="140" /></label>
+                <label><span>OSC</span><select id="audioScopeOscillator"><option value="sine">SINE</option><option value="triangle">TRIANGLE</option><option value="saw">SAW</option><option value="square">SQUARE</option><option value="complex">COMPLEX</option><option value="pm">PHASE MOD</option><option value="fm">FREQ MOD</option><option value="harmonic">MULTI HARMONIC</option></select></label>
+                <label class="audio-scope-range"><span>OSC RATE <output id="audioScopeOscillatorFreqValue">2.0</output></span><input id="audioScopeOscillatorFreq" type="range" min="2" max="160" value="20" /></label>
+              </div>
+              <div class="audio-scope-setting-row">
+                <label><span>AUX MONO</span><select id="audioScopeAuxChannel"><option value="">OFF</option></select></label>
+                <label class="audio-scope-range"><span>CENTER X <output id="audioScopeCenterXValue">0</output></span><input id="audioScopeCenterX" type="range" min="-100" max="100" value="0" /></label>
+                <label class="audio-scope-range"><span>CENTER Y <output id="audioScopeCenterYValue">0</output></span><input id="audioScopeCenterY" type="range" min="-100" max="100" value="0" /></label>
+                <label class="audio-scope-range"><span>ROTATION <output id="audioScopeRotationValue">0°</output></span><input id="audioScopeRotation" type="range" min="0" max="360" value="0" /></label>
+                <label class="audio-scope-check"><input id="audioScopeMirror" type="checkbox" checked /><span>MIRROR</span></label>
+                <label class="audio-scope-check"><input id="audioScopeSector" type="checkbox" /><span>SECTOR</span></label>
+                <label class="audio-scope-check"><input id="audioScopeSpatial" type="checkbox" checked /><span>3D LINK</span></label>
+              </div>
             </div>
           </div>
-          <div class="audio-scope-render-surface">
+          <div class="audio-scope-render-surface audio-scope-waterfall-pair is-single">
             <canvas id="audioScopeCanvas" aria-label="USB Audio 立体声示波器"></canvas>
-            <canvas id="audioScopeWaterfallCanvas" aria-label="USB Audio 立体声 3D 频谱瀑布" hidden></canvas>
+            <canvas id="audioScopeWaterfallCanvas" class="is-mirrored" aria-label="USB Audio 左声道 3D 频谱瀑布" hidden></canvas>
+            <canvas id="audioScopeWaterfallRightCanvas" aria-label="USB Audio 右声道 3D 频谱瀑布" hidden></canvas>
+            <canvas id="audioScopeXytCanvas" aria-label="实时音频驱动的 XYT 3D 几何示波器" hidden></canvas>
           </div>
         </div>
         <button class="audio-scope-resize-handle" id="audioScopeResizeHandle" type="button" aria-label="拖动调整示波器窗口大小" title="拖动调整大小">
@@ -539,7 +573,7 @@
         </div>
       </div>
     </section>
-    <script src="./app.js?v=0.18.41" type="module"></script>
+    <script src="./app.js?v=0.18.43" type="module"></script>
     <script src="./chat.js?v=3" type="module"></script>
     <script src="./panel-layout.js?v=3" type="module"></script>
     <script src="./games-overlay.js?v=1" type="module"></script>
