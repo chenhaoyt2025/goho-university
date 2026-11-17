@@ -1,11 +1,11 @@
 {
   "provenance_version": 1,
-  "generated_at_utc": "2026-11-17T11:59:17Z",
+  "generated_at_utc": "2026-11-17T13:08:48Z",
   "source": {
     "repository": "GOHO-eurorack",
     "branch": "feature/goho-next019-webusb-graph-prototype",
-    "source_commit": "6f6acd6b9031b501d19abf0c6afe27b877c8d180",
-    "build_source_commit": "6f6acd6b9031b501d19abf0c6afe27b877c8d180",
+    "source_commit": "3f6bff1eeb498cafb8ec0ac80f42b38bf512512a",
+    "build_source_commit": "3f6bff1eeb498cafb8ec0ac80f42b38bf512512a",
     "working_tree_match": "PASS for every listed linked source and header"
   },
   "runtime_artifacts": [
@@ -16,8 +16,8 @@
     },
     {
       "path": "goho_web_dsp.mjs",
-      "size_bytes": 31025,
-      "sha256": "98d20489ad8f9269e1274e1de5a6e6c733d0b06ca710c056c00b6d98cff3cd40"
+      "size_bytes": 31217,
+      "sha256": "c74ce56796c52dde4e3cd58a1d8191a58a76d0673b9b1b9762cd34be87267eaf"
     },
     {
       "path": "goho_web_dsp_worklet_loader.mjs",
@@ -35,6 +35,64 @@
       "sha256": "d86e58a2ffc8bf3dce94e169d52e99b56322fafd733234258a5cd0798aaabf53"
     }
   ],
+  "build_and_runtime_sources": [
+    {
+      "path": "tools/web_dsp/CMakeLists.txt",
+      "role": "Emscripten_link_configuration",
+      "size_bytes": 7056,
+      "sha256": "8e139032d4753b49c77f936a8b1521cf9afa9079a5ffefb358d43f90ed23e0c3",
+      "matches_source_commit": true
+    },
+    {
+      "path": "tools/web_dsp/build_and_test.sh",
+      "role": "reproducible_build_and_test_entrypoint",
+      "size_bytes": 4443,
+      "sha256": "f0a95a426559b50054df21e154f67d92aa5e5686debc239d9728f56a7261f34a",
+      "matches_source_commit": true
+    },
+    {
+      "path": "tools/web_dsp/web/goho_web_dsp_worklet_loader.mjs",
+      "role": "main_thread_hash_checked_transfer_and_loader",
+      "size_bytes": 763,
+      "sha256": "9012d60947572ddb1d6d2c7ae93600a0dd855b24dfe59176600a93f8d9cf42fa",
+      "matches_source_commit": true
+    },
+    {
+      "path": "tools/web_dsp/web/goho_web_dsp_worklet_processor.mjs",
+      "role": "AudioWorklet_WASM_processor",
+      "size_bytes": 4189,
+      "sha256": "64847aa4d83cd7d2ab2a0ee06916e457feef4b8ba06e46e010e72bda213851e9",
+      "matches_source_commit": true
+    },
+    {
+      "path": "tools/web_dsp/tests/audio_worklet_scope_regression_test.mjs",
+      "role": "isolated_AudioWorklet_scope_regression_test",
+      "size_bytes": 2392,
+      "sha256": "e4deb7fede3ef4259683de88d04fa0a17486b9e2a73ddd20126c2bc507c83152",
+      "matches_source_commit": true
+    },
+    {
+      "path": "tools/web_dsp/tests/audio_worklet_browser_test.html",
+      "role": "real_browser_AudioWorklet_test_harness",
+      "size_bytes": 2115,
+      "sha256": "78b85f10e3169a7c59899ee314289800ba68d56b8bf210d4b5168f9feab40d2f",
+      "matches_source_commit": true
+    }
+  ],
+  "runtime_configuration": {
+    "emscripten_environment": [
+      "web",
+      "worker",
+      "node",
+      "worklet"
+    ],
+    "shell_environment_enabled": false,
+    "emscripten_audio_worklet_api": false,
+    "wasm_workers": false,
+    "shared_webassembly_memory": false,
+    "textdecoder_mode": 1,
+    "wasm_input": "main-thread SHA-256 checked bytes transferred to Worklet and passed as wasmBinary"
+  },
   "linked_goho_translation_units": [
     {
       "path": "tools/web_dsp/src/c_api.cc",
@@ -3027,9 +3085,9 @@
       "sample_rate_hz": 48000,
       "callback_frames": 128,
       "measured_blocks": 2048,
-      "mean_block_ms": 0.003044222167968725,
-      "p99_block_ms": 0.007582999999996787,
-      "max_block_ms": 0.04083299999999923,
+      "mean_block_ms": 0.007090375976562313,
+      "p99_block_ms": 0.025500000000008072,
+      "max_block_ms": 0.06458299999999895,
       "callback_budget_ms": 2.6666666666666665,
       "ten_second_output_rms": 0.6581665271410886
     },

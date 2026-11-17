@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import {
   inspectAudioHandoff,
+  fetchVerifiedRuntimeArtifacts,
   AudioHandoffPendingError,
   GOHO_AUDIO_HANDOFF_URL
 } from "../audio/audio-host.mjs";
@@ -73,4 +74,35 @@ test("copied official runtime artifacts match the program handoff manifest", asy
     assert.equal(bytes.byteLength, artifact.size_bytes, `${artifact.path} byte size`);
     assert.equal(createHash("sha256").update(bytes).digest("hex"), artifact.sha256, `${artifact.path} SHA-256`);
   }
+});
+
+test("runtime assets are fetched with the manifest build version and every declared hash is enforced", async () => {
+  const requests = [];
+  const loaded = await fetchVerifiedRuntimeArtifacts({
+    manifest: canonicalManifest,
+    manifestUrl: GOHO_AUDIO_HANDOFF_URL,
+    fetchImpl: async (url, options) => {
+      requests.push({ url: new URL(url), options });
+      const artifactPath = new URL(url).pathname.split("/docs/goho/interop/")[1];
+      const bytes = await readFile(new URL(artifactPath, interopRoot));
+      return { ok: true, arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) };
+    }
+  });
+  assert.equal(requests.length, 4);
+  for (const { url, options } of requests) {
+    assert.equal(url.searchParams.get("v"), canonicalManifest.source.build_commit);
+    assert.equal(options.cache, "no-store");
+  }
+  assert.equal(loaded["artifacts/goho_web_dsp.wasm"].bytes.byteLength, 56699);
+
+  await assert.rejects(fetchVerifiedRuntimeArtifacts({
+    manifest: canonicalManifest,
+    manifestUrl: GOHO_AUDIO_HANDOFF_URL,
+    fetchImpl: async (url) => {
+      const artifactPath = new URL(url).pathname.split("/docs/goho/interop/")[1];
+      const bytes = await readFile(new URL(artifactPath, interopRoot));
+      if (artifactPath.endsWith("goho_web_dsp.mjs")) bytes[0] ^= 0xff;
+      return { ok: true, arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) };
+    }
+  }), /SHA-256 mismatch/);
 });

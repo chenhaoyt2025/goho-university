@@ -18,9 +18,13 @@ import {
 } from "./graph-model.mjs";
 import { createGohoDspGraphV1, createHardwareConfig, mapControlValue, validateHardwareDraft } from "./hardware-config.mjs";
 import { createWebPatch, parseWebPatch, restoreDraftFromWebPatch } from "./web-patch.mjs";
-import { AudioHandoffPendingError, GohoAudioHost, inspectAudioHandoff } from "./audio/audio-host.mjs";
 import { GraphProtocolClient, WebUSBTransport } from "./webusb-client.mjs";
 import { loadGohoModuleCatalog } from "./catalog-loader.mjs";
+
+const appVersion = new URL(import.meta.url).searchParams.get("v") || "goho-online-003";
+const audioHostUrl = new URL("./audio/audio-host.mjs", import.meta.url);
+audioHostUrl.searchParams.set("v", appVersion);
+const { AudioHandoffPendingError, GohoAudioHost, inspectAudioHandoff } = await import(audioHostUrl.href);
 
 const STORAGE_KEY = "goho.online-modular.web-patch.v3";
 const PREVIOUS_STORAGE_KEY = "goho.online-modular.web-patch.v2";

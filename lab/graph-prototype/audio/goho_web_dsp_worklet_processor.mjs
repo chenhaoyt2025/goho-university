@@ -1,7 +1,13 @@
-import createGohoWebDsp from "../../../docs/goho/interop/artifacts/goho_web_dsp.mjs";
+import "./audio-worklet-environment.mjs?v=3f6bff1eeb498cafb8ec0ac80f42b38bf512512a";
+import createGohoWebDsp from "../../../docs/goho/interop/artifacts/goho_web_dsp.mjs?v=3f6bff1eeb498cafb8ec0ac80f42b38bf512512a";
 
 const kWasmChunkFrames = 512;
 const kMetricsWindowBlocks = 256;
+const BUILD_COMMIT = "3f6bff1eeb498cafb8ec0ac80f42b38bf512512a";
+const requestedBuild = import.meta.url.match(/[?&]v=([a-f0-9]{40})(?:&|$)/i)?.[1] || null;
+if (requestedBuild && requestedBuild !== BUILD_COMMIT) {
+  throw new Error(`GOHO worklet source is pinned to ${BUILD_COMMIT}, not ${requestedBuild}.`);
+}
 
 function percentile(sortedValues, fraction) {
   if (!sortedValues.length) return 0;
@@ -65,6 +71,9 @@ class GohoWebDspProcessor extends AudioWorkletProcessor {
         if (!(message.wasmBytes instanceof ArrayBuffer) || message.wasmBytes.byteLength === 0) {
           throw new Error("Verified GOHO WASM bytes were not transferred to the AudioWorklet.");
         }
+        if (message.buildCommit && message.buildCommit !== BUILD_COMMIT) {
+          throw new Error(`GOHO runtime version mismatch: expected ${message.buildCommit}, loaded ${BUILD_COMMIT || "unversioned"}.`);
+        }
         this.module = await createGohoWebDsp({ wasmBinary: new Uint8Array(message.wasmBytes) });
         this.handle = this.module._goho_web_dsp_create(sampleRate);
         this.outputPointer = this.module._malloc(
@@ -78,7 +87,7 @@ class GohoWebDspProcessor extends AudioWorkletProcessor {
           this.outputPointer = 0;
           throw new Error("GOHO Web DSP runtime allocation failed");
         }
-        this.port.postMessage({ type: "ready", abiVersion: this.module._goho_web_dsp_abi_version() });
+        this.port.postMessage({ type: "ready", abiVersion: this.module._goho_web_dsp_abi_version(), buildCommit: BUILD_COMMIT });
       } catch (error) {
       this.port.postMessage({ type: "error", message: String(error) });
       }

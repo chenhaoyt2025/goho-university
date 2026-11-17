@@ -1,6 +1,8 @@
 /** Loads the worklet processor; the verified WASM bytes are transferred separately. */
 export async function createGohoWebDspNode(audioContext, { onMessage } = {}) {
   const processorUrl = new URL("./goho_web_dsp_worklet_processor.mjs", import.meta.url);
+  const buildCommit = new URL(import.meta.url).searchParams.get("v");
+  if (buildCommit) processorUrl.searchParams.set("v", buildCommit);
   await audioContext.audioWorklet.addModule(processorUrl);
 
   const node = new AudioWorkletNode(audioContext, "goho-web-dsp", {

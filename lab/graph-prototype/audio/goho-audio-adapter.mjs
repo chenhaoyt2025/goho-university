@@ -1,12 +1,13 @@
-import { createGohoWebDspNode } from "./goho_web_dsp_worklet_loader.mjs";
-
 const ABI_VERSION = 1;
 const MESSAGE_TIMEOUT_MS = 5000;
 
-export async function createGohoAudioRuntime(context, { manifest, wasmBytes, wasmUrl, patch, onMetrics = () => {} } = {}) {
+export async function createGohoAudioRuntime(context, { manifest, wasmBytes, wasmUrl, buildCommit, patch, onMetrics = () => {} } = {}) {
   if (!(wasmBytes instanceof ArrayBuffer) || wasmBytes.byteLength === 0) throw new Error("GOHO WASM bytes are missing.");
   const runtimeWasmUrl = new URL("../../../docs/goho/interop/artifacts/goho_web_dsp.wasm", import.meta.url);
-  if (runtimeWasmUrl.href !== new URL(wasmUrl).href) throw new Error("Verified WASM path does not match the worklet's adjacent WASM asset.");
+  const verifiedWasmUrl = new URL(wasmUrl);
+  if (runtimeWasmUrl.origin !== verifiedWasmUrl.origin || runtimeWasmUrl.pathname !== verifiedWasmUrl.pathname) {
+    throw new Error("Verified WASM path does not match the worklet's adjacent WASM asset.");
+  }
   const json = JSON.stringify(patch);
   if (!patch || patch.schema_version !== 1 || patch.sample_rate_hz !== 48000) throw new Error("GOHO DSP needs a valid Graph Config v1 Patch.");
 
@@ -104,16 +105,21 @@ export async function createGohoAudioRuntime(context, { manifest, wasmBytes, was
         } else if (message?.type === "ready") {
           cleanup();
           if (message.abiVersion !== ABI_VERSION) reject(new Error(`Unsupported GOHO DSP ABI ${message.abiVersion}; expected ${ABI_VERSION}.`));
+          else if (buildCommit && message.buildCommit !== buildCommit) reject(new Error(`GOHO AudioWorklet loaded a different build (${message.buildCommit || "unversioned"}; expected ${buildCommit}).`));
           else resolve(message);
         }
       }
       node.port.addEventListener("message", onReady);
       const transferableWasm = wasmBytes.slice(0);
-      node.port.postMessage({ type: "initialize", wasmBytes: transferableWasm }, [transferableWasm]);
+      node.port.postMessage({ type: "initialize", wasmBytes: transferableWasm, buildCommit: buildCommit || null }, [transferableWasm]);
     });
   }
 
   try {
+    const loaderUrl = new URL("./goho_web_dsp_worklet_loader.mjs", import.meta.url);
+    if (buildCommit) loaderUrl.searchParams.set("v", buildCommit);
+    const { createGohoWebDspNode } = await import(loaderUrl.href);
+    if (typeof createGohoWebDspNode !== "function") throw new Error("GOHO AudioWorklet loader export is unavailable.");
     node = await createGohoWebDspNode(context, {
       onMessage: finishRequest
     });

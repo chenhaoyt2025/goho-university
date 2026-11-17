@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GOHO Start Audio browser regression</title>
+  <style>
+    :root { color-scheme: dark; font: 15px/1.5 system-ui, sans-serif; background: #090d15; color: #e4edf5; }
+    body { max-width: 850px; margin: 32px auto; padding: 0 18px; }
+    h1 { font-size: 1.5rem; }
+    button { padding: 10px 16px; border: 1px solid #4c7795; border-radius: 7px; color: inherit; background: #162639; font: inherit; cursor: pointer; }
+    button:disabled { opacity: .5; cursor: default; }
+    pre { min-height: 240px; padding: 16px; border: 1px solid #283a4b; border-radius: 8px; background: #0d131d; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .note { color: #a8bacb; }
+  </style>
+</head>
+<body>
+  <h1>GOHO Start Audio browser regression</h1>
+  <p class="note">Use a real Chrome tab on localhost. This test starts actual GOHO WASM audio, changes OSC/Filter/Reverb/Master parameters, then verifies Stop / Start. Audio is routed to the default output while the test runs.</p>
+  <button id="run">Run browser regression</button>
+  <pre id="result" data-result="NOT RUN">NOT RUN</pre>
+  <script type="module">
+    import { GohoAudioHost } from "../audio/audio-host.mjs?v=goho-online-003";
+    import { addNode, createDefaultDraft, setParameter } from "../graph-model.mjs";
+    import { createGohoDspGraphV1 } from "../hardware-config.mjs";
+
+    const button = document.querySelector("#run");
+    const output = document.querySelector("#result");
+    let host;
+    let latestStatus = {};
+    const log = (line) => { output.textContent += `${line}\n`; };
+    const fail = (message) => { output.dataset.result = "FAIL"; log(`FAIL  ${message}`); };
+    const pass = (message) => log(`PASS  ${message}`);
+    window.addEventListener("error", (event) => log(`CONSOLE ERROR  ${event.message}`));
+    window.addEventListener("unhandledrejection", (event) => log(`UNHANDLED REJECTION  ${event.reason}`));
+
+    function analyzerFor(runtime) {
+      const analyser = host.context.createAnalyser();
+      analyser.fftSize = 16384;
+      const silentTap = host.context.createGain();
+      silentTap.gain.value = 0;
+      runtime.node.connect(analyser);
+      analyser.connect(silentTap);
+      silentTap.connect(host.context.destination);
+      return { analyser, silentTap };
+    }
+
+    async function measure(analyser, delayMs = 180) {
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+      const data = new Float32Array(analyser.fftSize);
+      const rmsSamples = [];
+      let crossings = 0;
+      for (let passIndex = 0; passIndex < 3; passIndex += 1) {
+        analyser.getFloatTimeDomainData(data);
+        let sum = 0;
+        let count = 0;
+        for (let index = 1; index < data.length; index += 1) {
+          const value = data[index];
+          sum += value * value;
+          count += 1;
+          if (data[index - 1] <= 0 && value > 0) crossings += 1;
+        }
+        rmsSamples.push(Math.sqrt(sum / count));
+        await new Promise((resolve) => setTimeout(resolve, 40));
+      }
+      return {
+        rms: rmsSamples.reduce((sum, value) => sum + value, 0) / rmsSamples.length,
+        frequencyHz: crossings * host.context.sampleRate / (data.length * rmsSamples.length)
+      };
+    }
+
+    async function set(nodeId, parameterId, value) {
+      await host.setParameter(nodeId, parameterId, value);
+    }
+
+    async function updateGraph(draft) {
+      await host.updatePatch(createGohoDspGraphV1(draft));
+      if (latestStatus.state === "incompatible" || latestStatus.state === "error") {
+        throw new Error(latestStatus.reason || latestStatus.message || "GOHO rejected the graph.");
+      }
+    }
+
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      output.dataset.result = "RUNNING";
+      output.textContent = `Browser: ${navigator.userAgent}\n`;
+      try {
+        host = new GohoAudioHost({ onStatus: (status) => { latestStatus = status; } });
+        await host.start({ patch: createGohoDspGraphV1(createDefaultDraft()) });
+        if (host.context.state !== "running") throw new Error(`AudioContext state is ${host.context.state}.`);
+        if (!host.runtime?.node) throw new Error("AudioWorklet node was not created.");
+        pass(`AudioContext running at ${host.context.sampleRate} Hz; GOHO WASM Worklet ready (${latestStatus.buildCommit || "build not reported"}).`);
+
+        let tap = analyzerFor(host.runtime);
+        const startSignal = await measure(tap.analyser);
+        if (!(startSignal.rms > 0.002)) throw new Error(`GOHO WASM output is silent (RMS ${startSignal.rms}).`);
+        pass(`GOHO WASM produces non-zero audio samples (RMS ${startSignal.rms.toFixed(4)}).`);
+
+        await set("osc-main", "frequency_hz", 220);
+        const at220 = await measure(tap.analyser);
+        await set("osc-main", "frequency_hz", 660);
+        const at660 = await measure(tap.analyser);
+        if (!(at660.frequencyHz > at220.frequencyHz * 1.8)) {
+          throw new Error(`OSC Frequency did not take effect: measured ${at220.frequencyHz.toFixed(0)} Hz then ${at660.frequencyHz.toFixed(0)} Hz.`);
+        }
+        pass(`OSC Frequency changes the rendered signal (${at220.frequencyHz.toFixed(0)} Hz → ${at660.frequencyHz.toFixed(0)} Hz).`);
+
+        let draft = addNode(createDefaultDraft(), "filter", "chain_a", "browser-filter");
+        draft = addNode(draft, "reverb", "chain_a", "browser-reverb");
+        await updateGraph(draft);
+        await set("browser-filter", "cutoff_hz", 80);
+        const filteredLow = await measure(tap.analyser);
+        await set("browser-filter", "cutoff_hz", 6000);
+        const filteredHigh = await measure(tap.analyser);
+        if (!(filteredHigh.rms > filteredLow.rms * 1.15)) {
+          throw new Error(`Filter cutoff did not change the measured output enough (${filteredLow.rms.toFixed(4)} → ${filteredHigh.rms.toFixed(4)}).`);
+        }
+        pass(`Filter cutoff changes real WASM output (RMS ${filteredLow.rms.toFixed(4)} → ${filteredHigh.rms.toFixed(4)}).`);
+
+        await set("browser-reverb", "mix", 0.15);
+        const reverbDry = await measure(tap.analyser);
+        await set("browser-reverb", "mix", 0.9);
+        const reverbWet = await measure(tap.analyser);
+        if (!(Number.isFinite(reverbDry.rms) && Number.isFinite(reverbWet.rms) && reverbWet.rms > 0)) {
+          throw new Error("Reverb mix did not complete with finite audio output.");
+        }
+        pass(`Reverb mix values 0.15 and 0.90 were accepted by GOHO WASM; output remains finite (${reverbDry.rms.toFixed(4)} / ${reverbWet.rms.toFixed(4)} RMS).`);
+
+        await set("master-main", "gain", 0.75);
+        const volumeHigh = await measure(tap.analyser);
+        await set("master-main", "gain", 0.15);
+        const volumeLow = await measure(tap.analyser);
+        if (!(volumeLow.rms < volumeHigh.rms * 0.45)) {
+          throw new Error(`Master Volume did not attenuate output (${volumeHigh.rms.toFixed(4)} → ${volumeLow.rms.toFixed(4)}).`);
+        }
+        pass(`Master Volume attenuates GOHO output (${volumeHigh.rms.toFixed(4)} → ${volumeLow.rms.toFixed(4)} RMS).`);
+
+        tap.analyser.disconnect();
+        tap.silentTap.disconnect();
+        await host.stop();
+        if (host.context !== null) throw new Error("Stop did not close and release AudioContext.");
+        pass("Stop closed the GOHO runtime and AudioContext.");
+
+        await host.start({ patch: createGohoDspGraphV1(createDefaultDraft()) });
+        tap = analyzerFor(host.runtime);
+        const restarted = await measure(tap.analyser);
+        if (host.context.state !== "running" || !(restarted.rms > 0.002)) {
+          throw new Error("Start after Stop did not restore running GOHO audio.");
+        }
+        pass(`Start after Stop works; AudioContext is ${host.context.state} and WASM output is active.`);
+        tap.analyser.disconnect();
+        tap.silentTap.disconnect();
+        await host.stop();
+        output.dataset.result = "PASS";
+        log("PASS  Browser regression complete. Check the browser Console for any unrelated errors.");
+      } catch (error) {
+        output.dataset.result = "FAIL";
+        fail(error?.stack || String(error));
+        try { await host?.stop(); } catch (stopError) { log(`CLEANUP ERROR  ${stopError}`); }
+        button.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

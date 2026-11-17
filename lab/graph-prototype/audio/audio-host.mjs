@@ -1,5 +1,12 @@
 export const GOHO_AUDIO_HANDOFF_URL = new URL("../../../docs/goho/interop/GOHO_ONLINE_HANDOFF_MANIFEST.json", import.meta.url);
 
+const REQUIRED_RUNTIME_PATHS = [
+  "artifacts/goho_web_dsp.wasm",
+  "artifacts/goho_web_dsp.mjs",
+  "artifacts/goho_web_dsp_worklet_loader.mjs",
+  "artifacts/goho_web_dsp_worklet_processor.mjs"
+];
+
 export class AudioHandoffPendingError extends Error {
   constructor(message = "GOHO Web DSP handoff is incomplete.") {
     super(message);
@@ -14,15 +21,16 @@ function isLocalOrigin(locationObject) {
 
 function normalizeHandoff(manifest) {
   const artifacts = manifest?.runtime_artifacts;
-  const wasm = artifacts?.find((item) => item.path === "artifacts/goho_web_dsp.wasm");
-  const glue = artifacts?.find((item) => item.path === "artifacts/goho_web_dsp.mjs");
-  const processor = artifacts?.find((item) => item.path === "artifacts/goho_web_dsp_worklet_processor.mjs");
+  const byPath = new Map(Array.isArray(artifacts) ? artifacts.map((item) => [item.path, item]) : []);
+  const [wasm, glue, loader, processor] = REQUIRED_RUNTIME_PATHS.map((path) => byPath.get(path));
+  const validArtifact = (item) => item && Number.isInteger(item.size_bytes) && item.size_bytes > 0
+    && /^[a-f0-9]{64}$/i.test(item.sha256);
   if (manifest?.manifest_version !== 2 || manifest?.interfaces?.module_catalog_version !== 2
     || manifest?.interfaces?.hardware_graph_schema_version !== 1 || manifest?.interfaces?.web_dsp_abi_version !== 1
     || manifest?.interfaces?.webusb_protocol_version !== 1
     || typeof manifest?.source?.source_commit !== "string" || !/^[a-f0-9]{40}$/i.test(manifest.source.source_commit)
     || typeof manifest?.source?.build_commit !== "string" || !/^[a-f0-9]{40}$/i.test(manifest.source.build_commit)
-    || ![wasm, glue, processor].every((item) => item && Number.isInteger(item.size_bytes) && item.size_bytes > 0 && /^[a-f0-9]{64}$/i.test(item.sha256))) {
+    || ![wasm, glue, loader, processor].every(validArtifact)) {
     return { ready: false, reason: "GOHO handoff manifest is missing Module Catalog v2, Web DSP ABI v1, pinned source, or verified runtime artifacts." };
   }
   return {
@@ -31,9 +39,47 @@ function normalizeHandoff(manifest) {
       ...manifest,
       dsp: { wasm_path: wasm.path, sha256: wasm.sha256, abi_version: manifest.interfaces.web_dsp_abi_version, wasm_bytes: wasm.size_bytes },
       module_catalog_version: manifest.interfaces.module_catalog_version,
-      web_runtime: { module_path: glue.path, processor_path: processor.path }
+      web_runtime: {
+        build_commit: manifest.source.build_commit,
+        module_path: glue.path,
+        module: glue,
+        loader_path: loader.path,
+        loader,
+        processor_path: processor.path,
+        processor
+      }
     }
   };
+}
+
+function hexDigest(bytes) {
+  return [...new Uint8Array(bytes)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+export async function fetchVerifiedRuntimeArtifacts({ manifest, manifestUrl, fetchImpl = fetch } = {}) {
+  const base = new URL(manifestUrl);
+  const buildCommit = manifest?.source?.build_commit;
+  if (typeof buildCommit !== "string" || !/^[a-f0-9]{40}$/i.test(buildCommit)) {
+    throw new Error("GOHO runtime build commit is missing or invalid.");
+  }
+  if (!Array.isArray(manifest?.runtime_artifacts)) throw new Error("GOHO runtime artifact list is missing from the handoff manifest.");
+  if (!globalThis.crypto?.subtle?.digest) throw new Error("Web Crypto SHA-256 is unavailable; verified GOHO runtime assets cannot be loaded.");
+
+  const artifacts = REQUIRED_RUNTIME_PATHS.map((path) => ({ path, artifact: manifest.runtime_artifacts.find((item) => item.path === path) }));
+  return Object.fromEntries(await Promise.all(artifacts.map(async ({ path, artifact }) => {
+    if (!artifact) throw new Error(`GOHO handoff is missing ${path}.`);
+    const url = new URL(artifact.path, base);
+    url.searchParams.set("v", buildCommit);
+    let response;
+    try { response = await fetchImpl(url, { cache: "no-store" }); }
+    catch { throw new Error(`GOHO runtime artifact could not be fetched: ${artifact.path}`); }
+    if (!response.ok) throw new Error(`GOHO runtime artifact could not be loaded (${response.status}): ${artifact.path}`);
+    const bytes = await response.arrayBuffer();
+    if (bytes.byteLength !== artifact.size_bytes) throw new Error(`GOHO runtime artifact size mismatch: ${artifact.path}`);
+    const actualHash = hexDigest(await crypto.subtle.digest("SHA-256", bytes));
+    if (actualHash.toLowerCase() !== artifact.sha256.toLowerCase()) throw new Error(`GOHO runtime artifact SHA-256 mismatch: ${artifact.path}`);
+    return [artifact.path, { artifact, url, bytes }];
+  })));
 }
 
 export async function inspectAudioHandoff({ fetchImpl = fetch, manifestUrl = GOHO_AUDIO_HANDOFF_URL, locationObject = globalThis.location } = {}) {
@@ -66,44 +112,57 @@ export class GohoAudioHost {
   }
 
   async start({ patch } = {}) {
+    if (this.started) return { sampleRate: this.context?.sampleRate };
     this.onStatus({ state: "starting" });
-    const status = await inspectAudioHandoff();
-    if (!status.ready) {
-      this.onStatus({ state: "pending", reason: status.reason });
-      throw new AudioHandoffPendingError(status.reason);
-    }
     if (!globalThis.AudioContext || !globalThis.WebAssembly || !globalThis.isSecureContext) {
       throw new Error("AudioWorklet and WebAssembly require a supported browser in a secure context.");
     }
-    const base = new URL(status.manifestUrl);
-    const wasmUrl = new URL(status.manifest.dsp.wasm_path, base);
-    const wasmResponse = await fetch(wasmUrl, { cache: "no-store" });
-    if (!wasmResponse.ok) throw new Error(`GOHO DSP WASM could not be loaded (${wasmResponse.status}).`);
-    const wasmBytes = await wasmResponse.arrayBuffer();
-    if (wasmBytes.byteLength !== status.manifest.dsp.wasm_bytes) throw new Error("GOHO DSP WASM size does not match its handoff manifest.");
-    const digest = await crypto.subtle.digest("SHA-256", wasmBytes);
-    const actualHash = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-    if (actualHash.toLowerCase() !== status.manifest.dsp.sha256.toLowerCase()) throw new Error("GOHO DSP WASM SHA-256 does not match its handoff manifest.");
-    const adapter = await import("./goho-audio-adapter.mjs");
-    if (typeof adapter.createGohoAudioRuntime !== "function") throw new Error("GOHO web adapter has no createGohoAudioRuntime export.");
-    this.context = new AudioContext();
-    this.localTest = status.localTest;
+
     try {
-      this.runtime = await adapter.createGohoAudioRuntime(this.context, {
+      // Construct and resume synchronously from the Start Audio click before any network await.
+      this.context = new AudioContext({ latencyHint: "interactive" });
+      const context = this.context;
+      await context.resume();
+      if (context.state !== "running") throw new Error(`AudioContext did not start from the user gesture (state: ${context.state}).`);
+      const status = await inspectAudioHandoff();
+      if (!status.ready) {
+        this.localTest = false;
+        throw new AudioHandoffPendingError(status.reason);
+      }
+      if (!context.audioWorklet?.addModule) throw new Error("This browser does not support AudioWorklet.");
+
+      const verified = await fetchVerifiedRuntimeArtifacts({
         manifest: status.manifest,
-        wasmBytes,
-        wasmUrl: wasmUrl.href,
+        manifestUrl: status.manifestUrl
+      });
+      const wasm = verified[REQUIRED_RUNTIME_PATHS[0]];
+      const buildCommit = status.manifest.web_runtime.build_commit;
+      const adapterUrl = new URL("./goho-audio-adapter.mjs", import.meta.url);
+      adapterUrl.searchParams.set("v", buildCommit);
+      const adapter = await import(adapterUrl.href);
+      if (typeof adapter.createGohoAudioRuntime !== "function") throw new Error("GOHO web adapter has no createGohoAudioRuntime export.");
+
+      this.localTest = status.localTest;
+      this.runtime = await adapter.createGohoAudioRuntime(context, {
+        manifest: status.manifest,
+        wasmBytes: wasm.bytes,
+        wasmUrl: wasm.url.href,
+        buildCommit,
         patch,
-        onMetrics: (metrics) => this.onStatus({ state: metrics.state || "running", sampleRate: this.context?.sampleRate, localTest: this.localTest, ...metrics })
+        onMetrics: (metrics) => this.onStatus({ state: metrics.state || "running", sampleRate: context.sampleRate, localTest: this.localTest, ...metrics })
       });
       if (!this.runtime?.node || typeof this.runtime.dispose !== "function") throw new Error("GOHO Web DSP adapter returned an invalid AudioWorklet runtime.");
-      this.runtime.node.connect(this.context.destination);
-      await this.context.resume();
+      this.runtime.node.connect(context.destination);
+      if (context.state !== "running") await context.resume();
+      if (context.state !== "running") throw new Error(`AudioContext did not enter running state (state: ${context.state}).`);
       this.started = true;
-      this.onStatus({ state: "running", sampleRate: this.context.sampleRate, blockFrames: null, wasmBytes: wasmBytes.byteLength, wasmMemoryBytes: null, activeInstances: 1, localTest: this.localTest });
-      return { sampleRate: this.context.sampleRate };
+      this.onStatus({ state: "running", sampleRate: context.sampleRate, blockFrames: null, wasmBytes: wasm.bytes.byteLength, wasmMemoryBytes: null, activeInstances: 1, buildCommit, localTest: this.localTest });
+      return { sampleRate: context.sampleRate };
     } catch (error) {
-      await this.stop();
+      const pending = error instanceof AudioHandoffPendingError;
+      try { await this.stop(); } catch { /* Preserve the initialization failure. */ }
+      if (pending) this.onStatus({ state: "pending", reason: error.message });
+      else this.onStatus({ state: "error", reason: error.message });
       throw error;
     }
   }

@@ -23,7 +23,7 @@
       "name": "GOHO Sine Oscillator",
       "version": "0.1.0",
       "status": "implemented",
-      "source_revision": "GOHO-eurorack@6f6acd6b9031b501d19abf0c6afe27b877c8d180",
+      "source_revision": "GOHO-eurorack@3f6bff1eeb498cafb8ec0ac80f42b38bf512512a",
       "source_files": [
         "goho_dsp/src/oscillator/sine_oscillator.cc",
         "goho_modules/graph_prototype/graph_audio_engine.cc"
@@ -121,7 +121,7 @@
       "name": "GOHO Low-pass Filter",
       "version": "0.1.0",
       "status": "implemented",
-      "source_revision": "GOHO-eurorack@6f6acd6b9031b501d19abf0c6afe27b877c8d180",
+      "source_revision": "GOHO-eurorack@3f6bff1eeb498cafb8ec0ac80f42b38bf512512a",
       "source_files": [
         "goho_dsp/src/filter/biquad.cc",
         "goho_dsp/src/filter/biquad_design.cc",
@@ -224,7 +224,7 @@
       "name": "GOHO Shared Reverb",
       "version": "0.1.0",
       "status": "implemented",
-      "source_revision": "GOHO-eurorack@6f6acd6b9031b501d19abf0c6afe27b877c8d180",
+      "source_revision": "GOHO-eurorack@3f6bff1eeb498cafb8ec0ac80f42b38bf512512a",
       "source_files": [
         "goho_modules/bennu/dsp/fx/reverb.h",
         "goho_modules/bennu/dsp/fx/fx_engine.h",
@@ -329,7 +329,7 @@
       "name": "GOHO Master Volume",
       "version": "0.1.0",
       "status": "implemented",
-      "source_revision": "GOHO-eurorack@6f6acd6b9031b501d19abf0c6afe27b877c8d180",
+      "source_revision": "GOHO-eurorack@3f6bff1eeb498cafb8ec0ac80f42b38bf512512a",
       "source_files": [
         "goho_modules/graph_prototype/graph_audio_engine.cc"
       ],

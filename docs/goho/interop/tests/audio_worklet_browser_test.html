@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GOHO AudioWorklet runtime check</title>
+<style>
+  body { font: 16px system-ui, sans-serif; margin: 2rem; }
+  button { font: inherit; padding: .6rem 1rem; }
+  pre { white-space: pre-wrap; }
+</style>
+<h1>GOHO AudioWorklet runtime check</h1>
+<p>This runs the transferred WASM in a real browser AudioWorkletGlobalScope.</p>
+<button id="start">Start AudioWorklet check</button>
+<pre id="result" data-result="NOT RUN">NOT RUN</pre>
+<script type="module">
+const button = document.querySelector("#start");
+const result = document.querySelector("#result");
+
+button.addEventListener("click", async () => {
+  button.disabled = true;
+  let audioContext;
+  try {
+    audioContext = new AudioContext({ latencyHint: "interactive" });
+    await audioContext.resume();
+    const runtimePath = new URLSearchParams(location.search).get("runtime") ?? "./";
+    const loaderUrl = new URL("goho_web_dsp_worklet_loader.mjs",
+      new URL(runtimePath, document.baseURI));
+    const { createGohoWebDspNode } = await import(loaderUrl.href);
+    const node = await createGohoWebDspNode(audioContext);
+    node.connect(audioContext.destination);
+
+    const ready = await new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => reject(new Error("AudioWorklet ready timeout")), 10000);
+      node.port.onmessage = (event) => {
+        if (event.data?.type === "error") {
+          clearTimeout(timeout);
+          reject(new Error(event.data.message));
+        } else if (event.data?.type === "ready") {
+          clearTimeout(timeout);
+          resolve(event.data);
+        }
+      };
+    });
+    result.dataset.result = "PASS";
+    result.textContent = `PASS: real browser AudioWorklet initialized GOHO WASM; ` +
+      `ABI ${ready.abiVersion}; sample rate ${audioContext.sampleRate}; ` +
+      `${navigator.userAgent}`;
+  } catch (error) {
+    result.dataset.result = "FAIL";
+    result.textContent = `FAIL: ${error?.stack ?? error}`;
+    button.disabled = false;
+  }
+});
+</script>
+</html>

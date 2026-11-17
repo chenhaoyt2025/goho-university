@@ -5,12 +5,13 @@
   "source": {
     "repository": "GOHO-eurorack",
     "branch": "feature/goho-next019-webusb-graph-prototype",
-    "source_commit": "6f6acd6b9031b501d19abf0c6afe27b877c8d180",
-    "build_commit": "6f6acd6b9031b501d19abf0c6afe27b877c8d180",
+    "source_commit": "3f6bff1eeb498cafb8ec0ac80f42b38bf512512a",
+    "build_commit": "3f6bff1eeb498cafb8ec0ac80f42b38bf512512a",
     "requested_start_head": "d5926e2af9bf9480149a23308d3b4ab7b3a0a584",
     "previous_observed_prework_head": "1fc0c92d39c3a0eecb4b3214b863c3b6b79ea96d",
     "online002_actual_start_head": "e09f046009cf7c550ebdd30a7ceb4bc327a14207",
-    "note": "The artifact was built from this exact committed tree; the final metadata/report commit is recorded by the project report."
+    "online003_actual_start_head": "104d06573e597416e850a1825cedc52f62e58c69",
+    "note": "The runtime was built from source_commit/build_commit; later packaging and report commits do not change the recorded runtime inputs."
   },
   "interfaces": {
     "module_catalog_version": 2,
@@ -60,8 +61,8 @@
     {
       "path": "artifacts/goho_web_dsp.mjs",
       "role": "Emscripten JavaScript module glue",
-      "size_bytes": 31025,
-      "sha256": "98d20489ad8f9269e1274e1de5a6e6c733d0b06ca710c056c00b6d98cff3cd40"
+      "size_bytes": 31217,
+      "sha256": "c74ce56796c52dde4e3cd58a1d8191a58a76d0673b9b1b9762cd34be87267eaf"
     },
     {
       "path": "artifacts/goho_web_dsp_worklet_loader.mjs",
@@ -118,88 +119,38 @@
     "web_dsp_native_ctest": {
       "status": "PASS",
       "passed": 6,
-      "total": 6,
-      "log": "build_and_test.log"
+      "total": 6
     },
-    "catalog_schema_examples_abi_parity": {
-      "status": "PASS",
-      "log": "build_and_test.log"
+    "catalog_schema_examples_abi_graph_webusb": {
+      "status": "PASS"
     },
-    "webusb_protocol_vectors": {
+    "worklet_adapter_node_stub": {
       "status": "PASS",
-      "log": "build_and_test.log"
+      "real_browser": false
     },
-    "webusb_endpoint_fifo_resource_check": {
+    "audio_worklet_scope_vm_regression": {
       "status": "PASS",
-      "log": "build_and_test.log",
-      "fifo_words": 336,
-      "fifo_capacity_words": 1024
+      "environment": "AudioWorklet-shaped isolated JavaScript realm",
+      "real_browser": false
     },
-    "worklet_variable_frame_adapter": {
+    "browser_audio_worklet": {
       "status": "PASS",
-      "tested_frames": [
-        1,
-        63,
-        128,
-        129,
-        256,
-        511,
-        512,
-        513,
-        1024
-      ],
-      "environment": "Node.js stub; not a real browser"
+      "browser_application": "360\u6781\u901f\u6d4f\u89c8\u5668Pro",
+      "engine": "Chromium 132 (Chrome/132 user-agent)",
+      "scope": "real AudioWorkletGlobalScope",
+      "result": "WASM ready message received; ABI v1; sample rate 48000 Hz",
+      "test_page": "audio_worklet_browser_test.html served from localhost"
+    },
+    "google_chrome_audio_worklet": {
+      "status": "NOT RUN",
+      "reason": "Google Chrome application was not available in this environment"
     },
     "native_wasm_parity": {
-      "status": "PASS",
-      "measurements": "wasm_measurements.json"
+      "status": "PASS"
     },
-    "root_host_ctest": {
-      "status": "PASS",
-      "passed": 56,
-      "total": 56,
-      "log": "build/online_modular/online002-regression/regression.log"
-    },
-    "h743_graph_prototype_clean_build": {
-      "status": "PASS",
-      "log": "build/online_modular/online002-regression/regression.log"
-    },
-    "h743_product_clean_builds": {
-      "status": "PASS",
-      "products": [
-        "Bennu",
-        "Pluto",
-        "Rhea",
-        "Eris"
-      ],
-      "log": "build/online_modular/online002-regression/regression.log"
-    },
-    "h743_bootloader_clean_builds": {
-      "status": "PASS",
-      "variants": {
-        "GOHO Bootloader 768": {
-          "log": "build/online_modular/online002-regression/bootloader-standard-768.log"
-        },
-        "GOHO Bootloader Duo": {
-          "log": "build/online_modular/online002-regression/bootloader-duo.log"
-        },
-        "GOHO Bootloader EX": {
-          "log": "build/online_modular/online002-regression/bootloader-ex.log"
-        }
-      }
-    },
-    "git_fsck": {
-      "status": "PASS",
-      "command": "git fsck --full --no-reflogs",
-      "exit_code": 0,
-      "dangling_objects": 27,
-      "dangling_checkpoint_commit": "ddbf9577086e616c6105a17edcaf838304470cdd",
-      "pack_verification": "PASS; pack-bfe11c951a13946f36c6d6a645248057d7cb1300.pack verifies",
-      "log": "build/online_modular/online002-regression/git-fsck.log"
-    },
-    "browser_audio_worklet": "NOT RUN",
-    "physical_webusb_device": "NOT RUN; no GOHO device was present for this turn",
-    "physical_audio_midi_coexistence": "NOT RUN"
+    "webusb_hardware_device": {
+      "status": "NOT RUN"
+    }
   },
   "wasm_runtime_measurements": {
     "status": "PASS",
@@ -235,9 +186,9 @@
       "sample_rate_hz": 48000,
       "callback_frames": 128,
       "measured_blocks": 2048,
-      "mean_block_ms": 0.003044222167968725,
-      "p99_block_ms": 0.007582999999996787,
-      "max_block_ms": 0.04083299999999923,
+      "mean_block_ms": 0.007090375976562313,
+      "p99_block_ms": 0.025500000000008072,
+      "max_block_ms": 0.06458299999999895,
       "callback_budget_ms": 2.6666666666666665,
       "ten_second_output_rms": 0.6581665271410886
     },
@@ -256,7 +207,7 @@
     "goho_authored_code_license": "TODO / UNVERIFIED; this internal handoff does not grant public redistribution rights.",
     "physical_hardware": "NOT RUN; Host/H743 build results are software verification only."
   },
-  "generated_at_utc": "2026-11-17T11:59:17Z",
+  "generated_at_utc": "2026-11-17T13:08:48Z",
   "toolchain_lock": "BUILD_TOOLCHAIN.lock.json",
   "included_contracts": [
     "GOHO_WEB_DSP_ABI.md",
@@ -279,7 +230,37 @@
     "internal_localhost_testing": "ALLOWED_FOR_THIS_ENGINEERING_TASK",
     "public_goho_authored_binary_redistribution": "BLOCKED_UNVERIFIED",
     "bennu_waves_bin": "BLOCKED_AND_NOT_INCLUDED",
-    "physical_browser_and_device_acceptance": "NOT_RUN"
+    "physical_browser_and_device_acceptance": "BROWSER_AUDIO_WORKLET_PASS; PHYSICAL_DEVICE_NOT_RUN",
+    "browser_audio_worklet_acceptance": {
+      "status": "PASS",
+      "browser_application": "360\u6781\u901f\u6d4f\u89c8\u5668Pro",
+      "engine": "Chromium 132 (Chrome/132 user-agent)",
+      "scope": "real AudioWorkletGlobalScope",
+      "result": "WASM ready message received; ABI v1; sample rate 48000 Hz",
+      "test_page": "audio_worklet_browser_test.html served from localhost"
+    },
+    "physical_webusb_device_acceptance": "NOT RUN"
   },
-  "toolchain_lock_sha256": "c51884a7b12663f4c9cfad9133c58cbe671fdc72a710fc5bcd4fd37134a813a9"
+  "toolchain_lock_sha256": "c51884a7b12663f4c9cfad9133c58cbe671fdc72a710fc5bcd4fd37134a813a9",
+  "handoff_revision": "GOHO-ONLINE-003",
+  "runtime_configuration": {
+    "emscripten_environment": [
+      "web",
+      "worker",
+      "node",
+      "worklet"
+    ],
+    "shell_environment_enabled": false,
+    "emscripten_audio_worklet_api": false,
+    "wasm_workers": false,
+    "shared_webassembly_memory": false,
+    "textdecoder_mode": 1,
+    "wasm_input": "main-thread SHA-256 checked bytes transferred to Worklet and passed as wasmBinary"
+  },
+  "browser_test_harness": {
+    "path": "tests/audio_worklet_browser_test.html",
+    "size_bytes": 2115,
+    "sha256": "78b85f10e3169a7c59899ee314289800ba68d56b8bf210d4b5168f9feab40d2f",
+    "runtime_relative_path_when_opened_from_handoff": "../artifacts/"
+  }
 }
