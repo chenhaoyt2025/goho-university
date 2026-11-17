@@ -1,8 +1,8 @@
 # GOHO Online Modular — Web AI Handoff
 
-Handoff format: `1.0`  
-Protocol: GOHO WebUSB Control Protocol `1`  
-Hardware graph: schema `1`  
+Handoff format: `1.0`
+Protocol: GOHO WebUSB Control Protocol `1`
+Hardware graph: schema `1`
 Web DSP ABI: `1`
 
 ## What this handoff contains
@@ -19,6 +19,9 @@ The Web AI can use this package without scanning the firmware repository:
 - `GOHO_WEB_DSP_ABI.md` and the JS worklet files define browser execution.
 - `GOHO_ONLINE_HANDOFF_MANIFEST.json` pins the source revision, tool versions,
   build artifacts, hashes, and verification status.
+- `GOHO_ONLINE_SOURCE_PROVENANCE.md`, `GOHO_ONLINE_THIRD_PARTY_NOTICES.md`,
+  and `notices/` identify the compiled source and carry the applicable
+  third-party license texts. GOHO-authored code is not granted a license here.
 - `examples/` includes a runnable patch, a hardware-deployable graph, and a
   hardware parameter mapping.
 - `tests/webusb_protocol_vectors.json` supplies exact binary frames and CRCs.

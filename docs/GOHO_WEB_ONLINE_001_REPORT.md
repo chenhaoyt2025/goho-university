@@ -16,6 +16,7 @@
 - Web Patch 与固件 Graph Config v1 使用不同数据结构。只有受支持、校验通过的图才能生成硬件配置；不支持的数据不会静默丢弃。
 - 接入程序交接包中的真实 GOHO WASM DSP 和 ABI v1 AudioWorklet 适配器。当前目录提供 OSC、Low-pass Filter、GOHO Shared Reverb、Master Volume 四类模块；目前 OSC 是正弦波实现。
 - 依程序侧 manifest 校验 WASM 的大小和 SHA-256，再启动音频。程序交接包把 GOHO 自有代码的公开再分发授权标为 `TODO / UNVERIFIED`，因此浏览器只在 localhost 允许运行该 DSP，正式域名会拒绝加载。
+- 已只读核对程序侧 `build/online_modular/goho-online-handoff.zip`：网页分支的交接副本现与 ZIP 内 21 个文件逐字节一致；ZIP 的 20 条 SHA-256 清单全部通过。
 - 接入 WebUSB v1：动态发现 vendor bulk interface，HELLO 后核验 `GOHO-H743` 身份；支持查询能力/配置、Validate、Apply、显式 Save、参数更新及控制状态读取。Apply 与 Flash Save 状态分开处理。
 - 控件映射使用交接注册表中的真实 `control_id`，不虚构 GIFT 面板坐标。由于注册表没有 x/y 坐标，当前通过具名控件映射，还没有图片热点点击映射。
 - 将程序侧 Catalog、Schema、ABI、WebUSB 向量、交接 manifest、运行时文件及许可证说明复制到 `docs/goho/interop/`，方便网页侧与程序侧对照。
@@ -37,6 +38,7 @@
 | WebUSB 协议官方向量、CRC、分帧和身份核验 | PASS（Node 模拟传输） |
 | Patch 迁移、Graph Config 转换和硬件校验 | PASS |
 | 正式 manifest 中运行时文件大小与 SHA-256 | PASS |
+| 标准交接 ZIP 文件对照与内部 SHA256SUMS | PASS（21/21 文件一致，20/20 校验通过） |
 | 真实 WASM 经模拟 AudioWorklet 消息通道处理并产生立体声样本 | PASS（Node shim） |
 | JavaScript 语法检查 | PASS |
 | 自写代码 `git diff --check` | PASS；复制的上游文档/许可证保留原格式 |

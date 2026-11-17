@@ -1,6 +1,6 @@
 # GOHO Web DSP C ABI v1
 
-Header: `tools/web_dsp/include/goho_web_dsp.h`  
+Header: `tools/web_dsp/include/goho_web_dsp.h`
 Implementation: `tools/web_dsp/src/c_api.cc`
 
 All sizes and frame counts are in bytes/frames as named. Strings passed to the
