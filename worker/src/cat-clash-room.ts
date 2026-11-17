@@ -1,7 +1,7 @@
 import type { InfraEnv } from "./infra-env";
 
 const MAX_PLAYERS = 10;
-const PLATFORM_RADIUS = 18;
+const PLATFORM_RADIUS = 32;
 const PLAYER_RADIUS = 0.58;
 const TICK_MS = 1000 / 30;
 const SNAPSHOT_MS = 100;
@@ -269,7 +269,7 @@ export class CatClashRoom {
 
   private spawn(player: Player) {
     const angle = Math.random() * Math.PI * 2;
-    const radius = randomBetween(0, 8.5);
+    const radius = randomBetween(0, 15.5);
     player.x = Math.cos(angle) * radius;
     player.z = Math.sin(angle) * radius;
     player.y = player.vy = player.vx = player.vz = 0;

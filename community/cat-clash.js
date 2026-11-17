@@ -10,7 +10,7 @@ const palettes = {
 const escapeHtml = (value = "") => String(value).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const LOCAL = ["localhost", "127.0.0.1"].includes(location.hostname);
 
-export function mountCatClash(root) {
+export function mountCatClash(root, { onLeave } = {}) {
   if (!root) return () => {};
   root.innerHTML = `
     <div class="cat-clash-arena">
@@ -59,13 +59,13 @@ export function mountCatClash(root) {
   } catch { token = crypto.randomUUID(); }
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x070b13);
-  scene.fog = new THREE.FogExp2(0x070b13, 0.017);
+  scene.background = null;
+  scene.fog = null;
   const camera = new THREE.OrthographicCamera(-18, 18, 18, -18, 0.1, 120);
   camera.position.set(23, 29, 24);
   camera.lookAt(0, 0, 0);
   try {
-    renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+    renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: "high-performance" });
   } catch {
     root.innerHTML = `<div class="community-notice error">This browser could not start the 3D renderer. Try a browser with WebGL enabled.</div>`;
     if (status) status.textContent = "RENDERER UNAVAILABLE";
@@ -74,7 +74,7 @@ export function mountCatClash(root) {
   // Keep the arena light enough to run beside the site's animated 3D background.
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.setClearColor(0x070b13, 1);
+  renderer.setClearColor(0x000000, 0);
   scene.add(new THREE.HemisphereLight(0xb9d9ff, 0x1b1b29, 1.35));
   const keyLight = new THREE.DirectionalLight(0xffe2b0, 2.2);
   keyLight.position.set(-7, 16, 9);
@@ -86,46 +86,33 @@ export function mountCatClash(root) {
   const arena = new THREE.Group();
   scene.add(arena);
   const platform = new THREE.Mesh(
-    new THREE.CylinderGeometry(18.25, 19.3, 1.25, 72, 1, false),
+    new THREE.CylinderGeometry(32.25, 34.1, 1.55, 112, 1, false),
     new THREE.MeshStandardMaterial({ color: 0x182236, roughness: 0.7, metalness: 0.28 })
   );
   platform.position.y = -0.72;
   arena.add(platform);
   const top = new THREE.Mesh(
-    new THREE.CircleGeometry(18.22, 72),
+    new THREE.CircleGeometry(32.2, 112),
     new THREE.MeshStandardMaterial({ color: 0x202e40, roughness: 0.8, metalness: 0.08 })
   );
   top.rotation.x = -Math.PI / 2;
   top.position.y = -0.08;
   arena.add(top);
-  const edge = new THREE.Mesh(new THREE.TorusGeometry(18.28, 0.14, 6, 96), new THREE.MeshStandardMaterial({ color: 0x66cfff, emissive: 0x12385b, metalness: 0.65, roughness: 0.3 }));
+  const edge = new THREE.Mesh(new THREE.TorusGeometry(32.28, 0.2, 8, 144), new THREE.MeshStandardMaterial({ color: 0x66cfff, emissive: 0x12385b, metalness: 0.65, roughness: 0.3 }));
   edge.rotation.x = Math.PI / 2;
   edge.position.y = 0.03;
   arena.add(edge);
-  for (const radius of [6, 12, 16.5]) {
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.025, 3, 72), new THREE.MeshBasicMaterial({ color: 0x5c83a4, transparent: true, opacity: 0.28 }));
+  for (const radius of [10, 20, 29]) {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.035, 4, 112), new THREE.MeshBasicMaterial({ color: 0x5c83a4, transparent: true, opacity: 0.32 }));
     ring.rotation.x = Math.PI / 2;
     ring.position.y = -0.055;
     arena.add(ring);
   }
-  const grid = new THREE.GridHelper(36, 24, 0x46617d, 0x32465e);
+  const grid = new THREE.GridHelper(64, 32, 0x46617d, 0x32465e);
   grid.position.y = -0.045;
   grid.material.transparent = true;
   grid.material.opacity = 0.2;
   arena.add(grid);
-
-  const starPositions = new Float32Array(700 * 3);
-  for (let i = 0; i < starPositions.length; i += 3) {
-    const radius = 25 + Math.random() * 65;
-    const angle = Math.random() * Math.PI * 2;
-    starPositions[i] = Math.cos(angle) * radius;
-    starPositions[i + 1] = randomRange(4, 60);
-    starPositions[i + 2] = Math.sin(angle) * radius;
-  }
-  const starGeometry = new THREE.BufferGeometry();
-  starGeometry.setAttribute("position", new THREE.BufferAttribute(starPositions, 3));
-  const stars = new THREE.Points(starGeometry, new THREE.PointsMaterial({ color: 0xa7c9ec, size: 0.13, sizeAttenuation: true, transparent: true, opacity: 0.7 }));
-  scene.add(stars);
 
   const sphere = new THREE.SphereGeometry(1, 24, 16);
   function makeCat(player) {
@@ -232,7 +219,7 @@ export function mountCatClash(root) {
     if (!rect.width || !rect.height) return;
     renderer.setSize(rect.width, rect.height, false);
     const aspect = rect.width / rect.height;
-    const halfHeight = 22.5;
+    const halfHeight = 39;
     camera.left = -halfHeight * aspect;
     camera.right = halfHeight * aspect;
     camera.top = halfHeight;
@@ -373,7 +360,7 @@ export function mountCatClash(root) {
     intentionalLeave = true;
     clearTimeout(reconnectTimer);
     try { socket?.send(JSON.stringify({ type: "leave" })); socket?.close(1000, "left game"); } catch { /* closing */ }
-    location.hash = "games";
+    onLeave?.();
   });
 
   let lastRenderedAt = 0;
@@ -382,7 +369,6 @@ export function mountCatClash(root) {
     if (time - lastRenderedAt < 1000 / 45) return;
     lastRenderedAt = time;
     const seconds = time * 0.001;
-    stars.rotation.y = seconds * 0.002;
     edge.material.emissiveIntensity = 0.65 + Math.sin(seconds * 1.2) * 0.22;
     for (const [id, model] of models) {
       const player = model.player;

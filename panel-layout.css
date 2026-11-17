@@ -1,5 +1,8 @@
 .panel-layout-toggle { left: 52px; }
-.game-portal-toggle { left: 88px; }
+.game-launcher-cat { left: 88px; }
+.game-launcher-dual { left: 124px; }
+.game-launcher { z-index: 31; cursor: pointer; }
+.game-launcher svg { width: 20px; height: 20px; }
 .panel-layout-toggle svg { width: 20px; height: 20px; }
 .panel-layout-toggle { z-index: 31; cursor: grab; touch-action: none; }
 .panel-layout-toggle.is-moving { cursor: grabbing; transition: none; }
