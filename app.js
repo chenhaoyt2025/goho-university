@@ -114,10 +114,11 @@ const audioScopePhase = document.querySelector('#audioScopePhase');
 const audioScopePhaseValue = document.querySelector('#audioScopePhaseValue');
 const audioScopePhosphor = document.querySelector('#audioScopePhosphor');
 const audioScopePhosphorValue = document.querySelector('#audioScopePhosphorValue');
+const audioScopeDecay = document.querySelector('#audioScopeDecay');
+const audioScopeDecayValue = document.querySelector('#audioScopeDecayValue');
 const audioScopeFft = document.querySelector('#audioScopeFft');
 const audioScopeFreqScale = document.querySelector('#audioScopeFreqScale');
-const audioScopeRate = document.querySelector('#audioScopeRate');
-const audioScopeDepth = document.querySelector('#audioScopeDepth');
+const audioScopeStyle = document.querySelector('#audioScopeStyle');
 const audioScopeView = document.querySelector('#audioScopeView');
 const audioScopeWaterfallGain = document.querySelector('#audioScopeWaterfallGain');
 const audioScopeWaterfallGainValue = document.querySelector('#audioScopeWaterfallGainValue');
@@ -376,6 +377,7 @@ let audioScopeAnalyserLeft;
 let audioScopeAnalyserRight;
 let audioScopeFrequencyLeft;
 let audioScopeFrequencyRight;
+let audioScopeXYPoints;
 let audioScopeSilentGain;
 let audioScopeDataLeft;
 let audioScopeDataRight;
@@ -391,6 +393,7 @@ let audioScopeOffsetX = 0;
 let audioScopeOffsetY = 0;
 let audioScopePhaseAngle = 0;
 let audioScopeGlow = 0.45;
+let audioScopeDecayCurve = 1.2;
 let audioScopeTriggerLevel = 0;
 let audioScopeWaterfall;
 let audioScopeWaterfallLoad;
@@ -2824,8 +2827,7 @@ function configureAudioScopeAnalyzers(size) {
 function audioScopeWaterfallConfig() {
   return {
     scale: audioScopeFreqScale.value,
-    rate: Number(audioScopeRate.value),
-    depth: Number(audioScopeDepth.value),
+    style: audioScopeStyle.value,
     gain: Number(audioScopeWaterfallGain.value) / 100,
     view: audioScopeView.value,
   };
@@ -2833,7 +2835,7 @@ function audioScopeWaterfallConfig() {
 
 async function ensureAudioScopeWaterfall() {
   if (!audioScopeWaterfallLoad) {
-    audioScopeWaterfallLoad = import('./audio-scope-waterfall.js?v=0.18.40')
+    audioScopeWaterfallLoad = import('./audio-scope-waterfall.js?v=0.18.41')
       .then(({ AudioScopeWaterfall }) => {
         audioScopeWaterfall = new AudioScopeWaterfall(audioScopeWaterfallCanvas);
         audioScopeWaterfall.setConfig(audioScopeWaterfallConfig());
@@ -3022,22 +3024,24 @@ audioScopeResizeHandle.addEventListener('pointerdown', (event) => {
 let audioScopeClear = true;
 
 function drawAudioScopeGrid(context, width, height, mode) {
-  context.strokeStyle = 'rgba(119, 185, 218, .105)';
-  context.lineWidth = 1;
+  context.strokeStyle = mode === 'xy' ? 'rgba(174, 204, 220, .075)' : 'rgba(119, 185, 218, .105)';
+  context.lineWidth = 0.7;
   context.beginPath();
-  for (let column = 0; column <= 8; column += 1) {
-    const x = Math.round((width * column) / 8) + 0.5;
+  const columns = mode === 'xy' ? 20 : 8;
+  const rows = mode === 'xy' ? 12 : 4;
+  for (let column = 0; column <= columns; column += 1) {
+    const x = Math.round((width * column) / columns) + 0.5;
     context.moveTo(x, 0);
     context.lineTo(x, height);
   }
-  for (let row = 0; row <= 4; row += 1) {
-    const y = Math.round((height * row) / 4) + 0.5;
+  for (let row = 0; row <= rows; row += 1) {
+    const y = Math.round((height * row) / rows) + 0.5;
     context.moveTo(0, y);
     context.lineTo(width, y);
   }
   context.stroke();
 
-  context.strokeStyle = 'rgba(158, 205, 229, .24)';
+  context.strokeStyle = mode === 'xy' ? 'rgba(174, 204, 220, .14)' : 'rgba(158, 205, 229, .24)';
   context.beginPath();
   context.moveTo(0, Math.round(height / 2) + 0.5);
   context.lineTo(width, Math.round(height / 2) + 0.5);
@@ -3045,13 +3049,6 @@ function drawAudioScopeGrid(context, width, height, mode) {
   context.lineTo(Math.round(width / 2) + 0.5, height);
   context.stroke();
 
-  if (mode === 'xy') {
-    const radius = Math.min(width, height) * 0.38;
-    context.strokeStyle = 'rgba(119, 185, 218, .12)';
-    context.beginPath();
-    context.arc(width / 2, height / 2, radius, 0, Math.PI * 2);
-    context.stroke();
-  }
 }
 
 function drawAudioScopeIdle(message = 'WAITING FOR INPUT') {
@@ -3100,7 +3097,8 @@ function drawTriggeredAudioTrace(samples, context, width, amplitude, trigger) {
 function drawAudioScopeFrame(time) {
   audioScopeFrame = requestAnimationFrame(drawAudioScopeFrame);
   if (audioScopeWindow.hidden || !audioStream || !audioScopeAnalyserLeft || !audioScopeAnalyserRight) return;
-  if (time - audioScopeLastFrameTime < 33) return;
+  const frameInterval = audioScopeMode === 'waterfall' ? 1000 / 60 : 1000 / 30;
+  if (time - audioScopeLastFrameTime < frameInterval) return;
   audioScopeLastFrameTime = time;
 
   audioScopeAnalyserLeft.getFloatTimeDomainData(audioScopeDataLeft);
@@ -3179,27 +3177,50 @@ function drawAudioScopeFrame(time) {
     return;
   }
 
-  context.beginPath();
   const radiusX = width * 0.42;
   const radiusY = height * 0.39;
   const centerX = width / 2;
   const centerY = height / 2;
   const phaseSamples = Math.round((audioScopePhaseAngle / 360) * audioScopeDataRight.length);
+  if (!audioScopeXYPoints || audioScopeXYPoints.length !== audioScopeDataLeft.length) {
+    audioScopeXYPoints = new Float32Array(audioScopeDataLeft.length);
+  }
+  let pointCount = 0;
   for (let index = 0; index < audioScopeDataLeft.length; index += 2) {
     const left = Math.max(-1, Math.min(1, audioScopeDataLeft[index] * audioScopeDisplayGain * audioScopeScaleX));
     const rightIndex = (index + phaseSamples) % audioScopeDataRight.length;
     const right = Math.max(-1, Math.min(1, audioScopeDataRight[rightIndex] * audioScopeDisplayGain * audioScopeScaleY));
-    const pointX = centerX + (left + audioScopeOffsetX) * radiusX;
-    const pointY = centerY - (right + audioScopeOffsetY) * radiusY;
-    if (index === 0) context.moveTo(pointX, pointY);
-    else context.lineTo(pointX, pointY);
+    audioScopeXYPoints[pointCount * 2] = centerX + (left + audioScopeOffsetX) * radiusX;
+    audioScopeXYPoints[pointCount * 2 + 1] = centerY - (right + audioScopeOffsetY) * radiusY;
+    pointCount += 1;
   }
-  context.strokeStyle = '#82edff';
-  context.shadowColor = 'rgba(119, 231, 255, .8)';
-  context.shadowBlur = 9;
-  context.stroke();
+  const decayBuckets = 12;
+  context.lineWidth = 0.8;
+  context.shadowColor = 'rgba(119, 231, 255, .42)';
+  context.shadowBlur = 2.5;
+  for (let bucket = 0; bucket < decayBuckets; bucket += 1) {
+    const low = bucket / decayBuckets;
+    const high = (bucket + 1) / decayBuckets;
+    context.beginPath();
+    let hasSegment = false;
+    for (let point = 1; point < pointCount; point += 1) {
+      const age = point / (pointCount - 1);
+      const brightness = age ** audioScopeDecayCurve;
+      const segmentBucket = Math.min(decayBuckets - 1, Math.floor(brightness * decayBuckets));
+      if (segmentBucket !== bucket) continue;
+      if (!hasSegment) {
+        context.moveTo(audioScopeXYPoints[(point - 1) * 2], audioScopeXYPoints[(point - 1) * 2 + 1]);
+        hasSegment = true;
+      }
+      context.lineTo(audioScopeXYPoints[point * 2], audioScopeXYPoints[point * 2 + 1]);
+    }
+    if (!hasSegment) continue;
+    const level = (low + high) / 2;
+    context.strokeStyle = `rgba(130, 237, 255, ${0.08 + level * 0.92})`;
+    context.stroke();
+  }
   context.shadowBlur = 0;
-  context.fillStyle = 'rgba(119, 231, 255, .7)';
+  context.fillStyle = 'rgba(119, 206, 231, .7)';
   context.font = '8px ui-monospace, SFMono-Regular, Menlo, monospace';
   context.textAlign = 'left';
   context.textBaseline = 'top';
@@ -3223,6 +3244,7 @@ function stopAudioScopeVisualization() {
   audioScopeDataRight = undefined;
   audioScopeFrequencyLeft = undefined;
   audioScopeFrequencyRight = undefined;
+  audioScopeXYPoints = undefined;
   audioScopeClear = true;
   audioScopeState.textContent = audioStream ? 'SCOPE PAUSED' : 'WAITING FOR INPUT';
   if (!audioScopeWindow.hidden) drawAudioScopeIdle(audioStream ? 'SCOPE PAUSED' : 'WAITING FOR INPUT');
@@ -3588,13 +3610,17 @@ audioScopePhosphor.addEventListener('input', () => {
   audioScopeGlow = Number(audioScopePhosphor.value) / 100;
   audioScopePhosphorValue.textContent = `${audioScopePhosphor.value}%`;
 });
+audioScopeDecay.addEventListener('input', () => {
+  audioScopeDecayCurve = Number(audioScopeDecay.value) / 100;
+  audioScopeDecayValue.textContent = audioScopeDecayCurve.toFixed(2);
+});
 audioScopeFft.addEventListener('change', () => {
   if (audioScopeMode === 'waterfall') configureAudioScopeAnalyzers(audioScopeFft.value);
 });
 audioScopeWaterfallGain.addEventListener('input', () => {
   audioScopeWaterfallGainValue.textContent = `${(Number(audioScopeWaterfallGain.value) / 100).toFixed(1)}×`;
 });
-[audioScopeFreqScale, audioScopeRate, audioScopeDepth, audioScopeView, audioScopeWaterfallGain]
+[audioScopeFreqScale, audioScopeStyle, audioScopeView, audioScopeWaterfallGain]
   .forEach((control) => control.addEventListener('change', () => {
     if (audioScopeWaterfall) audioScopeWaterfall.setConfig(audioScopeWaterfallConfig());
   }));

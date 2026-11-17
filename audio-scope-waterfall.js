@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 
 const BAND_COUNT = 72;
-const MESH_ROWS = 64;
-const HISTORY_CAPACITY = 480;
+const HISTORY_FRAMES = 30;
+const MESH_ROWS = HISTORY_FRAMES;
 const MIN_HZ = 22;
 const MAX_HZ = 20000;
 
@@ -28,8 +28,12 @@ export class AudioScopeWaterfall {
     this.view = 'perspective';
     this.setView(this.view);
 
-    this.grid = new THREE.GridHelper(5.3, 16, 0x315d72, 0x173246);
+    this.grid = new THREE.GridHelper(5.3, 20, 0x315d72, 0x173246);
     this.grid.position.y = 0.015;
+    for (const material of Array.isArray(this.grid.material) ? this.grid.material : [this.grid.material]) {
+      material.transparent = true;
+      material.opacity = 0.22;
+    }
     this.scene.add(this.grid);
     this.channelMeshes = [
       this.createChannelMesh(-1),
@@ -38,11 +42,11 @@ export class AudioScopeWaterfall {
     this.scene.add(...this.channelMeshes.map((item) => item.mesh));
 
     this.history = Array.from({ length: 2 }, () =>
-      Array.from({ length: HISTORY_CAPACITY }, () => new Float32Array(BAND_COUNT)));
+      Array.from({ length: HISTORY_FRAMES }, () => new Float32Array(BAND_COUNT)));
     this.historyHead = 0;
     this.historyCount = 0;
     this.nextRowAt = 0;
-    this.config = { scale: 'log', rate: 20, depth: 4, gain: 1 };
+    this.config = { scale: 'log', style: 'surface', gain: 1 };
     this.lastSize = [0, 0];
     this.drag = null;
     this.bindOrbit();
@@ -72,9 +76,9 @@ export class AudioScopeWaterfall {
       color: 0xffffff,
       vertexColors: true,
       side: THREE.DoubleSide,
-      wireframe: true,
+      wireframe: false,
       transparent: true,
-      opacity: 0.9,
+      opacity: 0.74,
       depthWrite: false,
     });
     return { geometry, material, mesh: new THREE.Mesh(geometry, material), side };
@@ -131,7 +135,15 @@ export class AudioScopeWaterfall {
       }
     }
     const viewChanged = config.view && config.view !== this.view;
+    const styleChanged = config.style && config.style !== this.config.style;
     this.config = { ...this.config, ...config };
+    if (styleChanged) {
+      for (const item of this.channelMeshes) {
+        item.material.wireframe = this.config.style === 'mesh';
+        item.material.needsUpdate = true;
+      }
+    }
+    this.grid.visible = this.config.style === 'mesh';
     if (viewChanged) this.setView(config.view);
   }
 
@@ -161,30 +173,29 @@ export class AudioScopeWaterfall {
   }
 
   pushRow(left, right, sampleRate, now) {
-    const interval = 1000 / clamp(this.config.rate, 5, 60);
+    const interval = 1000 / 60;
     if (now < this.nextRowAt) return;
     this.nextRowAt = now + interval;
     this.history[0][this.historyHead].set(this.makeBandRow(left, sampleRate));
     this.history[1][this.historyHead].set(this.makeBandRow(right, sampleRate));
-    this.historyHead = (this.historyHead + 1) % HISTORY_CAPACITY;
-    this.historyCount = Math.min(this.historyCount + 1, HISTORY_CAPACITY);
+    this.historyHead = (this.historyHead + 1) % HISTORY_FRAMES;
+    this.historyCount = Math.min(this.historyCount + 1, HISTORY_FRAMES);
   }
 
   updateMesh(channelIndex) {
     const item = this.channelMeshes[channelIndex];
     const positions = item.geometry.attributes.position.array;
     const colors = item.geometry.attributes.color.array;
-    const depthRows = Math.min(HISTORY_CAPACITY, Math.round(this.config.rate * this.config.depth));
     const span = 2.55;
     const startX = item.side < 0 ? -2.72 : 0.17;
     let vertex = 0;
     for (let row = 0; row < MESH_ROWS; row += 1) {
-      const age = (row / (MESH_ROWS - 1)) * Math.max(0, Math.min(depthRows, this.historyCount) - 1);
+      const age = (row / (MESH_ROWS - 1)) * Math.max(0, this.historyCount - 1);
       const age0 = Math.floor(age);
       const age1 = Math.min(age0 + 1, Math.max(this.historyCount - 1, 0));
       const mix = age - age0;
-      const historyIndex0 = (this.historyHead - 1 - age0 + HISTORY_CAPACITY) % HISTORY_CAPACITY;
-      const historyIndex1 = (this.historyHead - 1 - age1 + HISTORY_CAPACITY) % HISTORY_CAPACITY;
+      const historyIndex0 = (this.historyHead - 1 - age0 + HISTORY_FRAMES) % HISTORY_FRAMES;
+      const historyIndex1 = (this.historyHead - 1 - age1 + HISTORY_FRAMES) % HISTORY_FRAMES;
       const older = this.history[channelIndex][historyIndex0];
       const newer = this.history[channelIndex][historyIndex1];
       const z = 1.65 - (row / (MESH_ROWS - 1)) * 3.35;
@@ -196,9 +207,9 @@ export class AudioScopeWaterfall {
         positions[vertex * 3 + 2] = z;
         const timeFade = 1 - 0.65 * (row / (MESH_ROWS - 1));
         const glow = (0.16 + level * 0.84) * timeFade;
-        colors[vertex * 3] = item.side < 0 ? 0.42 * glow : 0.76 * glow;
-        colors[vertex * 3 + 1] = item.side < 0 ? 0.91 * glow : 0.61 * glow;
-        colors[vertex * 3 + 2] = item.side < 0 ? 1.0 * glow : 1.0 * glow;
+        colors[vertex * 3] = item.side < 0 ? 0.27 * glow : 0.56 * glow;
+        colors[vertex * 3 + 1] = item.side < 0 ? 0.68 * glow : 0.76 * glow;
+        colors[vertex * 3 + 2] = item.side < 0 ? 0.92 * glow : 0.88 * glow;
         vertex += 1;
       }
     }

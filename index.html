@@ -10,7 +10,7 @@
     <title>All about noise</title>
     <link rel="icon" type="image/svg+xml" href="./assets/images/goho-cat-red.svg?v=2" />
     <link rel="apple-touch-icon" href="./assets/images/goho-cat.png" />
-    <link rel="stylesheet" href="./styles.css?v=0.17.29" />
+    <link rel="stylesheet" href="./styles.css?v=0.17.30" />
     <link rel="stylesheet" href="./panel-layout.css?v=3" />
     <script type="importmap">
       {
@@ -423,12 +423,12 @@
               <label class="audio-scope-range"><span>Y OFFSET <output id="audioScopeYOffsetValue">0%</output></span><input id="audioScopeYOffset" type="range" min="-80" max="80" value="0" /></label>
               <label class="audio-scope-range"><span>PHASE <output id="audioScopePhaseValue">0°</output></span><input id="audioScopePhase" type="range" min="0" max="360" value="0" /></label>
               <label class="audio-scope-range"><span>PHOSPHOR <output id="audioScopePhosphorValue">45%</output></span><input id="audioScopePhosphor" type="range" min="0" max="95" value="45" /></label>
+              <label class="audio-scope-range"><span>DECAY CURVE <output id="audioScopeDecayValue">1.2</output></span><input id="audioScopeDecay" type="range" min="35" max="250" value="120" /></label>
             </div>
             <div class="audio-scope-setting-row" data-scope-controls="waterfall" hidden>
               <label><span>FFT</span><select id="audioScopeFft"><option>512</option><option selected>1024</option><option>2048</option><option>4096</option></select></label>
               <label><span>FREQ</span><select id="audioScopeFreqScale"><option value="log" selected>LOG</option><option value="linear">LINEAR</option></select></label>
-              <label><span>RATE</span><select id="audioScopeRate"><option value="10">10/s</option><option value="20" selected>20/s</option><option value="30">30/s</option></select></label>
-              <label><span>DEPTH</span><select id="audioScopeDepth"><option value="2">2 s</option><option value="4" selected>4 s</option><option value="8">8 s</option></select></label>
+              <label><span>STYLE</span><select id="audioScopeStyle"><option value="surface" selected>SMOOTH</option><option value="mesh">MESH GRID</option></select></label>
               <label><span>VIEW</span><select id="audioScopeView"><option value="perspective" selected>3D</option><option value="front">FRONT</option><option value="top">TOP</option></select></label>
               <label class="audio-scope-range"><span>LEVEL <output id="audioScopeWaterfallGainValue">1.0×</output></span><input id="audioScopeWaterfallGain" type="range" min="50" max="250" value="100" /></label>
             </div>
@@ -516,7 +516,7 @@
       </div>
 
     </div>
-    <script src="./app.js?v=0.18.40" type="module"></script>
+    <script src="./app.js?v=0.18.41" type="module"></script>
     <script src="./chat.js?v=3" type="module"></script>
     <script src="./panel-layout.js?v=3" type="module"></script>
   </body>
