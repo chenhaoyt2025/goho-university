@@ -12,6 +12,7 @@ const allowedOrigins = new Set([
   "https://www.goho.party",
   "https://goho-university.pages.dev",
   "https://cat-clash-prototype.goho-university.pages.dev",
+  "https://codex-game-cat-clash-latest.goho-university.pages.dev",
   "http://localhost:4173",
   "http://127.0.0.1:4173"
 ]);
