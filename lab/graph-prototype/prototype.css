@@ -858,8 +858,15 @@ button{
 .library-footer span:last-child{overflow-wrap:anywhere}
 .device-details{display:grid;gap:3px;margin-top:5px;color:var(--muted);font:9px/1.4 var(--mono)}
 .device-buttons{margin-top:11px}
-.device-buttons .button{padding:7px 9px;font-size:9px}
+.device-buttons .button{flex:1 1 42%;padding:7px 7px;font-size:8px}
 .hardware-explain{font-size:9px!important;line-height:1.45}
+.hardware-milestones{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin:8px 0;padding:6px;border:1px solid var(--line);border-radius:6px;background:rgba(4,9,16,.38)}
+.hardware-milestone{display:grid;gap:2px;min-width:0;padding:3px 4px;border:1px solid rgba(142,164,187,.13);border-radius:4px;color:var(--dim);font:7px/1.25 var(--mono)}
+.hardware-milestone small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:6px}
+.hardware-milestone b{color:#dcae76;font-weight:400}
+.hardware-milestone.is-passed b{color:#90dcba}
+.webusb-diagnostics-button{width:100%;margin:1px 0 7px;padding:6px 8px;font-size:8px}
+.hardware-save-lock{margin:6px 0 0;color:#b68a6f;font:8px/1.4 var(--mono)}
 .hardware-controls{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:8px 0}
 .physical-control{min-width:0;display:grid;justify-items:center;gap:3px;padding:7px 3px;border:1px solid var(--line);border-radius:6px;background:rgba(7,12,20,.6);color:var(--text);cursor:pointer}
 .physical-control:not(:disabled):hover,.physical-control.is-mapped{border-color:rgba(121,223,255,.56);background:rgba(25,56,74,.42)}
@@ -868,6 +875,7 @@ button{
 .control-pot:after{content:"";position:absolute;width:1px;height:7px;background:var(--cyan);top:2px;left:10px;transform:rotate(25deg);transform-origin:bottom}
 .physical-control strong{font:9px var(--mono);color:#c8d7e8}
 .physical-control small{width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;color:var(--dim);font:7px var(--mono)}
+.physical-control i{color:#bd9a72;font:6px var(--mono);font-style:normal}
 .physical-control output{color:var(--cyan);font:8px var(--mono)}
 .mapping-item{display:flex;align-items:center;gap:7px}.mapping-item>span{flex:1;min-width:0;overflow-wrap:anywhere}
 .invert-control{display:flex;align-items:center;gap:3px;color:var(--muted);font:8px var(--mono)}

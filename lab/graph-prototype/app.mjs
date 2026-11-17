@@ -19,9 +19,10 @@ import {
 import { createGohoDspGraphV1, createHardwareConfig, mapControlValue, validateHardwareDraft } from "./hardware-config.mjs";
 import { createWebPatch, parseWebPatch, restoreDraftFromWebPatch } from "./web-patch.mjs";
 import { GraphProtocolClient, WebUSBTransport } from "./webusb-client.mjs";
+import { applyHardwareConfigAndReadback, collectControlState, hardwareConfigsMatch, isParameterSetConfirmed, readHardwareConfig } from "./hardware-workflow.mjs";
 import { loadGohoModuleCatalog } from "./catalog-loader.mjs";
 
-const appVersion = new URL(import.meta.url).searchParams.get("v") || "goho-web-online-006";
+const appVersion = new URL(import.meta.url).searchParams.get("v") || "goho-web-online-007";
 const audioHostUrl = new URL("./audio/audio-host.mjs", import.meta.url);
 audioHostUrl.searchParams.set("v", appVersion);
 const { AudioHandoffPendingError, GohoAudioHost, inspectAudioHandoff } = await import(audioHostUrl.href);
@@ -44,8 +45,17 @@ let capabilities = null;
 let activeDeviceConfig = null;
 let pendingDeviceConfig = null;
 let hardwareApplied = false;
+let hardwareValidated = false;
+let hardwareReadbackVerified = false;
+let hardwareReadbackStatus = "not-read";
+let hardwareApplyAcknowledged = false;
+let hardwareRuntimeVerified = false;
+let hardwareSaved = false;
 let controlValues = new Map();
+let controlBaselines = new Map();
 let controlPollTimer = null;
+const webUsbDiagnosticEvents = [];
+const HARDWARE_SAVE_UNLOCKED = false; // Await GOHO_HARDWARE_ACCEPTANCE_007.md Flash safety acceptance.
 let mode = "software";
 let audioHandoff = { ready: false, reason: "Checking GOHO DSP handoff…" };
 let moduleCatalogStatus = { ready: false, reason: "Checking program-team module catalog…" };
@@ -117,6 +127,13 @@ function changed({ invalidateHardware = true, repaint = true } = {}) {
   $("#validationIcon").textContent = "—";
   $("#validationMessage").textContent = "Local Patch changed. Hardware validation is a separate step.";
   if (invalidateHardware) hardwareApplied = false;
+  if (invalidateHardware) {
+    hardwareValidated = false;
+    hardwareReadbackVerified = false;
+    hardwareReadbackStatus = deviceIdentity ? "stale" : "not-read";
+    hardwareApplyAcknowledged = false;
+    hardwareSaved = false;
+  }
   pendingDeviceConfig = null;
   persist();
   if (repaint) render();
@@ -145,6 +162,12 @@ function restoreHistory(from, to) {
   lastDraftSnapshot = JSON.stringify(draft);
   selectedNodeId = getNode(selectedNodeId) ? selectedNodeId : draft.source.id;
   hardwareApplied = false;
+  hardwareValidated = false;
+  hardwareReadbackVerified = false;
+  hardwareReadbackStatus = deviceIdentity ? "stale" : "not-read";
+  hardwareApplyAcknowledged = false;
+  hardwareRuntimeVerified = false;
+  hardwareSaved = false;
   pendingDeviceConfig = null;
   persist();
   setDraftStatus("LOCAL DRAFT");
@@ -163,10 +186,29 @@ function formatValue(spec, value) {
   return `${Number(value).toFixed(digits)}${spec.unit ? ` ${spec.unit}` : ""}`;
 }
 
-function stableJSON(value) {
-  if (Array.isArray(value)) return `[${value.map(stableJSON).join(",")}]`;
-  if (value && typeof value === "object") return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${stableJSON(value[key])}`).join(",")}}`;
-  return JSON.stringify(value);
+function recordWebUsbEvent(event, details = {}) {
+  const entry = { at: new Date().toISOString(), event, ...details };
+  webUsbDiagnosticEvents.push(entry);
+  if (webUsbDiagnosticEvents.length > 300) webUsbDiagnosticEvents.shift();
+}
+
+function renderHardwareMilestones() {
+  const local = validateLocalDraft(draft);
+  const compatible = Boolean(deviceIdentity && capabilities && registry && local.valid
+    && validateHardwareDraft(draft, registry, capabilities).valid);
+  const states = [
+    ["Web software", audioHost.started ? "RUNNING" : "STOPPED", audioHost.started],
+    ["Compatible", compatible ? "YES" : deviceIdentity ? "NO" : "—", compatible],
+    ["Validated", hardwareValidated ? "YES" : "—", hardwareValidated],
+    ["Apply ACK", hardwareApplyAcknowledged ? "YES" : "—", hardwareApplyAcknowledged],
+    ["Readback", hardwareReadbackStatus === "match" ? "MATCH" : hardwareReadbackStatus === "mismatch" ? "MISMATCH" : hardwareReadbackStatus === "stale" ? "STALE" : deviceIdentity ? "NOT READ" : "—", hardwareReadbackVerified],
+    ["Runtime", hardwareRuntimeVerified ? "VERIFIED" : "NOT VERIFIED", hardwareRuntimeVerified],
+    ["Flash", hardwareSaved ? "SAVED" : HARDWARE_SAVE_UNLOCKED ? "NOT SAVED" : "LOCKED", hardwareSaved]
+  ];
+  $("#hardwareMilestones").innerHTML = states.map(([label, value, passed]) =>
+    `<span class="hardware-milestone${passed ? " is-passed" : ""}"><small>${escapeHTML(label)}</small><b>${escapeHTML(value)}</b></span>`
+  ).join("");
+  $("#saveHardware").disabled = !HARDWARE_SAVE_UNLOCKED || !deviceClient || !hardwareApplied || !hardwareReadbackVerified;
 }
 
 function shortSummary(node) {
@@ -282,8 +324,11 @@ function renderHardwareControls() {
     const known = registered && (!deviceIdentity || advertised.has(control.control_id));
     const value = controlValues.get(control.control_id);
     const valueText = Number.isFinite(value) ? `${Math.round(value * 100)}%` : "—";
+    const directionVerified = control.verified?.physical_direction === true;
+    const mappingText = mapping ? `${parameter?.label || mapping.parameter_id} · ${target.id}` : control.control_id;
+    const verificationText = directionVerified ? "direction verified" : "direction unverified";
     return `<button class="physical-control${mapping ? " is-mapped" : ""}" type="button" data-control-id="${escapeAttr(control.control_id)}" ${known ? "" : "disabled"} aria-label="${escapeAttr(control.physical_label)} ${known ? "hardware control" : "not advertised by connected device"}">
-      <span class="control-pot"></span><strong>${escapeHTML(control.physical_label)}</strong><small>${mapping ? `${escapeHTML(parameter?.label || mapping.parameter_id)} · ${escapeHTML(target.id)}` : escapeHTML(control.control_id)}</small><output>${valueText}</output></button>`;
+      <span class="control-pot"></span><strong>${escapeHTML(control.physical_label)}</strong><small>${escapeHTML(mappingText)}</small><i>${verificationText}</i><output>${valueText}</output></button>`;
   }).join("");
   parent.querySelectorAll("[data-control-id]").forEach((button) => button.addEventListener("click", () => {
     if (!selectedMappingParameter) return showToast("Select a numeric parameter first, then choose a GOHO control.");
@@ -336,11 +381,12 @@ function renderIdentity() {
   if (!deviceIdentity) {
     state.textContent = "No GOHO device connected";
     $("#deviceDetails").innerHTML = "<span>WebUSB · GOHO-H743 only</span>";
-    $("#deviceApplyState").textContent = "No Web Patch has been applied to the device.";
+    $("#deviceApplyState").textContent = "No GOHO device is connected.";
     $("#deviceProtocolPreview").textContent = "Not connected.";
     connectButton.disabled = !globalThis.isSecureContext || !navigator.usb;
     disconnectButton.disabled = true;
     $("#refreshGoho").disabled = true;
+    $("#readbackGoho").disabled = true;
     pendingPill.textContent = navigator.usb ? "DISCONNECTED" : "WEBUSB UNAVAILABLE";
     return;
   }
@@ -348,12 +394,19 @@ function renderIdentity() {
   const boot = deviceIdentity.bootloader || {};
   state.textContent = `${deviceIdentity.board_id} connected`;
   $("#deviceDetails").innerHTML = `<span>Bootloader: ${escapeHTML(boot.name || "???")} v${escapeHTML(boot.version || "???")}</span><span>APP: ${escapeHTML(app.name || "???")} v${escapeHTML(app.version || "???")}</span><span>Protocol v${escapeHTML(deviceIdentity.protocol_version)} · ${escapeHTML(deviceIdentity.build_type || "unknown build")}</span>`;
-  $("#deviceApplyState").textContent = hardwareApplied ? "Current Web Patch matches the running device config." : "Device is connected; current Web Patch is not confirmed as applied.";
+  $("#deviceApplyState").textContent = hardwareReadbackVerified
+    ? "Device config readback matches this Web Patch. Runtime execution is not yet verified."
+    : hardwareReadbackStatus === "mismatch" ? "Device config differs from this Web Patch."
+      : hardwareReadbackStatus === "stale" ? "Device config changed; readback is stale."
+        : hardwareApplyAcknowledged ? "Hardware update acknowledged; configuration readback is not verified."
+          : "Connected; hardware Apply has not been confirmed.";
   $("#deviceProtocolPreview").textContent = JSON.stringify({ capabilities, active_config: activeDeviceConfig }, null, 2);
   connectButton.disabled = true;
   disconnectButton.disabled = false;
   $("#refreshGoho").disabled = false;
+  $("#readbackGoho").disabled = false;
   pendingPill.textContent = "GOHO VERIFIED";
+  renderHardwareMilestones();
 }
 
 function renderAudioStatus(status) {
@@ -476,11 +529,12 @@ function renderValidation() {
   button.disabled = !canDeploy || !deviceIdentity || !capabilities || !local.valid || !hardware?.valid;
   $("#exportHardware").disabled = !canDeploy || !deviceIdentity || !capabilities || !local.valid || !hardware?.valid;
   $("#applyHardware").disabled = !canDeploy || !deviceClient || !pendingDeviceConfig;
-  $("#saveHardware").disabled = !canDeploy || !deviceClient || !hardwareApplied;
+  $("#saveHardware").disabled = !HARDWARE_SAVE_UNLOCKED || !canDeploy || !deviceClient || !hardwareApplied || !hardwareReadbackVerified;
   if (!deviceIdentity) $("#hardwareValidation").textContent = "Connect and identify a GOHO board to check deployment compatibility.";
   else if (!local.valid) $("#hardwareValidation").textContent = local.errors.join(" ");
   else if (!hardware.valid) $("#hardwareValidation").textContent = hardware.errors.join(" ");
   else $("#hardwareValidation").textContent = "Schema v1 checks passed locally. Device VALIDATE_CONFIG is still required before Apply.";
+  renderHardwareMilestones();
 }
 
 function render() {
@@ -559,11 +613,20 @@ function addFromLibrary(type, destination = lastLane) {
 }
 
 function updateControlMappingFromState(state) {
-  if (!Array.isArray(state?.controls)) return;
-  let changedByHardware = false;
-  for (const control of state.controls) {
-    if (!Number.isFinite(control.value)) continue;
+  const { observed, changed: changedControls } = collectControlState(state, controlBaselines);
+  if (!observed.length) return;
+  let displayChanged = false;
+  for (const control of observed) {
+    const previous = controlValues.get(control.id);
+    if (previous === undefined || Math.abs(control.value - previous) >= 0.002) displayChanged = true;
     controlValues.set(control.id, control.value);
+  }
+  if (changedControls.length) {
+    for (const control of changedControls) recordWebUsbEvent("control-change", { control_id: control.id, value: control.value });
+  }
+  let changedByHardware = false;
+  const audioUpdates = [];
+  for (const control of changedControls) {
     if (!hardwareApplied) continue;
     const mapping = draft.mappings.find((item) => item.control_id === control.id);
     if (!mapping) continue;
@@ -573,22 +636,51 @@ function updateControlMappingFromState(state) {
     if (!parameter) continue;
     if (Math.abs(node.params[mapping.parameter_id] - nextValue) > 0.0005) {
       draft = setParameter(draft, mapping.node_id, mapping.parameter_id, nextValue);
-      deviceClient?.setParameter(mapping.node_id, parameter.protocolParameterKey, nextValue).then(() => {
+      audioUpdates.push({ nodeId: mapping.node_id, parameterKey: parameter.protocolParameterKey, value: nextValue });
+      hardwareReadbackVerified = false;
+      hardwareReadbackStatus = "stale";
+      hardwareValidated = false;
+      hardwareApplyAcknowledged = false;
+      hardwareSaved = false;
+      deviceClient?.setParameter(mapping.node_id, parameter.protocolParameterKey, nextValue).then((result) => {
+        if (!isParameterSetConfirmed(result)) throw new Error("GOHO did not confirm the parameter update.");
         const hardwareNode = [activeDeviceConfig?.source, ...(activeDeviceConfig?.parallel?.chain_a || []), ...(activeDeviceConfig?.parallel?.chain_b || []), ...(activeDeviceConfig?.post_merge || [])].find((item) => item?.id === mapping.node_id);
         if (hardwareNode) hardwareNode.params[parameter.protocolParameterKey] = nextValue;
-      }).catch((error) => showToast(error.message));
+        recordWebUsbEvent("control-parameter-sync", { control_id: control.id, node_id: mapping.node_id, stable_parameter_id: parameter.parameterId, parameter_id: parameter.protocolParameterKey, value: nextValue, outcome: "acknowledged" });
+        setDraftStatus("HARDWARE CONTROL · ACK", true);
+        renderHardwareMilestones();
+      }).catch((error) => {
+          hardwareApplied = false;
+          hardwareApplyAcknowledged = false;
+        recordWebUsbEvent("control-parameter-sync", { control_id: control.id, node_id: mapping.node_id, stable_parameter_id: parameter.parameterId, parameter_id: parameter.protocolParameterKey, outcome: "error", error: error.message });
+          renderHardwareMilestones();
+        showToast(error.message);
+      });
       changedByHardware = true;
     }
   }
-  if (changedByHardware) changed({ invalidateHardware: false });
-  if (changedByHardware) setDraftStatus("APPLIED · NOT SAVED", true);
-  else renderHardwareControls();
+  if (changedByHardware) {
+    recordHistory();
+    persist();
+    setDraftStatus("HARDWARE CONTROL", true);
+    renderGraph();
+    renderInspector();
+    renderJSON();
+    renderIdentity();
+    renderValidation();
+    for (const update of audioUpdates) {
+      if (audioHost.started) audioHost.setParameter(update.nodeId, update.parameterKey, update.value).catch((error) => showToast(error.message));
+    }
+  } else if (displayChanged) renderHardwareControls();
 }
 
 async function pollControlState() {
   if (!deviceClient || !deviceIdentity) return;
   try { updateControlMappingFromState(await deviceClient.getControlState()); }
-  catch (error) { if (deviceIdentity) $("#hardwareValidation").textContent = `Control read failed: ${error.message}`; }
+  catch (error) {
+    recordWebUsbEvent("control-state-error", { error: error.message });
+    if (deviceIdentity) $("#hardwareValidation").textContent = `Control read failed: ${error.message}`;
+  }
   finally { if (deviceClient && deviceIdentity) controlPollTimer = setTimeout(pollControlState, 250); }
 }
 
@@ -602,7 +694,15 @@ async function disconnectGoho({ silent = false } = {}) {
   activeDeviceConfig = null;
   pendingDeviceConfig = null;
   hardwareApplied = false;
+  hardwareValidated = false;
+  hardwareReadbackVerified = false;
+  hardwareReadbackStatus = "not-read";
+  hardwareApplyAcknowledged = false;
+  hardwareRuntimeVerified = false;
+  hardwareSaved = false;
   controlValues = new Map();
+  controlBaselines = new Map();
+  recordWebUsbEvent("disconnect", { intentional: Boolean(current && silent === false) });
   if (current) await current.close();
   render();
   if (!silent) showToast("GOHO device disconnected. The Web Patch remains local.");
@@ -610,31 +710,53 @@ async function disconnectGoho({ silent = false } = {}) {
 
 async function connectTransport(nextTransport) {
   transport = nextTransport;
-  deviceClient = new GraphProtocolClient(transport);
-  transport.onDisconnect = () => void disconnectGoho({ silent: true });
+  recordWebUsbEvent("transport-open", {
+    interface_number: transport.endpointInfo.interfaceNumber,
+    alternate_setting: transport.endpointInfo.alternateSetting,
+    endpoint_out: transport.endpointInfo.outEndpoint,
+    endpoint_in: transport.endpointInfo.inEndpoint
+  });
+  deviceClient = new GraphProtocolClient(transport, { onEvent: (event) => recordWebUsbEvent("request", event) });
+  transport.onDisconnect = () => {
+    recordWebUsbEvent("usb-disconnect", { board_id: deviceIdentity?.board_id || null });
+    void disconnectGoho({ silent: true });
+  };
   try {
     deviceIdentity = await deviceClient.hello();
+    recordWebUsbEvent("hello", { board_id: deviceIdentity.board_id, protocol_version: deviceIdentity.protocol_version, app: deviceIdentity.app?.name || null, app_version: deviceIdentity.app?.version || null, bootloader: deviceIdentity.bootloader?.name || null, bootloader_version: deviceIdentity.bootloader?.version || null });
     capabilities = await deviceClient.capabilities();
     if (!Array.isArray(capabilities.nodes) || !Array.isArray(capabilities.parameters) || capabilities.sample_rate_hz !== HARDWARE_SCHEMA.sampleRateHz) {
       throw new Error("GOHO capabilities do not match the supported Graph Schema v1 contract.");
     }
+    recordWebUsbEvent("capabilities", { node_count: capabilities.nodes.length, parameter_count: capabilities.parameters.length, control_count: capabilities.controls?.length ?? null, sample_rate_hz: capabilities.sample_rate_hz });
     activeDeviceConfig = await deviceClient.getConfig();
     try {
       const localConfig = createHardwareConfig(draft, registry, capabilities);
-      hardwareApplied = stableJSON(localConfig) === stableJSON(activeDeviceConfig);
-    } catch { hardwareApplied = false; }
+      hardwareReadbackVerified = hardwareConfigsMatch(localConfig, activeDeviceConfig);
+      hardwareReadbackStatus = hardwareReadbackVerified ? "match" : "mismatch";
+      hardwareApplied = hardwareReadbackVerified;
+      recordWebUsbEvent("initial-readback", { matches_current_patch: hardwareReadbackVerified });
+    } catch { hardwareApplied = false; hardwareReadbackVerified = false; hardwareReadbackStatus = "mismatch"; }
+    hardwareValidated = false;
+    hardwareApplyAcknowledged = false;
+    hardwareRuntimeVerified = false;
+    hardwareSaved = false;
+    controlBaselines = new Map();
     updateControlMappingFromState(await deviceClient.getControlState());
     render();
     showToast("GOHO board verified. Hardware capabilities and active config loaded.");
     void pollControlState();
   } catch (error) {
+    recordWebUsbEvent("connect-error", { error: error.message });
     await disconnectGoho({ silent: true });
     throw error;
   }
 }
 
 async function connectByRequest() {
+  recordWebUsbEvent("connect-request", { secure_context: Boolean(globalThis.isSecureContext), webusb_available: Boolean(navigator.usb) });
   const device = await WebUSBTransport.requestDevice();
+  recordWebUsbEvent("device-selected", { vendor_id: device.vendorId, product_id: device.productId });
   const nextTransport = await WebUSBTransport.open(device);
   await connectTransport(nextTransport);
 }
@@ -772,20 +894,45 @@ document.addEventListener("input", (event) => {
   if (output) output.textContent = formatValue(spec, value);
   const activeMapping = draft.mappings.find((mapping) => mapping.node_id === nodeId && mapping.parameter_id === parameterId);
   const updateLiveHardware = Boolean(activeMapping && deviceClient && hardwareApplied && activeDeviceConfig);
-  setDraftStatus(updateLiveHardware ? "APPLIED · NOT SAVED" : "LOCAL DRAFT", updateLiveHardware);
-  if (!updateLiveHardware) hardwareApplied = false;
+  setDraftStatus(updateLiveHardware ? "SYNCING TO GOHO" : "LOCAL DRAFT");
+  hardwareApplyAcknowledged = false;
+  hardwareSaved = false;
+  if (!updateLiveHardware) {
+    hardwareApplied = false;
+    hardwareReadbackVerified = false;
+    hardwareReadbackStatus = deviceIdentity ? "stale" : "not-read";
+  } else {
+    hardwareReadbackVerified = false;
+    hardwareReadbackStatus = "stale";
+  }
+  hardwareValidated = false;
   pendingDeviceConfig = null;
   recordHistory();
   persist();
   renderGraph();
   renderJSON();
+  renderIdentity();
   renderValidation();
   if (audioHost.started) audioHost.setParameter(nodeId, spec.protocolParameterKey, value).catch((error) => showToast(error.message));
   if (updateLiveHardware) {
-    deviceClient.setParameter(nodeId, spec.protocolParameterKey, value).then(() => {
+    deviceClient.setParameter(nodeId, spec.protocolParameterKey, value).then((result) => {
+      if (!isParameterSetConfirmed(result)) throw new Error("GOHO did not confirm the parameter update.");
+      hardwareReadbackVerified = false;
+      hardwareReadbackStatus = "stale";
       const hardwareNode = [activeDeviceConfig.source, ...activeDeviceConfig.parallel.chain_a, ...activeDeviceConfig.parallel.chain_b, ...activeDeviceConfig.post_merge].find((item) => item.id === nodeId);
       if (hardwareNode) hardwareNode.params[spec.protocolParameterKey] = value;
-    }).catch((error) => { hardwareApplied = false; renderValidation(); showToast(error.message); });
+      recordWebUsbEvent("parameter-sync", { node_id: nodeId, stable_parameter_id: spec.parameterId, parameter_id: spec.protocolParameterKey, value, outcome: "acknowledged" });
+      setDraftStatus("PARAMETER ACK · NOT SAVED", true);
+      renderHardwareMilestones();
+    }).catch((error) => {
+      hardwareApplied = false;
+      hardwareReadbackVerified = false;
+      hardwareReadbackStatus = "stale";
+      hardwareApplyAcknowledged = false;
+      recordWebUsbEvent("parameter-sync", { node_id: nodeId, stable_parameter_id: spec.parameterId, parameter_id: spec.protocolParameterKey, outcome: "error", error: error.message });
+      setDraftStatus("SYNC FAILED");
+      renderValidation(); showToast(error.message);
+    });
   }
 });
 
@@ -833,7 +980,7 @@ document.querySelectorAll("[data-mode]").forEach((button) => button.addEventList
 }));
 $("#connectGoho").addEventListener("click", async () => {
   try { await connectByRequest(); }
-  catch (error) { await disconnectGoho({ silent: true }); render(); showToast(error.message); }
+  catch (error) { recordWebUsbEvent("connect-error", { error: error.message }); await disconnectGoho({ silent: true }); render(); showToast(error.message); }
 });
 $("#disconnectGoho").addEventListener("click", () => void disconnectGoho());
 $("#refreshGoho").addEventListener("click", async () => {
@@ -844,22 +991,53 @@ $("#refreshGoho").addEventListener("click", async () => {
     activeDeviceConfig = await deviceClient.getConfig();
     try {
       const localConfig = createHardwareConfig(draft, registry, capabilities);
-      hardwareApplied = stableJSON(localConfig) === stableJSON(activeDeviceConfig);
-    } catch { hardwareApplied = false; }
+      hardwareReadbackVerified = hardwareConfigsMatch(localConfig, activeDeviceConfig);
+      hardwareReadbackStatus = hardwareReadbackVerified ? "match" : "mismatch";
+      hardwareApplied = hardwareReadbackVerified;
+      recordWebUsbEvent("device-refresh", { matches_current_patch: hardwareReadbackVerified });
+    } catch { hardwareApplied = false; hardwareReadbackVerified = false; hardwareReadbackStatus = "mismatch"; }
+    controlBaselines = new Map();
     updateControlMappingFromState(await deviceClient.getControlState());
     render(); showToast("GOHO identity, capabilities and active config refreshed.");
-  } catch (error) { showToast(error.message); }
+  } catch (error) { recordWebUsbEvent("device-refresh-error", { error: error.message }); showToast(error.message); }
+});
+
+$("#readbackGoho").addEventListener("click", async () => {
+  if (!deviceClient || !deviceIdentity || !capabilities) return;
+  try {
+    const expectedConfig = createHardwareConfig(draft, registry, capabilities);
+    const result = await readHardwareConfig(deviceClient, expectedConfig);
+    activeDeviceConfig = result.activeConfig;
+    hardwareReadbackVerified = result.readbackVerified;
+    hardwareReadbackStatus = result.readbackVerified ? "match" : "mismatch";
+    hardwareApplied = result.readbackVerified;
+    hardwareRuntimeVerified = false;
+    recordWebUsbEvent("config-readback", { matches_current_patch: result.readbackVerified });
+    render();
+    $("#deviceValidationResult").textContent = result.readbackVerified
+      ? "GET_CONFIG matches this Patch. Runtime execution and Flash persistence remain unverified."
+      : "GET_CONFIG returned a different active config. No Apply or Save was sent.";
+  } catch (error) {
+    hardwareReadbackVerified = false;
+    hardwareReadbackStatus = "stale";
+    recordWebUsbEvent("config-readback-error", { error: error.message });
+    showToast(error.message);
+  }
 });
 
 $("#prepareHardware").addEventListener("click", async () => {
   if (mode === "software") return showToast("Switch to Hardware or Hybrid mode before device validation.");
   if (!deviceClient || !deviceIdentity || !capabilities) return showToast("Connect and verify a GOHO-H743 device first.");
   pendingDeviceConfig = null;
+  hardwareValidated = false;
   $("#applyHardware").disabled = true;
+  renderHardwareMilestones();
   try {
     const config = createHardwareConfig(draft, registry, capabilities);
     const localResult = await deviceClient.validateConfig(config);
+    recordWebUsbEvent("config-validate", { valid: localResult.valid === true, error_code: localResult.error_code ?? null });
     if (!localResult.valid) {
+      hardwareValidated = false;
       $("#deviceValidationResult").textContent = `GOHO rejected this config (error code ${localResult.error_code}). No Apply was sent.`;
       $("#hardwareConfigPreview").textContent = JSON.stringify(config, null, 2);
       return;
@@ -867,41 +1045,100 @@ $("#prepareHardware").addEventListener("click", async () => {
     $("#hardwareConfigPreview").textContent = JSON.stringify(config, null, 2);
     $("#deviceValidationResult").textContent = `Device VALIDATE_CONFIG passed (error code ${localResult.error_code}).`;
     pendingDeviceConfig = config;
+    hardwareValidated = true;
     $("#applyHardware").disabled = false;
     $("#saveHardware").disabled = true;
+    renderHardwareMilestones();
     showToast("Hardware config passed device validation. Apply is now enabled.");
-  } catch (error) { $("#deviceValidationResult").textContent = error.message; showToast(error.message); }
+  } catch (error) {
+    hardwareValidated = false;
+    renderHardwareMilestones();
+    recordWebUsbEvent("config-validate-error", { error: error.message });
+    $("#deviceValidationResult").textContent = error.message; showToast(error.message);
+  }
 });
 
 $("#applyHardware").addEventListener("click", async () => {
   if (mode === "software") return showToast("Switch to Hardware or Hybrid mode before applying.");
-  if (!deviceClient || !pendingDeviceConfig) return;
+  if (!deviceClient || !pendingDeviceConfig || !hardwareValidated) return;
   try {
-    const result = await deviceClient.applyConfig(pendingDeviceConfig);
-    if (result.applied !== true) throw new Error("GOHO did not confirm that the config was applied.");
-    activeDeviceConfig = pendingDeviceConfig;
+    const expectedConfig = pendingDeviceConfig;
+    const result = await applyHardwareConfigAndReadback(deviceClient, expectedConfig);
+    hardwareApplyAcknowledged = result.appliedConfirmed;
+    hardwareReadbackVerified = result.readbackVerified;
+    hardwareReadbackStatus = result.readbackVerified ? "match" : result.appliedConfirmed ? "mismatch" : "stale";
+    hardwareRuntimeVerified = false;
+    if (result.activeConfig) activeDeviceConfig = result.activeConfig;
     pendingDeviceConfig = null;
-    hardwareApplied = true;
-    $("#deviceValidationResult").textContent = "Applied to running GOHO DSP. Not saved to Flash.";
-    $("#saveHardware").disabled = false;
-    setDraftStatus("APPLIED · NOT SAVED", true);
+    hardwareApplied = result.appliedConfirmed && result.readbackVerified;
+    recordWebUsbEvent("config-apply", { acknowledged: result.appliedConfirmed, readback_verified: result.readbackVerified, readback_attempts: result.readbackAttempts });
+    $("#deviceValidationResult").textContent = result.readbackVerified
+      ? "Apply acknowledged; GET_CONFIG matches the submitted config. Runtime execution is not yet verified."
+      : result.appliedConfirmed
+        ? "Apply was acknowledged, but GET_CONFIG did not match after bounded readback. Runtime and persistence are unverified."
+        : "GOHO did not confirm Apply. No successful deployment is reported.";
+    setDraftStatus(result.readbackVerified ? "APPLIED · READBACK MATCH" : "APPLY NOT VERIFIED", result.readbackVerified);
     renderIdentity();
     renderValidation();
-    showToast("GOHO confirmed Apply. Use Save to GOHO separately to write Flash.");
-  } catch (error) { $("#deviceValidationResult").textContent = error.message; showToast(error.message); }
+    showToast(result.readbackVerified ? "Apply acknowledged and config readback matched." : "Apply did not reach a verified readback state.");
+  } catch (error) {
+    hardwareApplied = false;
+    hardwareReadbackVerified = false;
+    hardwareReadbackStatus = "stale";
+    hardwareApplyAcknowledged = false;
+    recordWebUsbEvent("config-apply-error", { error: error.message });
+    $("#deviceValidationResult").textContent = error.message; showToast(error.message);
+  }
 });
 
 $("#saveHardware").addEventListener("click", async () => {
+  if (!HARDWARE_SAVE_UNLOCKED) {
+    recordWebUsbEvent("save-blocked", { reason: "GOHO_HARDWARE_ACCEPTANCE_007.md not present" });
+    return showToast("Save to GOHO is locked until the firmware Flash safety acceptance is reviewed.");
+  }
   if (mode === "software") return showToast("Switch to Hardware or Hybrid mode before saving to GOHO.");
-  if (!deviceClient || !hardwareApplied) return;
-  try {
-    const result = await deviceClient.saveConfig();
-    if (result.saved !== true) throw new Error(`GOHO did not save the config (${result.status || "unknown status"}).`);
-    setDraftStatus("SAVED ON GOHO", true);
-    $("#deviceValidationResult").textContent = `Saved to GOHO Flash (${result.status}).`;
-    renderValidation();
-    showToast("GOHO confirmed the configuration was saved.");
-  } catch (error) { $("#deviceValidationResult").textContent = error.message; showToast(error.message); }
+  if (!deviceClient || !hardwareApplied || !hardwareReadbackVerified) return;
+  showToast("Save remains unavailable until its device storage safety checks are completed.");
+});
+
+$("#downloadWebUsbDiagnostics").addEventListener("click", () => {
+  downloadJSON("goho-webusb-diagnostics.json", {
+    created_at: new Date().toISOString(),
+    page: `${location.origin}${location.pathname}`,
+    browser_user_agent: navigator.userAgent,
+    secure_context: Boolean(globalThis.isSecureContext),
+    webusb_available: Boolean(navigator.usb),
+    device: deviceIdentity ? {
+      board_id: deviceIdentity.board_id || null,
+      app: deviceIdentity.app?.name || null,
+      app_version: deviceIdentity.app?.version || null,
+      bootloader: deviceIdentity.bootloader?.name || null,
+      bootloader_version: deviceIdentity.bootloader?.version || null,
+      protocol_version: deviceIdentity.protocol_version || null
+    } : null,
+    usb_interface: transport ? {
+      interface_number: transport.endpointInfo.interfaceNumber,
+      alternate_setting: transport.endpointInfo.alternateSetting,
+      endpoint_out: transport.endpointInfo.outEndpoint,
+      endpoint_in: transport.endpointInfo.inEndpoint
+    } : null,
+    hardware_state: {
+      compatible: Boolean(deviceIdentity && capabilities && registry && validateHardwareDraft(draft, registry, capabilities).valid),
+      validated: hardwareValidated,
+      apply_acknowledged: hardwareApplyAcknowledged,
+      readback_verified: hardwareReadbackVerified,
+      runtime_verified: hardwareRuntimeVerified,
+      saved: hardwareSaved,
+      save_locked: !HARDWARE_SAVE_UNLOCKED
+    },
+    capabilities: capabilities ? {
+      sample_rate_hz: capabilities.sample_rate_hz,
+      node_count: capabilities.nodes?.length ?? null,
+      parameter_count: capabilities.parameters?.length ?? null,
+      controls: capabilities.controls?.map((control) => control.id) || []
+    } : null,
+    events: webUsbDiagnosticEvents.slice()
+  });
 });
 
 $("#exportHardware").addEventListener("click", () => {

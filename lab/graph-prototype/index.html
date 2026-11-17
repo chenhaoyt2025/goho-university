@@ -7,7 +7,7 @@
     <meta name="description" content="GOHO Online Modular graph and hardware integration lab" />
     <title>GOHO Online Modular — Lab</title>
     <link rel="stylesheet" href="./prototype.css" />
-    <script type="module" src="./app.mjs?v=goho-web-online-006"></script>
+    <script type="module" src="./app.mjs?v=goho-web-online-007"></script>
   </head>
   <body>
     <header class="topbar">
@@ -105,8 +105,10 @@
             <div class="hardware-state"><span class="hardware-orbit">◎</span><div><b id="deviceIdentity">No GOHO device connected</b><div id="deviceDetails" class="device-details"><span>WebUSB · GOHO-H743 only</span></div></div></div>
             <div id="deviceApplyState" class="device-apply-state">No Web Patch has been applied to the device.</div>
             <details class="hardware-config-details"><summary>Device capabilities and active config</summary><pre id="deviceProtocolPreview">Not connected.</pre></details>
-            <div class="device-buttons"><button id="connectGoho" type="button" class="button button-connect">Connect GOHO</button><button id="disconnectGoho" type="button" class="button button-secondary" disabled>Disconnect</button><button id="refreshGoho" type="button" class="button button-quiet" disabled>Refresh</button></div>
+            <div class="device-buttons"><button id="connectGoho" type="button" class="button button-connect">Connect GOHO</button><button id="disconnectGoho" type="button" class="button button-secondary" disabled>Disconnect</button><button id="refreshGoho" type="button" class="button button-quiet" disabled>Read Device Info</button><button id="readbackGoho" type="button" class="button button-quiet" disabled>Readback</button></div>
             <p class="hardware-explain">USB identity is accepted only after HELLO reports GOHO-H743. Browser permission is required once per origin/device.</p>
+            <div id="hardwareMilestones" class="hardware-milestones" aria-live="polite"></div>
+            <button id="downloadWebUsbDiagnostics" type="button" class="button button-quiet webusb-diagnostics-button">Download WebUSB Diagnostics</button>
             <details class="panel-reference"><summary>GOHO GIFT panel reference</summary><img src="../../assets/images/GIFT.png" alt="GOHO GIFT module panel reference" /><small>Control IDs below come from the hardware registry. The registry does not define panel x/y hotspots, so this image is not overlaid with guessed hit zones.</small></details>
             <div class="demo-title"><span>REGISTERED POTENTIOMETERS</span><i id="controlMapHint">SCHEMA IDs · NO DEMO CONTROLS</i></div>
             <div id="hardwareControls" class="hardware-controls"></div>
@@ -122,9 +124,10 @@
             <div id="deviceValidationResult" class="validation-message"></div>
             <div class="device-actions">
               <button id="applyHardware" type="button" class="button button-secondary" disabled>Apply</button>
-              <button id="saveHardware" type="button" class="button button-secondary" disabled>Save to GOHO</button>
+              <button id="saveHardware" type="button" class="button button-secondary" disabled title="Locked until GOHO_HARDWARE_ACCEPTANCE_007.md is reviewed">Save to GOHO · Locked</button>
               <button id="exportHardware" type="button" class="button button-quiet" disabled>Export device config</button>
             </div>
+            <p class="hardware-save-lock">Flash Save is disabled pending the firmware team's storage safety acceptance. Apply only changes the running configuration.</p>
             <details class="hardware-config-details"><summary>Hardware config preview</summary><pre id="hardwareConfigPreview">Not generated.</pre></details>
           </section>
         </aside>
@@ -134,7 +137,7 @@
         <div class="panel-heading"><span class="eyebrow">WEB PATCH · LOCAL JSON</span><span class="micro">NOT THE DEVICE SCHEMA</span></div>
         <pre id="jsonPreview" aria-label="Web Patch JSON"></pre>
       </section>
-      <footer class="footer">LOCAL PATCH · GOHO WASM ARTIFACTS PENDING · USB CONFIG USES THE GOHO VENDOR INTERFACE ONLY</footer>
+      <footer class="footer">LOCAL PATCH · GRAPH DEPLOYMENT EXPERIMENT · USB CONFIG USES THE GOHO VENDOR INTERFACE ONLY</footer>
     </main>
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
   </body>

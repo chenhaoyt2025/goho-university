@@ -9,7 +9,7 @@ import {
   MessageAssembler,
   WEBUSB_PROTOCOL
 } from "../webusb-protocol.mjs";
-import { findGohoVendorInterface, GraphProtocolClient } from "../webusb-client.mjs";
+import { findGohoVendorInterface, GraphProtocolClient, WebUSBTransport } from "../webusb-client.mjs";
 import { PARAMETER_IDS } from "../module-catalog.mjs";
 
 test("CRC-16/CCITT-FALSE matches the standard check vector", () => {
@@ -88,6 +88,39 @@ test("dynamic descriptor scan finds only the vendor bulk interface with the docu
   assert.equal(findGohoVendorInterface({ interfaces: [] }), null);
 });
 
+test("WebUSB open claims only the discovered vendor interface and transfers endpoint numbers", async () => {
+  const calls = [];
+  const configuration = { configurationValue: 1, interfaces: [
+    { interfaceNumber: 0, alternates: [{ alternateSetting: 0, interfaceClass: 1, endpoints: [{ endpointNumber: 3, direction: "out", type: "isochronous" }] }] },
+    { interfaceNumber: 7, alternates: [{ alternateSetting: 2, interfaceClass: 255, endpoints: [
+      { endpointNumber: 5, direction: "out", type: "bulk" }, { endpointNumber: 5, direction: "in", type: "bulk" }
+    ] }] }
+  ] };
+  const device = {
+    opened: false,
+    configuration: null,
+    configurations: [configuration],
+    async open() { this.opened = true; calls.push(["open"]); },
+    async selectConfiguration(value) { this.configuration = configuration; calls.push(["configuration", value]); },
+    async claimInterface(value) { calls.push(["claim", value]); },
+    async selectAlternateInterface(iface, alternate) { calls.push(["alternate", iface, alternate]); },
+    async transferOut(endpoint, data) { calls.push(["out", endpoint, data.byteLength]); return { status: "ok" }; },
+    async transferIn(endpoint, length) { calls.push(["in", endpoint, length]); return { status: "ok", data: new DataView(Uint8Array.of(1, 2).buffer) }; },
+    async releaseInterface(value) { calls.push(["release", value]); },
+    async close() { this.opened = false; calls.push(["close"]); }
+  };
+  const transport = await WebUSBTransport.open(device);
+  await transport.write(Uint8Array.of(3, 4));
+  assert.deepEqual([...await transport.read()], [1, 2]);
+  await transport.close();
+  assert.deepEqual(transport.endpointInfo, { interfaceNumber: 7, alternateSetting: 2, outEndpoint: 5, inEndpoint: 5 });
+  assert.ok(calls.some((call) => call[0] === "claim" && call[1] === 7));
+  assert.ok(calls.some((call) => call[0] === "out" && call[1] === 5));
+  assert.ok(calls.some((call) => call[0] === "in" && call[1] === 5));
+  assert.equal(calls.some((call) => call[0] === "claim" && call[1] === 0), false);
+  assert.ok(calls.some((call) => call[0] === "release" && call[1] === 7));
+});
+
 class FakeTransport {
   constructor(handler) { this.handler = handler; this.incoming = []; this.assembler = new MessageAssembler(); this.closed = false; }
   async write(frame) {
@@ -104,10 +137,12 @@ class FakeTransport {
     if (!frame) throw new Error("unexpected empty fake transport");
     return frame;
   }
+  async close() { this.closed = true; }
 }
 
 test("protocol client sends the v1 JSON commands and verifies HELLO board identity", async () => {
   const seen = [];
+  const events = [];
   const transport = new FakeTransport(async (type, body) => {
     seen.push({ type, body });
     if (type === WEBUSB_PROTOCOL.request.hello) return { body: { board_id: "GOHO-H743", protocol_version: 1, app: { name: "GOHO Test" } } };
@@ -117,7 +152,7 @@ test("protocol client sends the v1 JSON commands and verifies HELLO board identi
     if (type === WEBUSB_PROTOCOL.request.setParameter) return { body: { set: true } };
     return { body: { ok: true } };
   });
-  const client = new GraphProtocolClient(transport);
+  const client = new GraphProtocolClient(transport, { onEvent: (event) => events.push(event) });
   const identity = await client.hello();
   assert.equal(identity.board_id, "GOHO-H743");
   const config = { schema_version: 1 };
@@ -129,11 +164,38 @@ test("protocol client sends the v1 JSON commands and verifies HELLO board identi
   assert.deepEqual(seen.map((entry) => entry.type), [1, 4, 5, 6, 7]);
   assert.deepEqual(seen[1].body, { config });
   assert.deepEqual(seen[4].body, { node_id: "osc1", parameter_id: "frequency_hz", value: 330 });
+  assert.equal(events.length, 5);
+  assert.equal(events[0].command, "HELLO");
+  assert.equal(events[0].outcome, "ok");
+  assert.ok(events[0].transaction_id > 0);
+  assert.ok(events[0].duration_ms >= 0);
+  assert.ok(events[0].request_frames > 0);
+  assert.ok(events[0].response_frames > 0);
+  assert.equal(Object.hasOwn(events[0], "payload"), false);
 });
 
 test("HELLO rejects a generic STM32 USB identity that is not GOHO-H743", async () => {
   const client = new GraphProtocolClient(new FakeTransport(async () => ({ body: { board_id: "unknown", protocol_version: 1 } })));
   await assert.rejects(client.hello(), /not a supported GOHO board/);
+});
+
+test("failed WebUSB exchanges retain their transaction and frame diagnostics", async () => {
+  class BadCrcTransport extends FakeTransport {
+    async write(frame) {
+      await super.write(frame);
+      if (this.incoming[0]) this.incoming[0][this.incoming[0].length - 1] ^= 0xff;
+    }
+  }
+  const events = [];
+  const client = new GraphProtocolClient(new BadCrcTransport(async () => ({ body: { board_id: "GOHO-H743", protocol_version: 1 } })), { onEvent: (event) => events.push(event) });
+  await assert.rejects(client.hello(), /CRC/);
+  assert.equal(events.length, 1);
+  assert.equal(events[0].command, "HELLO");
+  assert.equal(events[0].outcome, "error");
+  assert.equal(events[0].transaction_id, 1);
+  assert.equal(events[0].response_frames, 1);
+  assert.match(events[0].error, /CRC/);
+  assert.equal(events[0].error_kind, "crc_error");
 });
 
 test("rapid updates to one hardware parameter coalesce to the latest value", async () => {
@@ -159,4 +221,35 @@ test("rapid updates to one hardware parameter coalesce to the latest value", asy
   const results = await Promise.all([first, second, third]);
   assert.deepEqual(seen, [220, 440]);
   assert.deepEqual(results.map((result) => result.value), [440, 440, 440]);
+});
+
+test("mock hardware session covers identity, capabilities, config, validate, apply, parameter, controls and reconnect", async () => {
+  const seen = [];
+  const hardwareConfig = { schema_version: 1, source: { id: "osc-main" }, parallel: { chain_a: [], chain_b: [] }, post_merge: [], mappings: [] };
+  const handler = async (type, body) => {
+    seen.push({ type, body });
+    if (type === WEBUSB_PROTOCOL.request.hello) return { body: { board_id: "GOHO-H743", protocol_version: 1, app: { name: "GOHO test", version: "0.0.1" }, bootloader: { name: "goho bootloader", version: "0.0.1" } } };
+    if (type === WEBUSB_PROTOCOL.request.capabilities) return { body: { nodes: [], parameters: [], controls: [{ id: "pot.k3" }], sample_rate_hz: 48000 } };
+    if (type === WEBUSB_PROTOCOL.request.getConfig) return { body: hardwareConfig };
+    if (type === WEBUSB_PROTOCOL.request.validateConfig) return { body: { valid: true, error_code: 0 } };
+    if (type === WEBUSB_PROTOCOL.request.applyConfig) return { body: { applied: true } };
+    if (type === WEBUSB_PROTOCOL.request.setParameter) return { body: { set: true } };
+    if (type === WEBUSB_PROTOCOL.request.controlState) return { body: { controls: [{ id: "pot.k3", value: 0.5 }] } };
+    return { body: {} };
+  };
+  const firstTransport = new FakeTransport(handler);
+  const client = new GraphProtocolClient(firstTransport);
+  assert.equal((await client.hello()).board_id, "GOHO-H743");
+  assert.equal((await client.capabilities()).sample_rate_hz, 48000);
+  assert.deepEqual(await client.getConfig(), hardwareConfig);
+  assert.equal((await client.validateConfig(hardwareConfig)).valid, true);
+  assert.equal((await client.applyConfig(hardwareConfig)).applied, true);
+  assert.deepEqual(await client.getConfig(), hardwareConfig);
+  assert.equal((await client.setParameter("osc-main", "frequency_hz", 440)).set, true);
+  assert.deepEqual((await client.getControlState()).controls, [{ id: "pot.k3", value: 0.5 }]);
+  assert.deepEqual(seen.map(({ type }) => type), [1, 2, 3, 4, 5, 3, 7, 8]);
+
+  await firstTransport.close();
+  const reconnected = new GraphProtocolClient(new FakeTransport(handler));
+  assert.equal((await reconnected.hello()).board_id, "GOHO-H743");
 });

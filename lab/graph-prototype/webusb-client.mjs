@@ -2,6 +2,16 @@ import { decodeJsonMessage, encodeMessage, MessageAssembler, WEBUSB_PROTOCOL } f
 
 export const GOHO_USB_IDS = Object.freeze({ vendorId: 0x0483, productId: 0x5740, boardId: "GOHO-H743" });
 const RESPONSE_FOR = new Map(Object.entries(WEBUSB_PROTOCOL.request).map(([name, request]) => [request, WEBUSB_PROTOCOL.response[name]]));
+const COMMAND_NAME = new Map(Object.entries(WEBUSB_PROTOCOL.request).map(([name, value]) => [value, name.toUpperCase()]));
+
+function classifyRequestError(message = "") {
+  if (/CRC/i.test(message)) return "crc_error";
+  if (/timed out/i.test(message)) return "timeout";
+  if (/GOHO device error/i.test(message)) return "device_rejected";
+  if (/disconnected|closed/i.test(message)) return "disconnect";
+  if (/frame|fragment|transaction ID|response type|JSON/i.test(message)) return "protocol_error";
+  return "transport_error";
+}
 
 function findVendorInterface(configuration) {
   for (const iface of configuration?.interfaces || []) {
@@ -37,7 +47,7 @@ export class WebUSBTransport {
         this.onDisconnect?.();
       }
     };
-    navigator.usb?.addEventListener("disconnect", this._disconnectHandler);
+    globalThis.navigator?.usb?.addEventListener("disconnect", this._disconnectHandler);
   }
 
   static async requestDevice() {
@@ -91,7 +101,7 @@ export class WebUSBTransport {
   }
 
   async close() {
-    navigator.usb?.removeEventListener("disconnect", this._disconnectHandler);
+    globalThis.navigator?.usb?.removeEventListener("disconnect", this._disconnectHandler);
     const device = this.device;
     this.closed = true;
     try { if (device.opened && device.configuration) await device.releaseInterface(this.endpointInfo.interfaceNumber); } catch { /* release may fail after physical unplug */ }
@@ -100,18 +110,23 @@ export class WebUSBTransport {
 }
 
 export class GraphProtocolClient {
-  constructor(transport, { timeoutMs = 1500 } = {}) {
+  constructor(transport, { timeoutMs = 1500, onEvent = null } = {}) {
     this.transport = transport;
     this.timeoutMs = timeoutMs;
+    this.onEvent = onEvent;
     this.transactionId = 0;
     this.queue = Promise.resolve();
     this.pendingParameters = new Map();
+    this.lastControlStateEventAt = -Infinity;
   }
 
   request(command, payload = {}) {
     const execute = async () => {
-      try { return await this.#request(command, payload); }
+      const startedAt = Date.now();
+      const trace = {};
+      try { return await this.#request(command, payload, startedAt, trace); }
       catch (error) {
+        this.#recordRequest(command, startedAt, { ...trace, outcome: "error", error: error.message });
         if (/timed out|CRC|fragment|transaction ID|frame|response type/i.test(error.message) && !this.transport.closed) {
           await this.transport.close?.();
           this.transport.onDisconnect?.();
@@ -124,22 +139,63 @@ export class GraphProtocolClient {
     return result;
   }
 
-  async #request(command, payload) {
+  #recordRequest(command, startedAt, result) {
+    const completedAt = Date.now();
+    if (command === WEBUSB_PROTOCOL.request.controlState && result.outcome === "ok") {
+      if (completedAt - this.lastControlStateEventAt < 1000) return;
+      this.lastControlStateEventAt = completedAt;
+    }
+    try {
+      this.onEvent?.({
+        type: "webusb-request",
+        command: COMMAND_NAME.get(command) || `0x${command.toString(16)}`,
+        command_type: command,
+        transaction_id: result.transactionId ?? null,
+        started_at: new Date(startedAt).toISOString(),
+        completed_at: new Date(completedAt).toISOString(),
+        duration_ms: Math.max(0, completedAt - startedAt),
+        outcome: result.outcome,
+        error_kind: result.error ? classifyRequestError(result.error) : null,
+        request_frames: result.requestFrames ?? null,
+        response_frames: result.responseFrames ?? null,
+        request_bytes: result.requestBytes ?? null,
+        response_bytes: result.responseBytes ?? null,
+        error: result.error ? String(result.error).slice(0, 240) : null
+      });
+    } catch { /* Diagnostics must not affect transport behavior. */ }
+  }
+
+  async #request(command, payload, startedAt, trace) {
     const expected = RESPONSE_FOR.get(command);
     if (expected === undefined) throw new Error(`Unsupported GOHO WebUSB command 0x${command.toString(16)}.`);
     this.transactionId = (this.transactionId + 1) & 0xffff;
     const transactionId = this.transactionId;
+    trace.transactionId = transactionId;
     const assembler = new MessageAssembler();
-    for (const frame of encodeMessage(command, transactionId, payload)) await this.transport.write(frame);
+    const requestFrames = encodeMessage(command, transactionId, payload);
+    trace.requestFrames = requestFrames.length;
+    let requestBytes = 0;
+    for (const frame of requestFrames) {
+      requestBytes += frame.byteLength;
+      await this.transport.write(frame);
+    }
     const deadline = Date.now() + this.timeoutMs;
+    trace.requestBytes = requestBytes;
+    let responseFrames = 0;
+    let responseBytes = 0;
     while (Date.now() < deadline) {
       const frame = await this.transport.read(Math.max(1, deadline - Date.now()));
+      responseFrames += 1;
+      responseBytes += frame.byteLength;
+      trace.responseFrames = responseFrames;
+      trace.responseBytes = responseBytes;
       const response = assembler.push(frame);
       if (!response) continue;
       if (response.transactionId !== transactionId) throw new Error("GOHO response transaction ID did not match the request.");
       const body = decodeJsonMessage(response);
       if (response.type === WEBUSB_PROTOCOL.response.error) throw new Error(`GOHO device error: ${body.error || body.detail || "unknown_error"}.`);
       if (response.type !== expected) throw new Error(`Unexpected GOHO response type 0x${response.type.toString(16)}.`);
+      this.#recordRequest(command, startedAt, { outcome: "ok", transactionId, requestFrames: requestFrames.length, responseFrames, requestBytes, responseBytes });
       return body;
     }
     throw new Error(`GOHO command 0x${command.toString(16)} timed out.`);
