@@ -1,0 +1,4 @@
+# Copy to .dev.vars for local-only testing. Never use this key in a deployed environment.
+BETTER_AUTH_SECRET=replace-with-a-random-local-only-secret-at-least-32-characters
+BETTER_AUTH_URL=http://127.0.0.1:8787
+FRONTEND_ORIGINS=http://127.0.0.1:4173,http://localhost:4173

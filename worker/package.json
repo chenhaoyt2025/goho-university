@@ -1,0 +1,27 @@
+{
+  "name": "goho-party-api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --config wrangler.jsonc --local --ip 127.0.0.1 --port 8787",
+    "typecheck": "wrangler types && tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "load:test": "node scripts/load-test.mjs",
+    "db:migrate:local": "wrangler d1 migrations apply goho-party-test-db --local --config wrangler.jsonc",
+    "db:migrate:remote": "wrangler d1 migrations apply goho-party-test-db --remote --config wrangler.jsonc",
+    "test:infra": "vitest run --config vitest.infra.config.ts",
+    "admin:grant:local": "node scripts/grant-admin.mjs"
+  },
+  "dependencies": {
+    "better-auth": "1.7.25"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "1.8.3",
+    "@types/node": "24.10.1",
+    "typescript": "5.9.3",
+    "vitest": "5.1.0",
+    "wrangler": "4.163.0",
+    "ws": "8.23.0"
+  }
+}
