@@ -10,7 +10,7 @@
     <title>All about noise</title>
     <link rel="icon" type="image/svg+xml" href="./assets/images/goho-cat-red.svg?v=2" />
     <link rel="apple-touch-icon" href="./assets/images/goho-cat.png" />
-    <link rel="stylesheet" href="./styles.css?v=0.17.27" />
+    <link rel="stylesheet" href="./styles.css?v=0.17.28" />
     <script type="importmap">
       {
         "imports": {
@@ -281,6 +281,10 @@
                   </div>
                   <div class="audio-actions">
                     <button class="button button-primary" id="audioRefreshButton" type="button">扫描 USB 声卡</button>
+                    <button class="audio-scope-launch" id="audioScopeLaunch" type="button" aria-haspopup="dialog" aria-controls="audioScopeWindow" aria-expanded="false">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12h3l2-6 4 12 3-9 2 6h4.5"/><path d="M2 3.5h20v17H2z"/></svg>
+                      <span>OSCILLOSCOPE</span><i class="audio-scope-launch-light" aria-hidden="true"></i>
+                    </button>
                     <select id="audioInputSelect" aria-label="USB 声卡输入" disabled><option value="">请先授权并扫描设备</option></select>
                     <select id="audioOutputSelect" aria-label="声音输出设备" disabled><option value="">系统默认声音设备</option></select>
                     <div class="audio-channel-summary" id="audioChannelSummary">输入通道：等待检测 · 输出：系统默认声音设备 2ch</div>
@@ -389,6 +393,25 @@
         </button>
       </aside>
 
+      <aside class="audio-scope-window" id="audioScopeWindow" role="dialog" aria-label="USB Audio oscilloscope" hidden>
+        <header class="audio-scope-window-header" id="audioScopeWindowDragHandle">
+          <div class="audio-scope-window-title"><i aria-hidden="true"></i><span>OSCILLOSCOPE</span><small id="audioScopeState">WAITING FOR INPUT</small></div>
+          <button class="audio-scope-close" id="audioScopeClose" type="button" aria-label="关闭示波器" title="关闭">×</button>
+        </header>
+        <div class="audio-scope-window-body">
+          <div class="audio-scope-toolbar" role="group" aria-label="示波器显示模式">
+            <button class="is-active" type="button" data-scope-mode="trace" aria-pressed="true">TRACE</button>
+            <button type="button" data-scope-mode="xy" aria-pressed="false">XY ART</button>
+            <span id="audioScopeChannels">L / R</span>
+            <i class="audio-scope-auto" title="自动缩放显示；不改变输入音频">AUTO</i>
+          </div>
+          <canvas id="audioScopeCanvas" aria-label="USB Audio 立体声示波器"></canvas>
+        </div>
+        <button class="audio-scope-resize-handle" id="audioScopeResizeHandle" type="button" aria-label="拖动调整示波器窗口大小" title="拖动调整大小">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 17 17 7M12 17l5-5M17 17v-1"/></svg>
+        </button>
+      </aside>
+
       <div class="horizon-tools" aria-label="Navigation placeholders">
         <button type="button" aria-label="Reserved visual control"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8 14 9l6.2 2-6.2 2-2 6.2L10 13l-6.2-2L10 9l2-6.2Z"/><circle cx="19.5" cy="19.5" r="1.2"/></svg></button>
         <button type="button" aria-label="Reserved visual control"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="m14.8 9.2-2 5.6-5.6 2 2-5.6 5.6-2Z"/></svg></button>
@@ -401,7 +424,7 @@
       </div>
 
     </div>
-    <script src="./app.js?v=0.18.38" type="module"></script>
+    <script src="./app.js?v=0.18.39" type="module"></script>
     <script src="./chat.js?v=3" type="module"></script>
   </body>
 </html>

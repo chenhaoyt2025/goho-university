@@ -86,6 +86,15 @@ const audioModeButtons = Array.from(document.querySelectorAll('[data-audio-comma
 const audioRevSlider = document.querySelector('#audioRevSlider');
 const audioRevValue = document.querySelector('#audioRevValue');
 const audioStatus = document.querySelector('#audioStatus');
+const audioScopeWindow = document.querySelector('#audioScopeWindow');
+const audioScopeLaunch = document.querySelector('#audioScopeLaunch');
+const audioScopeClose = document.querySelector('#audioScopeClose');
+const audioScopeWindowDragHandle = document.querySelector('#audioScopeWindowDragHandle');
+const audioScopeResizeHandle = document.querySelector('#audioScopeResizeHandle');
+const audioScopeCanvas = document.querySelector('#audioScopeCanvas');
+const audioScopeState = document.querySelector('#audioScopeState');
+const audioScopeChannels = document.querySelector('#audioScopeChannels');
+const audioScopeModeButtons = Array.from(document.querySelectorAll('[data-scope-mode]'));
 const deviceNotice = document.querySelector('#deviceNotice');
 const deviceNoticeText = document.querySelector('#deviceNoticeText');
 const deviceNoticeBrand = document.querySelector('#deviceNoticeBrand');
@@ -336,6 +345,18 @@ let audioSource;
 let audioSplitter;
 let audioMerger;
 let audioGain;
+let audioScopeSplitter;
+let audioScopeAnalyserLeft;
+let audioScopeAnalyserRight;
+let audioScopeSilentGain;
+let audioScopeDataLeft;
+let audioScopeDataRight;
+let audioScopeFrame;
+let audioScopeLastFrameTime = 0;
+let audioScopeDisplayGain = 1;
+let audioScopeMode = 'trace';
+let audioScopeInputMode = 'STEREO';
+const AUDIO_SCOPE_WINDOW_KEY = 'goho.audioScopeWindow.v1';
 let audioMuted = false;
 let audioRoutingToken = 0;
 let bleMidiDevice;
@@ -2746,6 +2767,367 @@ function getAudioContextConstructor() {
   return window.AudioContext || window.webkitAudioContext;
 }
 
+function audioScopeCanvasContext() {
+  const canvas = audioScopeCanvas;
+  const rect = canvas.getBoundingClientRect();
+  if (rect.width < 2 || rect.height < 2) return null;
+  const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+  const width = Math.max(1, Math.round(rect.width * pixelRatio));
+  const height = Math.max(1, Math.round(rect.height * pixelRatio));
+  if (canvas.width !== width || canvas.height !== height) {
+    canvas.width = width;
+    canvas.height = height;
+    audioScopeClear = true;
+  }
+  const context = canvas.getContext('2d', { alpha: false });
+  if (!context) return null;
+  context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+  return { context, width: rect.width, height: rect.height };
+}
+
+function restoreAudioScopeWindow() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(AUDIO_SCOPE_WINDOW_KEY) || 'null');
+    if (!saved || typeof saved !== 'object') return;
+    if (Number.isFinite(saved.width)) audioScopeWindow.style.width = `${saved.width}px`;
+    if (Number.isFinite(saved.height)) audioScopeWindow.style.height = `${saved.height}px`;
+    if (Number.isFinite(saved.left) && Number.isFinite(saved.top)) {
+      audioScopeWindow.style.left = `${saved.left}px`;
+      audioScopeWindow.style.top = `${saved.top}px`;
+      audioScopeWindow.style.right = 'auto';
+      audioScopeWindow.style.bottom = 'auto';
+      audioScopeWindow.dataset.positioned = 'true';
+    }
+  } catch { /* use the default window placement */ }
+}
+
+function saveAudioScopeWindow() {
+  const rect = audioScopeWindow.getBoundingClientRect();
+  try {
+    localStorage.setItem(AUDIO_SCOPE_WINDOW_KEY, JSON.stringify({
+      left: Math.round(rect.left),
+      top: Math.round(rect.top),
+      width: Math.round(rect.width),
+      height: Math.round(rect.height),
+    }));
+  } catch { /* window remains usable without persistence */ }
+}
+
+function openAudioScopeWindow() {
+  audioScopeWindow.hidden = false;
+  audioScopeLaunch.setAttribute('aria-expanded', 'true');
+  requestAnimationFrame(() => {
+    if (audioStream) startAudioScopeVisualization();
+    else drawAudioScopeIdle();
+  });
+}
+
+function closeAudioScopeWindow() {
+  audioScopeWindow.hidden = true;
+  audioScopeLaunch.setAttribute('aria-expanded', 'false');
+  stopAudioScopeVisualization();
+}
+
+function clampAudioScopeWindow() {
+  if (audioScopeWindow.hidden || audioScopeWindow.dataset.positioned !== 'true') return;
+  const rect = audioScopeWindow.getBoundingClientRect();
+  applyAudioScopeWindowGeometry(rect.left, rect.top, rect.width, rect.height);
+}
+
+function applyAudioScopeWindowGeometry(left, top, width, height) {
+  const maxWidth = Math.max(1, window.innerWidth - 16);
+  const maxHeight = Math.max(1, window.innerHeight - 16);
+  const boundedWidth = Math.min(maxWidth, Math.max(Math.min(260, maxWidth), width));
+  const boundedHeight = Math.min(maxHeight, Math.max(Math.min(205, maxHeight), height));
+  audioScopeWindow.style.left = `${Math.max(8, Math.min(left, window.innerWidth - boundedWidth - 8))}px`;
+  audioScopeWindow.style.top = `${Math.max(8, Math.min(top, window.innerHeight - boundedHeight - 8))}px`;
+  audioScopeWindow.style.width = `${boundedWidth}px`;
+  audioScopeWindow.style.height = `${boundedHeight}px`;
+  audioScopeWindow.style.right = 'auto';
+  audioScopeWindow.style.bottom = 'auto';
+  audioScopeWindow.dataset.positioned = 'true';
+}
+
+restoreAudioScopeWindow();
+audioScopeLaunch.addEventListener('click', () => {
+  if (audioScopeWindow.hidden) openAudioScopeWindow();
+  else closeAudioScopeWindow();
+});
+audioScopeClose.addEventListener('click', closeAudioScopeWindow);
+audioScopeWindowDragHandle.addEventListener('pointerdown', (event) => {
+  if (event.button !== 0 || event.target.closest('button')) return;
+  const rect = audioScopeWindow.getBoundingClientRect();
+  const offsetX = event.clientX - rect.left;
+  const offsetY = event.clientY - rect.top;
+  audioScopeWindow.style.left = `${rect.left}px`;
+  audioScopeWindow.style.top = `${rect.top}px`;
+  audioScopeWindow.style.right = 'auto';
+  audioScopeWindow.style.bottom = 'auto';
+  audioScopeWindow.dataset.positioned = 'true';
+  audioScopeWindowDragHandle.setPointerCapture(event.pointerId);
+  const move = (moveEvent) => {
+    const left = Math.max(8, Math.min(moveEvent.clientX - offsetX, window.innerWidth - rect.width - 8));
+    const top = Math.max(8, Math.min(moveEvent.clientY - offsetY, window.innerHeight - rect.height - 8));
+    audioScopeWindow.style.left = `${left}px`;
+    audioScopeWindow.style.top = `${top}px`;
+  };
+  const finish = (finishEvent) => {
+    audioScopeWindowDragHandle.removeEventListener('pointermove', move);
+    audioScopeWindowDragHandle.removeEventListener('pointerup', finish);
+    audioScopeWindowDragHandle.removeEventListener('pointercancel', finish);
+    if (audioScopeWindowDragHandle.hasPointerCapture(finishEvent.pointerId)) {
+      audioScopeWindowDragHandle.releasePointerCapture(finishEvent.pointerId);
+    }
+    saveAudioScopeWindow();
+  };
+  audioScopeWindowDragHandle.addEventListener('pointermove', move);
+  audioScopeWindowDragHandle.addEventListener('pointerup', finish);
+  audioScopeWindowDragHandle.addEventListener('pointercancel', finish);
+});
+new ResizeObserver(() => {
+  if (!audioScopeWindow.hidden) saveAudioScopeWindow();
+}).observe(audioScopeWindow);
+window.addEventListener('resize', clampAudioScopeWindow, { passive: true });
+audioScopeResizeHandle.addEventListener('pointerdown', (event) => {
+  if (!event.isPrimary || (event.pointerType === 'mouse' && event.button !== 0)) return;
+  event.preventDefault();
+  event.stopPropagation();
+  const rect = audioScopeWindow.getBoundingClientRect();
+  const start = { x: event.clientX, y: event.clientY, left: rect.left, top: rect.top, width: rect.width, height: rect.height };
+  audioScopeResizeHandle.setPointerCapture(event.pointerId);
+  const move = (moveEvent) => {
+    applyAudioScopeWindowGeometry(start.left, start.top,
+      start.width + moveEvent.clientX - start.x,
+      start.height + moveEvent.clientY - start.y);
+  };
+  const finish = (finishEvent) => {
+    audioScopeResizeHandle.removeEventListener('pointermove', move);
+    audioScopeResizeHandle.removeEventListener('pointerup', finish);
+    audioScopeResizeHandle.removeEventListener('pointercancel', finish);
+    if (audioScopeResizeHandle.hasPointerCapture(finishEvent.pointerId)) {
+      audioScopeResizeHandle.releasePointerCapture(finishEvent.pointerId);
+    }
+    saveAudioScopeWindow();
+  };
+  audioScopeResizeHandle.addEventListener('pointermove', move);
+  audioScopeResizeHandle.addEventListener('pointerup', finish);
+  audioScopeResizeHandle.addEventListener('pointercancel', finish);
+});
+
+let audioScopeClear = true;
+
+function drawAudioScopeGrid(context, width, height, mode) {
+  context.strokeStyle = 'rgba(119, 185, 218, .105)';
+  context.lineWidth = 1;
+  context.beginPath();
+  for (let column = 0; column <= 8; column += 1) {
+    const x = Math.round((width * column) / 8) + 0.5;
+    context.moveTo(x, 0);
+    context.lineTo(x, height);
+  }
+  for (let row = 0; row <= 4; row += 1) {
+    const y = Math.round((height * row) / 4) + 0.5;
+    context.moveTo(0, y);
+    context.lineTo(width, y);
+  }
+  context.stroke();
+
+  context.strokeStyle = 'rgba(158, 205, 229, .24)';
+  context.beginPath();
+  context.moveTo(0, Math.round(height / 2) + 0.5);
+  context.lineTo(width, Math.round(height / 2) + 0.5);
+  context.moveTo(Math.round(width / 2) + 0.5, 0);
+  context.lineTo(Math.round(width / 2) + 0.5, height);
+  context.stroke();
+
+  if (mode === 'xy') {
+    const radius = Math.min(width, height) * 0.38;
+    context.strokeStyle = 'rgba(119, 185, 218, .12)';
+    context.beginPath();
+    context.arc(width / 2, height / 2, radius, 0, Math.PI * 2);
+    context.stroke();
+  }
+}
+
+function drawAudioScopeIdle(message = 'WAITING FOR INPUT') {
+  const surface = audioScopeCanvasContext();
+  if (!surface) return;
+  const { context, width, height } = surface;
+  context.fillStyle = '#050b13';
+  context.fillRect(0, 0, width, height);
+  drawAudioScopeGrid(context, width, height, audioScopeMode);
+  context.fillStyle = 'rgba(159, 182, 205, .7)';
+  context.font = '9px ui-monospace, SFMono-Regular, Menlo, monospace';
+  context.textAlign = 'center';
+  context.textBaseline = 'middle';
+  context.fillText(message, width / 2, height / 2);
+  audioScopeClear = false;
+}
+
+function findAudioScopeTrigger(samples) {
+  const threshold = 0.012;
+  for (let index = 1; index < samples.length / 2; index += 1) {
+    if (samples[index - 1] <= threshold && samples[index] > threshold) {
+      return index;
+    }
+  }
+  return 0;
+}
+
+function drawTriggeredAudioTrace(samples, context, width, amplitude, trigger) {
+  const count = samples.length;
+  context.beginPath();
+  for (let point = 0; point < width; point += 1) {
+    const sampleIndex = (trigger + Math.floor((point / Math.max(width - 1, 1)) * (count - 1))) % count;
+    const sample = Math.max(-1, Math.min(1, samples[sampleIndex] * audioScopeDisplayGain));
+    const y = -sample * amplitude;
+    if (point === 0) context.moveTo(point, y);
+    else context.lineTo(point, y);
+  }
+  context.stroke();
+}
+
+function drawAudioScopeFrame(time) {
+  audioScopeFrame = requestAnimationFrame(drawAudioScopeFrame);
+  if (audioScopeWindow.hidden || !audioStream || !audioScopeAnalyserLeft || !audioScopeAnalyserRight) return;
+  if (time - audioScopeLastFrameTime < 33) return;
+  audioScopeLastFrameTime = time;
+
+  audioScopeAnalyserLeft.getFloatTimeDomainData(audioScopeDataLeft);
+  audioScopeAnalyserRight.getFloatTimeDomainData(audioScopeDataRight);
+  let peak = 0;
+  for (let index = 0; index < audioScopeDataLeft.length; index += 1) {
+    peak = Math.max(peak, Math.abs(audioScopeDataLeft[index]), Math.abs(audioScopeDataRight[index]));
+  }
+  if (peak > 0.002) {
+    const targetGain = Math.max(1, Math.min(12, 0.78 / peak));
+    audioScopeDisplayGain += (targetGain - audioScopeDisplayGain) * 0.14;
+  }
+  const signalPresent = peak > 0.002;
+  const scopeState = signalPresent ? `LIVE · ${audioScopeInputMode}` : `NO SIGNAL · ${audioScopeInputMode}`;
+  if (audioScopeState.textContent !== scopeState) audioScopeState.textContent = scopeState;
+
+  const surface = audioScopeCanvasContext();
+  if (!surface) return;
+  const { context, width, height } = surface;
+  if (audioScopeClear) {
+    context.fillStyle = '#050b13';
+    context.fillRect(0, 0, width, height);
+    audioScopeClear = false;
+  } else {
+    context.fillStyle = 'rgba(5, 11, 19, .3)';
+    context.fillRect(0, 0, width, height);
+  }
+  drawAudioScopeGrid(context, width, height, audioScopeMode);
+  if (!signalPresent) return;
+
+  context.lineWidth = 1.35;
+  context.lineJoin = 'round';
+  context.lineCap = 'round';
+  if (audioScopeMode === 'trace') {
+    const leftCenter = height * 0.27;
+    const rightCenter = height * 0.73;
+    const waveAmplitude = height * 0.18;
+    const trigger = findAudioScopeTrigger(audioScopeDataLeft);
+    context.save();
+    context.translate(0, leftCenter);
+    context.strokeStyle = '#77e7ff';
+    context.shadowColor = 'rgba(119, 231, 255, .72)';
+    context.shadowBlur = 7;
+    drawTriggeredAudioTrace(audioScopeDataLeft, context, width, waveAmplitude, trigger);
+    context.restore();
+    context.save();
+    context.translate(0, rightCenter);
+    context.strokeStyle = '#b19aff';
+    context.shadowColor = 'rgba(177, 154, 255, .7)';
+    context.shadowBlur = 7;
+    drawTriggeredAudioTrace(audioScopeDataRight, context, width, waveAmplitude, trigger);
+    context.restore();
+    context.font = '8px ui-monospace, SFMono-Regular, Menlo, monospace';
+    context.textAlign = 'left';
+    context.textBaseline = 'top';
+    context.fillStyle = '#77e7ff';
+    context.fillText('L', 7, 5);
+    context.fillStyle = '#b19aff';
+    context.fillText('R', 7, height / 2 + 5);
+    return;
+  }
+
+  context.beginPath();
+  const radiusX = width * 0.42;
+  const radiusY = height * 0.39;
+  const centerX = width / 2;
+  const centerY = height / 2;
+  for (let index = 0; index < audioScopeDataLeft.length; index += 2) {
+    const left = Math.max(-1, Math.min(1, audioScopeDataLeft[index] * audioScopeDisplayGain));
+    const right = Math.max(-1, Math.min(1, audioScopeDataRight[index] * audioScopeDisplayGain));
+    const pointX = centerX + left * radiusX;
+    const pointY = centerY - right * radiusY;
+    if (index === 0) context.moveTo(pointX, pointY);
+    else context.lineTo(pointX, pointY);
+  }
+  context.strokeStyle = '#82edff';
+  context.shadowColor = 'rgba(119, 231, 255, .8)';
+  context.shadowBlur = 9;
+  context.stroke();
+  context.shadowBlur = 0;
+}
+
+function stopAudioScopeVisualization() {
+  if (audioScopeFrame !== undefined) cancelAnimationFrame(audioScopeFrame);
+  audioScopeFrame = undefined;
+  audioScopeLastFrameTime = 0;
+  audioScopeSplitter?.disconnect();
+  audioScopeAnalyserLeft?.disconnect();
+  audioScopeAnalyserRight?.disconnect();
+  audioScopeSilentGain?.disconnect();
+  audioScopeSplitter = undefined;
+  audioScopeAnalyserLeft = undefined;
+  audioScopeAnalyserRight = undefined;
+  audioScopeSilentGain = undefined;
+  audioScopeDataLeft = undefined;
+  audioScopeDataRight = undefined;
+  audioScopeClear = true;
+  audioScopeState.textContent = audioStream ? 'SCOPE PAUSED' : 'WAITING FOR INPUT';
+  if (!audioScopeWindow.hidden) drawAudioScopeIdle(audioStream ? 'SCOPE PAUSED' : 'WAITING FOR INPUT');
+}
+
+function startAudioScopeVisualization() {
+  if (audioScopeWindow.hidden || !audioStream || !audioContext || !audioMerger) {
+    audioScopeState.textContent = 'WAITING FOR INPUT';
+    drawAudioScopeIdle();
+    return;
+  }
+  try {
+    if (!audioScopeAnalyserLeft) {
+      audioScopeSplitter = audioContext.createChannelSplitter(2);
+      audioScopeAnalyserLeft = audioContext.createAnalyser();
+      audioScopeAnalyserRight = audioContext.createAnalyser();
+      audioScopeSilentGain = audioContext.createGain();
+      audioScopeAnalyserLeft.fftSize = 2048;
+      audioScopeAnalyserRight.fftSize = 2048;
+      audioScopeAnalyserLeft.smoothingTimeConstant = 0;
+      audioScopeAnalyserRight.smoothingTimeConstant = 0;
+      audioScopeSilentGain.gain.value = 0;
+      audioScopeDataLeft = new Float32Array(audioScopeAnalyserLeft.fftSize);
+      audioScopeDataRight = new Float32Array(audioScopeAnalyserRight.fftSize);
+      audioMerger.connect(audioScopeSplitter);
+      audioScopeSplitter.connect(audioScopeAnalyserLeft, 0);
+      audioScopeSplitter.connect(audioScopeAnalyserRight, 1);
+      audioScopeAnalyserLeft.connect(audioScopeSilentGain);
+      audioScopeAnalyserRight.connect(audioScopeSilentGain);
+      audioScopeSilentGain.connect(audioContext.destination);
+    }
+    audioScopeClear = true;
+    audioScopeLastFrameTime = 0;
+    if (audioScopeFrame === undefined) audioScopeFrame = requestAnimationFrame(drawAudioScopeFrame);
+  } catch (error) {
+    stopAudioScopeVisualization();
+    audioScopeState.textContent = 'SCOPE ERROR';
+    console.warn('USB Audio scope could not start:', error);
+  }
+}
+
 async function getAudioInputStream(deviceId, channelCount = 2) {
   const base = {
     deviceId: { exact: deviceId },
@@ -2928,6 +3310,7 @@ async function scanAudioInputs() {
 }
 
 async function stopUsbAudioMonitor() {
+  stopAudioScopeVisualization();
   audioSource?.disconnect();
   audioSplitter?.disconnect();
   audioMerger?.disconnect();
@@ -3000,6 +3383,9 @@ async function startUsbAudioMonitor() {
     });
     const rate = settings.sampleRate ? ` · ${settings.sampleRate} Hz` : '';
     const channelText = mode === 'mono' ? `MONO ${startChannel + 1}→L/R` : `STEREO ${startChannel + 1}-${startChannel + 2}→L/R`;
+    audioScopeInputMode = mode === 'mono' ? `MONO ${startChannel + 1} · L/R` : `STEREO ${startChannel + 1}-${startChannel + 2}`;
+    audioScopeChannels.textContent = audioScopeInputMode;
+    if (!audioScopeWindow.hidden) startAudioScopeVisualization();
     audioChannelSummary.textContent = `输入 ${actualChannels}ch · ${channelText} · 输出 ${selectedAudioOutputLabel()} 2ch`;
     setAudioStatus(`正在监听：${audioInputSelect.selectedOptions[0]?.textContent || 'USB Audio'} · ${channelText} · ${selectedAudioOutputLabel()}${rate}`);
     updateFirmwareStatusRows();
@@ -3024,6 +3410,19 @@ async function applyAudioRouting() {
 }
 
 audioRefreshButton.addEventListener('click', () => void scanAudioInputs());
+audioScopeModeButtons.forEach((button) => {
+  button.addEventListener('click', () => {
+    audioScopeMode = button.dataset.scopeMode;
+    audioScopeModeButtons.forEach((item) => {
+      const active = item === button;
+      item.classList.toggle('is-active', active);
+      item.setAttribute('aria-pressed', String(active));
+    });
+    audioScopeClear = true;
+    if (!audioScopeWindow.hidden && audioStream) startAudioScopeVisualization();
+    else drawAudioScopeIdle();
+  });
+});
 audioMuteButton.addEventListener('click', () => {
   audioMuted = !audioMuted;
   applyAudioGain();
