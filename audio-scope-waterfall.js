@@ -1,7 +1,8 @@
 import { applyBandMap, bandCount, buildBandMap, dbToByte } from './spectrum3d/src/bands.js';
 import { OrbitCamera } from './spectrum3d/src/camera.js';
+import { multiply } from './spectrum3d/src/mat4.js';
 import { LOOK } from './spectrum3d/src/look.js';
-import { Renderer } from './spectrum3d/src/renderer.js';
+import { Renderer } from './spectrum3d/src/renderer.js?v=0.18.54';
 
 const ROW_RATE = 60;
 const HISTORY_SECONDS = 0.5;
@@ -11,11 +12,41 @@ const COLUMNS = (127 - 1) * SUBDIVISIONS;
 const STYLE_MAP = { surface: 'sculpt', mesh: 'lattice' };
 const VIEW_MAP = { perspective: 'perspective', front: 'front', top: 'top' };
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
-const sampleBand = (bands, position) => {
-  const low = Math.floor(position);
-  const high = Math.min(bands.length - 1, low + 1);
-  return bands[low] + (bands[high] - bands[low]) * (position - low);
-};
+
+// Native axes are frequency X, level Y, time Z. Move frequency to Y, keep time on Z,
+// and extrude each channel's level away from the shared YZ center plane.
+const LEFT_MODEL = new Float32Array([
+  0, 1, 0, 0,
+  -1, 0, 0, 0,
+  0, 0, 1, 0,
+  0, LOOK.size.width / 2, 0, 1,
+]);
+const RIGHT_MODEL = new Float32Array([
+  0, 1, 0, 0,
+  1, 0, 0, 0,
+  0, 0, 1, 0,
+  0, LOOK.size.width / 2, 0, 1,
+]);
+const MONO_MODEL = new Float32Array([
+  0, 1, 0, 0,
+  -1, 0, 0, 0,
+  0, 0, 1, 0,
+  LOOK.size.height / 2, LOOK.size.width / 2, 0, 1,
+]);
+
+function transposeDirection(matrix, direction) {
+  const [x, y, z] = direction;
+  return [
+    matrix[0] * x + matrix[1] * y + matrix[2] * z,
+    matrix[4] * x + matrix[5] * y + matrix[6] * z,
+    matrix[8] * x + matrix[9] * y + matrix[10] * z,
+  ];
+}
+
+function orientLighting(look, modelTransform) {
+  look.surface.keyLight = transposeDirection(modelTransform, LOOK.surface.keyLight);
+  look.surface.rimLight = transposeDirection(modelTransform, LOOK.surface.rimLight);
+}
 
 function makeLook() {
   const look = structuredClone(LOOK);
@@ -27,11 +58,20 @@ function makeLook() {
   return look;
 }
 
-class SpectrumSceneView {
-  constructor(canvas, camera, look) {
+function makeCameraLook() {
+  const look = makeLook();
+  const { width, height } = look.size;
+  look.size.width = height * 2;
+  look.size.height = width;
+  return look;
+}
+
+class SpectrumChannelView {
+  constructor(canvas, camera, look, modelTransform, bindInput = false) {
     this.canvas = canvas;
     this.camera = camera;
     this.look = look;
+    this.modelTransform = modelTransform;
     this.gl = canvas.getContext('webgl2', {
       antialias: true,
       alpha: false,
@@ -40,13 +80,11 @@ class SpectrumSceneView {
     });
     if (!this.gl) throw new Error('WebGL2 is required for Spectrum 3D');
     this.renderer = null;
-    this.lastSize = [0, 0];
     this.bandMap = null;
-    this.leftBands = new Float32Array(bandCount(SUBDIVISIONS));
-    this.rightBands = new Float32Array(bandCount(SUBDIVISIONS));
+    this.bands = new Float32Array(bandCount(SUBDIVISIONS));
     this.bytes = new Uint8Array(bandCount(SUBDIVISIONS));
     this.nextRowAt = 0;
-    this.bindInput();
+    if (bindInput) this.bindInput();
   }
 
   async initialize() {
@@ -66,17 +104,18 @@ class SpectrumSceneView {
   resize() {
     const width = Math.max(1, this.canvas.clientWidth);
     const height = Math.max(1, this.canvas.clientHeight);
-    if (this.lastSize[0] === width && this.lastSize[1] === height) return;
-    this.lastSize = [width, height];
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    this.canvas.width = Math.max(1, Math.round(width * dpr));
-    this.canvas.height = Math.max(1, Math.round(height * dpr));
-    this.gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+    const bufferWidth = Math.max(1, Math.round(width * dpr));
+    const bufferHeight = Math.max(1, Math.round(height * dpr));
+    if (this.canvas.width !== bufferWidth || this.canvas.height !== bufferHeight) {
+      this.canvas.width = bufferWidth;
+      this.canvas.height = bufferHeight;
+      this.gl.viewport(0, 0, bufferWidth, bufferHeight);
+    }
   }
 
-  pushSpectra(left, right, sampleRate, fftSize, now, brightness, stereo) {
-    const primary = left || right;
-    if (!this.renderer || !primary) return;
+  pushSpectrum(spectrum, sampleRate, fftSize, now, brightness) {
+    if (!this.renderer || !spectrum?.length) return;
     if (!this.bandMap || this.bandMap.sampleRate !== sampleRate || this.bandMap.fftSize !== fftSize) {
       this.bandMap = {
         ...buildBandMap(sampleRate, fftSize, SUBDIVISIONS),
@@ -84,43 +123,28 @@ class SpectrumSceneView {
         fftSize,
       };
     }
-    applyBandMap(this.bandMap.map, primary, this.leftBands);
-    if (stereo && right) applyBandMap(this.bandMap.map, right, this.rightBands);
-    else this.rightBands.set(this.leftBands);
+    applyBandMap(this.bandMap.map, spectrum, this.bands);
     const gamma = clamp(1 - ((brightness - 1) * 0.75), 0.55, 1.35);
-    const center = Math.floor((this.bytes.length - 1) / 2);
     for (let band = 0; band < this.bytes.length; band += 1) {
-      let db;
-      if (!stereo) {
-        db = this.leftBands[band];
-      } else if (band < center) {
-        const outward = (center - band) / center;
-        db = sampleBand(this.leftBands, outward * (this.leftBands.length - 1));
-      } else if (band > center) {
-        const outward = (band - center) / (this.bytes.length - 1 - center);
-        db = sampleBand(this.rightBands, outward * (this.rightBands.length - 1));
-      } else {
-        db = (this.leftBands[0] + this.rightBands[0]) * 0.5;
-      }
-      const normalized = clamp((db + 120) / 120, 0, 1);
+      const normalized = clamp((this.bands[band] + 120) / 120, 0, 1);
       const shapedDb = normalized > 0 ? normalized ** gamma * 120 - 120 : -120;
       this.bytes[band] = dbToByte(shapedDb);
     }
-    const interval = 1000 / ROW_RATE;
     if (now >= this.nextRowAt) {
       this.renderer.pushRow(this.bytes);
-      this.nextRowAt = now + interval;
+      this.nextRowAt = now + 1000 / ROW_RATE;
     }
   }
 
-  draw(now) {
+  draw(now, { clear = true, guides = true } = {}) {
     if (!this.renderer) return;
     this.resize();
     const aspect = this.canvas.width / Math.max(this.canvas.height, 1);
     const { viewProj } = this.camera.matrices(aspect);
     const phase = clamp(1 - (this.nextRowAt - now) / (1000 / ROW_RATE), 0, 1);
     this.renderer.draw({
-      viewProj,
+      viewProj: multiply(viewProj, this.modelTransform),
+      metricViewProj: viewProj,
       phase,
       rowRate: ROW_RATE,
       spanRows: HISTORY_ROWS,
@@ -128,6 +152,8 @@ class SpectrumSceneView {
       maxHold: false,
       keys: false,
       tilt: 0,
+      clear,
+      guides,
     });
   }
 
@@ -180,12 +206,17 @@ export class AudioScopeWaterfall {
   constructor(canvas) {
     this.canvas = canvas;
     this.look = makeLook();
-    this.camera = new OrbitCamera(this.look);
-    this.view = new SpectrumSceneView(canvas, this.camera, this.look);
+    this.rightLook = makeLook();
+    orientLighting(this.look, LEFT_MODEL);
+    orientLighting(this.rightLook, RIGHT_MODEL);
+    this.cameraLook = makeCameraLook();
+    this.camera = new OrbitCamera(this.cameraLook);
+    this.left = new SpectrumChannelView(canvas, this.camera, this.look, LEFT_MODEL, true);
+    this.right = new SpectrumChannelView(canvas, this.camera, this.rightLook, RIGHT_MODEL);
     this.config = { style: 'surface', axis: 'semitone', brightness: 1.25 };
     this.mode = null;
     this.rendererReady = false;
-    this.ready = this.view.initialize().then(() => {
+    this.ready = Promise.all([this.left.initialize(), this.right.initialize()]).then(() => {
       this.rendererReady = true;
       return this;
     });
@@ -194,13 +225,17 @@ export class AudioScopeWaterfall {
 
   setConfig(config) {
     this.config = { ...this.config, ...config };
-    this.view.setConfig(this.config);
+    this.left.setConfig(this.config);
+    this.right.setConfig(this.config);
   }
 
   setInputMode(mode) {
     const nextMode = mode === 'mono' ? 'mono' : 'stereo';
     if (nextMode === this.mode) return;
     this.mode = nextMode;
+    const nativeHeight = this.look.size.height;
+    this.cameraLook.size.width = nextMode === 'mono' ? nativeHeight : nativeHeight * 2;
+    this.left.modelTransform = nextMode === 'mono' ? MONO_MODEL : LEFT_MODEL;
     this.canvas.parentElement?.classList.toggle('is-stereo', nextMode === 'stereo');
     this.canvas.parentElement?.classList.toggle('is-mono', nextMode === 'mono');
   }
@@ -214,7 +249,12 @@ export class AudioScopeWaterfall {
     if (!this.rendererReady) return;
     this.camera.update(1 / ROW_RATE);
     const fftSize = Math.max(2, (left?.length || right?.length || 512) * 2);
-    this.view.pushSpectra(left, right, sampleRate, fftSize, now, this.config.brightness, this.mode === 'stereo');
-    this.view.draw(now);
+    const primary = left?.length ? left : right;
+    this.left.pushSpectrum(primary, sampleRate, fftSize, now, this.config.brightness);
+    if (this.mode === 'stereo') {
+      this.right.pushSpectrum(right?.length ? right : primary, sampleRate, fftSize, now, this.config.brightness);
+    }
+    this.left.draw(now, { clear: true, guides: true });
+    if (this.mode === 'stereo') this.right.draw(now, { clear: false, guides: false });
   }
 }

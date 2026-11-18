@@ -447,10 +447,13 @@ export class Renderer {
     const cssW = Math.max(1, gl.canvas?.clientWidth || vpW);
     const dpr = Math.max(1, vpW / cssW);
     const inv = invert(s.viewProj);
-    const { topness, frontness, fadeDb, timeVis } = viewMetrics(inv);
+    const metricsInv = s.metricViewProj ? invert(s.metricViewProj) : inv;
+    const { topness, frontness, fadeDb, timeVis } = viewMetrics(metricsInv);
 
-    gl.clearColor(bg[0], bg[1], bg[2], 1);
-    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    if (s.clear !== false) {
+      gl.clearColor(bg[0], bg[1], bg[2], 1);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    }
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
     gl.depthMask(true);
@@ -495,7 +498,7 @@ export class Renderer {
     }
 
     // 2. Architectural instrument graticule (occluded behind active 3D peaks via depth buffer).
-    {
+    if (s.guides !== false) {
       const p = this.lines;
       const u = p.uniforms;
       const G = L.guides;
