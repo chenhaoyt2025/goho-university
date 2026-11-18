@@ -25,7 +25,7 @@
 
 没有打开、读取或修改 GOHO-eurorack 项目、固件仓库或 VCV 参考目录。参考目录中提到的外部路径仅作为网页文档里的文字登记，没有在本次审计中访问。
 
-本次没有运行构建、测试或 Cloudflare 管理命令。参考网页与上游仓库核验以登记的 URL、文件哈希和 commit 为依据；除明确列出的 Spectrum 3D 文件比对外，没有对所有参考项目做源代码相似性检查。
+本次没有运行构建、测试或 Cloudflare 配置写入命令。推送后通过只读 Wrangler 部署列表和 HTTP GET 核对：Pages production branch 为 `main`，source commit 为 `cf673b9`；`goho.party` 与该部署 URL 返回本次 CSS/JS 版本标记。此项只确认静态发布，不代表浏览器视觉或硬件验收。参考网页与上游仓库核验以登记的 URL、文件哈希和 commit 为依据；除明确列出的 Spectrum 3D 文件比对外，没有对所有参考项目做源代码相似性检查。
 
 ## 仓库快照
 
@@ -115,7 +115,7 @@ docs/REFERENCE_CATALOG.md 中登记的 NoodleRack、RemoteFM1、Hortator、Tesse
 5. **第三方源码基线：** Spectrum 3D 本地源码与当前上游有两处差异，且原始复制 commit 未记录；后续改动前应确认差异来源并保留 MIT 许可。
 6. **CDN：** Three.js 依赖 jsDelivr，URL 固定 0.187.0 但没有完整性哈希。
 7. **自定义桥接协议：** GOHO BLE 特征 UUID、命令字节和固件端对应实现没有在网页仓库内形成版本化接口说明。固件端的许可证和版权不在本审计范围内。
-8. **部署差异：** 本次不访问 Cloudflare Dashboard；推送后只请求正式域名核对静态版本标记，不代表完整浏览器或硬件验收。
+8. **部署差异：** 未检查 Cloudflare Dashboard 配置或 API/Worker 运行状态；只读核对了 Pages production branch、部署 source commit 及正式域名静态版本标记，不代表完整浏览器或硬件验收。
 
 ## 尚未检查
 

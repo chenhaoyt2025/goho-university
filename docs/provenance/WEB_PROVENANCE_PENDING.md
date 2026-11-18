@@ -25,10 +25,10 @@
 
 ## 需核对部署状态
 
-1. NOT_RUN — 未访问 goho.party、Cloudflare Pages Dashboard、Workers 日志或生产环境配置；无法确认当前源码/未跟踪文件是否已上线。
+1. PARTIAL — 只读 Wrangler 列表确认 Pages production branch=`main`、部署 source commit=`cf673b9`；`goho.party` 和该部署 URL 已返回本次 CSS/JS 版本标记。未检查 Cloudflare Dashboard、Worker 日志或 API 行为。
 2. NOT_RUN — Wrangler 配置使用 worker/src/infra.ts；worker/src/index.ts 中账号、Guest、论坛、社交空间和 Coin Hunt 代码未由当前配置入口引用。尚未核实其他部署方式是否提供这些功能。
 3. UNVERIFIED — Community 前端默认请求 https://api.goho.party，但本地 Wrangler 配置没有该自定义域名声明；是否由其他账户配置路由需在线核验。
-4. NOT_RUN — 本轮没有验证 jsDelivr、GitHub Raw 或生产 API 的全量可用性；字体 CDN 已从当前 CSS 移除。
+4. NOT RUN — 本轮没有验证 jsDelivr、GitHub Raw 或生产 API 的全量可用性；字体 CDN 已从当前 CSS 移除。
 
 ## 参考项目状态
 
@@ -43,6 +43,6 @@ docs/REFERENCE_CATALOG.md 的参考来源中，部分许可证/可访问性记�
 
 - NOT_RUN — 浏览器访问或真实硬件测试。
 - NOT_RUN — 前端或 Worker 构建、自动化测试、性能测试。
-- NOT_RUN — Cloudflare 实际部署和资源核验。
+- NOT RUN — Cloudflare Worker、D1、R2、Durable Objects 的实际服务与资源核验。
 - NOT_RUN — 全部 npm 包逐个上游仓库/许可证正文审计。
 - NOT_RUN — 与全部参考项目进行源代码相似性比对。
