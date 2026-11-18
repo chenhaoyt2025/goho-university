@@ -381,6 +381,7 @@ let audioScopeContext;
 let audioScopeSourceKind;
 let ambientAudioScopeSource;
 let usbAudioSelected = Boolean(audioInputSelect.value);
+let ambientAudioMuted = window.gohoAmbientMuted !== false;
 window.gohoAudioPriorityState = { usbSelected: usbAudioSelected };
 let audioScopeDataLeft;
 let audioScopeDataRight;
@@ -2924,6 +2925,11 @@ function setUsbAudioSelected(selected) {
   if (!audioScopeWindow.hidden) startAudioScopeVisualization();
 }
 
+function audioScopeUnavailableLabel() {
+  if (usbAudioSelected) return 'WAITING FOR USB INPUT';
+  return ambientAudioMuted ? 'MUTED' : 'WAITING FOR INPUT';
+}
+
 function getPreferredAudioScopeSource() {
   if (usbAudioSelected) {
     if (audioStream && audioContext && audioMerger && audioContext.state !== 'closed') {
@@ -2931,6 +2937,7 @@ function getPreferredAudioScopeSource() {
     }
     return null;
   }
+  if (ambientAudioMuted) return null;
   if (ambientAudioScopeSource?.context && ambientAudioScopeSource.context.state !== 'closed') {
     return { ...ambientAudioScopeSource, kind: 'ambient', label: 'SPACE AUDIO' };
   }
@@ -2944,6 +2951,10 @@ function hasAudioScopeSource() {
 window.addEventListener('goho:ambient-scope-source', (event) => {
   ambientAudioScopeSource = event.detail?.active ? event.detail : undefined;
   if (!audioStream && !audioScopeWindow.hidden) startAudioScopeVisualization();
+});
+window.addEventListener('goho:ambient-mute-state', (event) => {
+  ambientAudioMuted = Boolean(event.detail?.muted);
+  if (!usbAudioSelected && !audioScopeWindow.hidden) startAudioScopeVisualization();
 });
 
 function configureAudioScopeAnalyzers(size) {
@@ -3063,14 +3074,14 @@ function showAudioScopeMode(mode) {
     configureAudioScopeAnalyzers(['waterfall', 'xyt'].includes(mode) ? audioScopeFft.value : audioScopeTimebase.value);
     startAudioScopeVisualization();
   } else if (mode === 'waterfall') {
-    audioScopeState.textContent = hasAudioScopeSource() ? 'SCOPE PAUSED' : 'WAITING FOR INPUT';
+    audioScopeState.textContent = hasAudioScopeSource() ? 'SCOPE PAUSED' : audioScopeUnavailableLabel();
     ensureAudioScopeWaterfall().then((renderer) => renderer.render(null, null, 48000, performance.now(), audioScopeInputMode))
       .catch(() => { audioScopeState.textContent = 'WATERFALL UNAVAILABLE'; });
   } else if (mode === 'xyt') {
-    audioScopeState.textContent = hasAudioScopeSource() ? 'SCOPE PAUSED' : 'WAITING FOR INPUT';
+    audioScopeState.textContent = hasAudioScopeSource() ? 'SCOPE PAUSED' : audioScopeUnavailableLabel();
     ensureAudioScopeXyt().catch(() => { audioScopeState.textContent = 'XYT UNAVAILABLE'; });
   } else if (!audioScopeWindow.hidden) {
-    drawAudioScopeIdle();
+    drawAudioScopeIdle(audioScopeUnavailableLabel());
   }
 }
 
@@ -3490,7 +3501,7 @@ function stopAudioScopeVisualization({ drawIdle = true } = {}) {
   audioScopeXYPoints = undefined;
   audioScopeClear = true;
   const source = getPreferredAudioScopeSource();
-  const state = source ? `SCOPE PAUSED · ${source.label}` : 'WAITING FOR INPUT';
+  const state = source ? `SCOPE PAUSED · ${source.label}` : audioScopeUnavailableLabel();
   audioScopeState.textContent = state;
   if (drawIdle && !audioScopeWindow.hidden) drawAudioScopeIdle(state);
 }
@@ -3500,8 +3511,9 @@ function startAudioScopeVisualization() {
   const source = getPreferredAudioScopeSource();
   if (!source) {
     stopAudioScopeVisualization({ drawIdle: false });
-    audioScopeState.textContent = 'WAITING FOR INPUT';
-    drawAudioScopeIdle();
+    const state = audioScopeUnavailableLabel();
+    audioScopeState.textContent = state;
+    drawAudioScopeIdle(state);
     return;
   }
   try {
@@ -5127,7 +5139,7 @@ if ('serial' in navigator) {
 }
 
 
-import('./space-scene.js?v=0.17.9').then(({ initSpaceScene }) => {
+import('./space-scene.js?v=0.17.10').then(({ initSpaceScene }) => {
   initSpaceScene({ worldTabs, activateTab });
 }).catch((error) => {
   console.error('3D scene failed to start:', error);

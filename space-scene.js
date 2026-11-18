@@ -1432,6 +1432,7 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
   let ambientScopeMonitorConnected = false;
   let audioEnabled = false;
   let usbAudioPriority = Boolean(window.gohoAudioPriorityState?.usbSelected);
+  window.gohoAmbientMuted = true;
   const soundButton = document.querySelector('#sceneSoundToggle');
   const soundVolumeSlider = document.querySelector('#sceneSoundVolume');
   const soundVolumeValue = document.querySelector('#sceneSoundVolumeValue');
@@ -2042,8 +2043,14 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
   });
   if (window.gohoAmbientScopeRequested) ensureAmbientScopeSource();
 
+  function publishAmbientMuteState() {
+    window.gohoAmbientMuted = !audioEnabled;
+    window.dispatchEvent(new CustomEvent('goho:ambient-mute-state', { detail: { muted: window.gohoAmbientMuted } }));
+  }
+
   function setSoundEnabled(enabled) {
     audioEnabled = enabled;
+    publishAmbientMuteState();
     soundButton?.classList.toggle('is-on', enabled);
     soundButton?.classList.toggle('is-muted', !enabled);
     soundButton?.setAttribute('aria-pressed', String(enabled));
@@ -2062,6 +2069,7 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
         soundButton?.setAttribute('aria-pressed', 'false');
         soundButton?.setAttribute('aria-label', 'Turn space sound on');
         soundButton?.setAttribute('title', 'Space sound: off');
+        publishAmbientMuteState();
         return;
       }
     } else {
