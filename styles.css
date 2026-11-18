@@ -2844,3 +2844,20 @@ body.game-overlay-open { overflow: hidden; }
     border-width: .5px;
   }
 }
+
+/* Keep the launchers in a compact, reachable strip at the upper-left. */
+#fullscreenToggle { left: 16px; }
+#panelLayoutToggle { left: 58px; }
+.modular-launcher { left: 100px; transition: transform .16s ease, color .16s ease, box-shadow .16s ease; }
+.modular-launcher:hover { transform: scale(1.14); color: #a5edff; box-shadow: 0 0 18px rgba(91, 199, 255, .24); }
+.game-launcher-cat { left: 142px; }
+.game-launcher-dual { left: 184px; }
+.fullscreen-toggle:focus-visible { outline: 1px solid var(--cyan); outline-offset: 2px; }
+
+@media (max-width: 700px) {
+  #fullscreenToggle { left: 9px; }
+  #panelLayoutToggle { left: 47px; }
+  .modular-launcher { left: 85px; }
+  .game-launcher-cat { left: 123px; }
+  .game-launcher-dual { left: 161px; }
+}
