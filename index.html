@@ -425,7 +425,7 @@
             <div class="audio-scope-setting-row" data-scope-controls="trace">
               <label><span>TIMEBASE</span><select id="audioScopeTimebase"><option value="512">SHORT</option><option value="1024">MEDIUM</option><option value="2048" selected>LONG</option><option value="4096">XLONG</option></select></label>
               <label class="audio-scope-range"><span>TRIGGER <output id="audioScopeTriggerValue">0%</output></span><input id="audioScopeTrigger" type="range" min="-80" max="80" value="0" /></label>
-              <label class="audio-scope-range"><span>GAIN <output id="audioScopeTraceGainValue">1.0×</output></span><input id="audioScopeTraceGain" type="range" min="50" max="300" value="100" /></label>
+              <label class="audio-scope-range"><span>TIME ZOOM <output id="audioScopeTimeZoomValue">100%</output></span><input id="audioScopeTimeZoom" type="range" min="50" max="200" value="100" /></label>
             </div>
             <div class="audio-scope-setting-row" data-scope-controls="xy" hidden>
               <label class="audio-scope-range"><span>X SCALE <output id="audioScopeXScaleValue">100%</output></span><input id="audioScopeXScale" type="range" min="50" max="250" value="100" /></label>
@@ -441,12 +441,13 @@
               <label><span>FREQ</span><select id="audioScopeFreqScale"><option value="semitone" selected>NOTE</option><option value="mel">MEL</option></select></label>
               <label><span>STYLE</span><select id="audioScopeStyle"><option value="surface" selected>LIT SURFACE</option><option value="mesh">MESH</option></select></label>
               <label><span>VIEW</span><select id="audioScopeView"><option value="perspective" selected>3D</option><option value="front">FRONT</option><option value="top">TOP</option></select></label>
-              <label class="audio-scope-range"><span>LEVEL <output id="audioScopeWaterfallGainValue">1.0×</output></span><input id="audioScopeWaterfallGain" type="range" min="50" max="250" value="100" /></label>
+              <label class="audio-scope-range"><span>BRIGHTNESS <output id="audioScopeWaterfallBrightnessValue">125%</output></span><input id="audioScopeWaterfallBrightness" type="range" min="50" max="150" value="125" /></label>
               <span class="audio-scope-fixed-look">TUNGSTEN</span>
             </div>
             <div class="audio-scope-xyt-controls" data-scope-controls="xyt" hidden>
               <div class="audio-scope-setting-row">
                 <label><span>PRESET</span><select id="audioScopePreset"><option value="cone">XYT CONE</option><option value="cylinder">XYT CYLINDER</option><option value="expansion">XYT EXPANSION</option><option value="tunnel">SYMMETRIC TUNNEL</option><option value="pencil">PENCIL LISSAJOUS</option><option value="kaleidoscope">KALEIDOSCOPIC WIREFORM</option><option value="volume">MONOCHROME VOLUME</option></select></label>
+                <label class="audio-scope-range"><span>BRIGHTNESS <output id="audioScopeXytBrightnessValue">65%</output></span><input id="audioScopeXytBrightness" type="range" min="0" max="100" value="65" /></label>
               </div>
               <details class="audio-scope-xyt-advanced">
                 <summary>VIEW / AXES</summary>
@@ -481,7 +482,7 @@
           </div>
           <div class="audio-scope-render-surface audio-scope-waterfall-pair is-single">
             <canvas id="audioScopeCanvas" aria-label="USB Audio 立体声示波器"></canvas>
-            <canvas id="audioScopeWaterfallCanvas" class="is-mirrored" aria-label="USB Audio 左声道 3D 频谱瀑布" hidden></canvas>
+            <canvas id="audioScopeWaterfallCanvas" aria-label="USB Audio 左声道 3D 频谱瀑布" hidden></canvas>
             <canvas id="audioScopeWaterfallRightCanvas" aria-label="USB Audio 右声道 3D 频谱瀑布" hidden></canvas>
             <canvas id="audioScopeXytCanvas" aria-label="实时音频驱动的 XYT 3D 几何示波器" hidden></canvas>
           </div>
@@ -596,7 +597,7 @@
           referrerpolicy="strict-origin-when-cross-origin"></iframe>
       </div>
     </section>
-    <script src="./app.js?v=0.18.50" type="module"></script>
+    <script src="./app.js?v=0.18.51" type="module"></script>
     <script src="./chat.js?v=3" type="module"></script>
     <script src="./panel-layout.js?v=3" type="module"></script>
     <script src="./games-overlay.js?v=1" type="module"></script>

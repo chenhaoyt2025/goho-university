@@ -143,16 +143,20 @@ void main() {
 const FRAGMENT_SHADER = `
 in float vGray;
 in float vAlpha;
+uniform float uBrightness;
 out vec4 outColor;
 void main() {
-  outColor = vec4(vec3(vGray), vAlpha);
+  float gamma = mix(1.65, 0.72, clamp(uBrightness, 0.0, 1.0));
+  float lifted = pow(clamp(vGray, 0.0, 1.0), gamma);
+  float toned = lifted / (0.72 + lifted) * 1.25;
+  outColor = vec4(vec3(toned), vAlpha * 0.82);
 }`;
 
 const DEFAULTS = {
   x: 'left', y: 'right', z: 'time', symmetry: 'rotation', symmetryCount: 4,
   depthSpread: -90, curvature: 8, decayMode: 'exponential', decayCurve: 1.4,
   oscillator: 'sine', oscillatorRate: 2, oscillatorCycles: 2, auxChannel: -1,
-  centerX: 0, centerY: 0, rotation: 0, mirror: true, sector: false, spatial: true, gain: 1,
+  centerX: 0, centerY: 0, rotation: 0, mirror: true, sector: false, spatial: true, gain: 1, brightness: 0.65,
 };
 
 export class AudioScopeXyt {
@@ -249,6 +253,7 @@ export class AudioScopeXyt {
       uOscillator: { value: 0 },
       uDepthSpread: { value: -0.9 }, uCurvature: { value: 0.08 }, uDecayCurve: { value: 1.4 },
       uOscillatorRate: { value: 2 }, uOscillatorCycles: { value: 2 },
+      uBrightness: { value: 0.65 },
       uCenterX: { value: 0 }, uCenterY: { value: 0 }, uRotation: { value: 0 }, uTime: { value: 0 },
       uMirror: { value: true }, uSector: { value: false }, uSpatial: { value: true },
     };
@@ -290,6 +295,7 @@ export class AudioScopeXyt {
     uniforms.uDecayCurve.value = Number(this.config.decayCurve);
     uniforms.uOscillatorRate.value = Number(this.config.oscillatorRate);
     uniforms.uOscillatorCycles.value = Number(this.config.oscillatorCycles) || 2;
+    uniforms.uBrightness.value = clamp(Number(this.config.brightness), 0, 1);
     uniforms.uCenterX.value = Number(this.config.centerX) / 100;
     uniforms.uCenterY.value = Number(this.config.centerY) / 100;
     uniforms.uRotation.value = Number(this.config.rotation) * Math.PI / 180;
@@ -339,6 +345,7 @@ export class AudioScopeXyt {
 
   updateFallbackGeometry() {
     let vertex = 0;
+    const gamma = 1.65 - clamp(Number(this.config.brightness), 0, 1) * 0.93;
     for (let age = 0; age < this.historyCount; age += 1) {
       const row = (this.head - age + ROWS * 2) % ROWS;
       const ageRatio = age / Math.max(ROWS - 1, 1);
@@ -352,7 +359,9 @@ export class AudioScopeXyt {
           this.fallbackPositions[outputOffset] = this.historyData[sampleOffset];
           this.fallbackPositions[outputOffset + 1] = this.historyData[sampleOffset + 1];
           this.fallbackPositions[outputOffset + 2] = depth + (samplePoint / (POINTS - 1) - 0.5) * 0.22;
-          const level = Math.min(1, brightness + (Math.abs(this.historyData[sampleOffset]) + Math.abs(this.historyData[sampleOffset + 1])) * 0.2);
+          const rawLevel = Math.min(1, brightness + (Math.abs(this.historyData[sampleOffset]) + Math.abs(this.historyData[sampleOffset + 1])) * 0.2);
+          const lifted = rawLevel ** gamma;
+          const level = Math.min(1, lifted / (0.72 + lifted) * 1.25);
           this.fallbackColors[outputOffset] = level;
           this.fallbackColors[outputOffset + 1] = level;
           this.fallbackColors[outputOffset + 2] = level;

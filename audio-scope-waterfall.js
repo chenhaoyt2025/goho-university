@@ -23,10 +23,11 @@ function makeLook() {
 }
 
 class SpectrumChannelView {
-  constructor(canvas, camera, look) {
+  constructor(canvas, camera, look, { reverseFrequency = false } = {}) {
     this.canvas = canvas;
     this.camera = camera;
     this.look = look;
+    this.reverseFrequency = reverseFrequency;
     this.gl = canvas.getContext('webgl2', {
       antialias: true,
       alpha: false,
@@ -68,7 +69,7 @@ class SpectrumChannelView {
     this.gl.viewport(0, 0, this.canvas.width, this.canvas.height);
   }
 
-  pushSpectrum(spectrum, sampleRate, fftSize, now, gain) {
+  pushSpectrum(spectrum, sampleRate, fftSize, now, brightness) {
     if (!this.renderer || !spectrum) return;
     if (!this.bandMap || this.bandMap.sampleRate !== sampleRate || this.bandMap.fftSize !== fftSize) {
       this.bandMap = {
@@ -77,10 +78,13 @@ class SpectrumChannelView {
         fftSize,
       };
     }
-    const gainDb = 20 * Math.log10(Math.max(0.05, gain));
     applyBandMap(this.bandMap.map, spectrum, this.bands);
+    const gamma = clamp(1 - ((brightness - 1) * 0.75), 0.55, 1.35);
     for (let band = 0; band < this.bands.length; band += 1) {
-      this.bytes[band] = dbToByte(clamp(this.bands[band] + gainDb, -120, 0));
+      const sourceBand = this.reverseFrequency ? this.bands.length - 1 - band : band;
+      const normalized = clamp((this.bands[sourceBand] + 120) / 120, 0, 1);
+      const shapedDb = normalized > 0 ? normalized ** gamma * 120 - 120 : -120;
+      this.bytes[band] = dbToByte(shapedDb);
     }
     const interval = 1000 / ROW_RATE;
     if (now >= this.nextRowAt) {
@@ -158,10 +162,10 @@ export class AudioScopeWaterfall {
     this.rightCanvas = rightCanvas;
     this.look = makeLook();
     this.camera = new OrbitCamera(this.look);
-    this.left = new SpectrumChannelView(leftCanvas, this.camera, this.look);
+    this.left = new SpectrumChannelView(leftCanvas, this.camera, this.look, { reverseFrequency: true });
     this.rightLook = makeLook();
     this.right = new SpectrumChannelView(rightCanvas, this.camera, this.rightLook);
-    this.config = { style: 'surface', axis: 'semitone', gain: 1 };
+    this.config = { style: 'surface', axis: 'semitone', brightness: 1.25 };
     this.mode = 'stereo';
     this.rendererReady = false;
     this.ready = Promise.all([this.left.initialize(), this.right.initialize()]).then(() => {
@@ -182,7 +186,7 @@ export class AudioScopeWaterfall {
     if (nextMode === this.mode) return;
     this.mode = nextMode;
     this.rightCanvas.hidden = nextMode === 'mono';
-    this.leftCanvas.classList.toggle('is-mirrored', nextMode === 'stereo');
+    this.left.reverseFrequency = nextMode === 'stereo';
     this.leftCanvas.parentElement?.classList.toggle('is-stereo', nextMode === 'stereo');
     this.leftCanvas.parentElement?.classList.toggle('is-mono', nextMode === 'mono');
   }
@@ -196,10 +200,10 @@ export class AudioScopeWaterfall {
     if (!this.rendererReady) return;
     this.camera.update(1 / ROW_RATE);
     const fftSize = Math.max(2, (left?.length || right?.length || 512) * 2);
-    this.left.pushSpectrum(left, sampleRate, fftSize, now, this.config.gain);
+    this.left.pushSpectrum(left, sampleRate, fftSize, now, this.config.brightness);
     this.left.draw(now);
     if (this.mode === 'stereo') {
-      this.right.pushSpectrum(right, sampleRate, fftSize, now, this.config.gain);
+      this.right.pushSpectrum(right, sampleRate, fftSize, now, this.config.brightness);
       this.right.draw(now);
     }
   }

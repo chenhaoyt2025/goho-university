@@ -2650,7 +2650,6 @@ body[data-world-mode="big-system"] #worldLabels { display: none; }
 .audio-scope-waterfall-pair.is-mono { grid-template-columns: 1fr; }
 .audio-scope-waterfall-pair.is-single { grid-template-columns: 1fr; }
 .audio-scope-waterfall-pair.is-stereo { background: rgba(170, 194, 206, .2); }
-#audioScopeWaterfallCanvas.is-mirrored { transform: scaleX(-1); }
 .audio-scope-window {
   position: fixed;
   z-index: 40;

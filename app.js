@@ -100,10 +100,10 @@ const audioScopeChannels = document.querySelector('#audioScopeChannels');
 const audioScopeModeButtons = Array.from(document.querySelectorAll('[data-scope-mode]'));
 const audioScopeControlRows = Array.from(document.querySelectorAll('[data-scope-controls]'));
 const audioScopeTimebase = document.querySelector('#audioScopeTimebase');
+const audioScopeTimeZoom = document.querySelector('#audioScopeTimeZoom');
+const audioScopeTimeZoomValue = document.querySelector('#audioScopeTimeZoomValue');
 const audioScopeTrigger = document.querySelector('#audioScopeTrigger');
 const audioScopeTriggerValue = document.querySelector('#audioScopeTriggerValue');
-const audioScopeTraceGain = document.querySelector('#audioScopeTraceGain');
-const audioScopeTraceGainValue = document.querySelector('#audioScopeTraceGainValue');
 const audioScopeXScale = document.querySelector('#audioScopeXScale');
 const audioScopeXScaleValue = document.querySelector('#audioScopeXScaleValue');
 const audioScopeYScale = document.querySelector('#audioScopeYScale');
@@ -122,8 +122,10 @@ const audioScopeFft = document.querySelector('#audioScopeFft');
 const audioScopeFreqScale = document.querySelector('#audioScopeFreqScale');
 const audioScopeStyle = document.querySelector('#audioScopeStyle');
 const audioScopeView = document.querySelector('#audioScopeView');
-const audioScopeWaterfallGain = document.querySelector('#audioScopeWaterfallGain');
-const audioScopeWaterfallGainValue = document.querySelector('#audioScopeWaterfallGainValue');
+const audioScopeWaterfallBrightness = document.querySelector('#audioScopeWaterfallBrightness');
+const audioScopeWaterfallBrightnessValue = document.querySelector('#audioScopeWaterfallBrightnessValue');
+const audioScopeXytBrightness = document.querySelector('#audioScopeXytBrightness');
+const audioScopeXytBrightnessValue = document.querySelector('#audioScopeXytBrightnessValue');
 const deviceNotice = document.querySelector('#deviceNotice');
 const deviceNoticeText = document.querySelector('#deviceNoticeText');
 const deviceNoticeBrand = document.querySelector('#deviceNoticeBrand');
@@ -391,7 +393,6 @@ let audioScopeLastFrameTime = 0;
 let audioScopeDisplayGain = 1;
 let audioScopeMode = 'trace';
 let audioScopeInputMode = 'STEREO';
-let audioScopeTraceScale = 1;
 let audioScopeScaleX = 1;
 let audioScopeScaleY = 1;
 let audioScopeOffsetX = 0;
@@ -2958,8 +2959,8 @@ window.addEventListener('goho:ambient-mute-state', (event) => {
 });
 
 function configureAudioScopeAnalyzers(size) {
-  const fftSize = Number(size);
-  if (![512, 1024, 2048, 4096].includes(fftSize)) return;
+  const fftSize = audioScopeMode === 'trace' ? 8192 : Number(size);
+  if (![512, 1024, 2048, 4096, 8192].includes(fftSize)) return;
   for (const analyser of [audioScopeAnalyserLeft, audioScopeAnalyserRight, audioScopeAnalyserAux]) {
     if (analyser && analyser.fftSize !== fftSize) analyser.fftSize = fftSize;
   }
@@ -2980,7 +2981,7 @@ function audioScopeWaterfallConfig() {
   return {
     axis: audioScopeFreqScale.value,
     style: audioScopeStyle.value,
-    gain: Number(audioScopeWaterfallGain.value) / 100,
+    brightness: Number(audioScopeWaterfallBrightness.value) / 100,
     view: audioScopeView.value,
   };
 }
@@ -3002,19 +3003,21 @@ function configureAudioScopeXytControls() {
 }
 
 function audioScopeXytConfig() {
-  return Object.fromEntries(Object.entries(audioScopeXytControls).map(([key, control]) => [
+  const config = Object.fromEntries(Object.entries(audioScopeXytControls).map(([key, control]) => [
     key,
     control.type === 'checkbox' ? control.checked : key === 'auxChannel' ? (control.value === '' ? -1 : Number(control.value)) :
       ['depthSpread', 'curvature', 'centerX', 'centerY', 'rotation', 'symmetryCount'].includes(key)
         ? Number(control.value) : key === 'decayCurve' ? Number(control.value) / 100 :
           key === 'oscillatorRate' ? Number(control.value) / 10 : control.value,
   ]));
+  config.brightness = Number(audioScopeXytBrightness.value) / 100;
+  return config;
 }
 
 async function ensureAudioScopeXyt() {
   configureAudioScopeXytControls();
   if (!audioScopeXytLoad) {
-    audioScopeXytLoad = import('./audio-scope-xyt.js?v=0.18.46')
+    audioScopeXytLoad = import('./audio-scope-xyt.js?v=0.18.51')
       .then(({ AudioScopeXyt }) => {
         audioScopeXyt = new AudioScopeXyt(audioScopeXytCanvas);
         audioScopeXyt.setConfig(audioScopeXytConfig());
@@ -3031,7 +3034,7 @@ async function ensureAudioScopeXyt() {
 
 async function ensureAudioScopeWaterfall() {
   if (!audioScopeWaterfallLoad) {
-    audioScopeWaterfallLoad = import('./audio-scope-waterfall.js?v=0.18.45')
+    audioScopeWaterfallLoad = import('./audio-scope-waterfall.js?v=0.18.51')
       .then(({ AudioScopeWaterfall }) => {
         audioScopeWaterfall = new AudioScopeWaterfall(audioScopeWaterfallCanvas, audioScopeWaterfallRightCanvas);
         audioScopeWaterfall.setConfig(audioScopeWaterfallConfig());
@@ -3300,10 +3303,12 @@ function findAudioScopeTrigger(samples) {
 
 function drawTriggeredAudioTrace(samples, context, width, amplitude, trigger) {
   const count = samples.length;
+  const zoom = Math.max(0.5, Number(audioScopeTimeZoom.value) / 100);
+  const visibleSamples = Math.min(count, Math.max(2, Math.round(Number(audioScopeTimebase.value) / zoom)));
   context.beginPath();
   for (let point = 0; point < width; point += 1) {
-    const sampleIndex = (trigger + Math.floor((point / Math.max(width - 1, 1)) * (count - 1))) % count;
-    const sample = Math.max(-1, Math.min(1, samples[sampleIndex] * audioScopeDisplayGain * audioScopeTraceScale));
+    const sampleIndex = (trigger + Math.floor((point / Math.max(width - 1, 1)) * (visibleSamples - 1))) % count;
+    const sample = Math.max(-1, Math.min(1, samples[sampleIndex] * audioScopeDisplayGain));
     const y = -sample * amplitude;
     if (point === 0) context.moveTo(point, y);
     else context.lineTo(point, y);
@@ -3525,7 +3530,8 @@ function startAudioScopeVisualization() {
     if (sourceChanged) stopAudioScopeVisualization({ drawIdle: false });
 
     if (!audioScopeAnalyserLeft) {
-      const fftSize = Number(['waterfall', 'xyt'].includes(audioScopeMode) ? audioScopeFft.value : audioScopeTimebase.value);
+      const fftSize = audioScopeMode === 'trace' ? 8192 :
+        Number(['waterfall', 'xyt'].includes(audioScopeMode) ? audioScopeFft.value : audioScopeTimebase.value);
       audioScopeContext = source.context;
       audioScopeSourceKind = source.kind;
       audioScopeInputMode = source.label;
@@ -3885,13 +3891,12 @@ audioScopeTimebase.addEventListener('change', () => {
   configureAudioScopeAnalyzers(audioScopeTimebase.value);
   if (audioScopeMode === 'trace' && !audioScopeWindow.hidden && hasAudioScopeSource()) startAudioScopeVisualization();
 });
+audioScopeTimeZoom.addEventListener('input', () => {
+  audioScopeTimeZoomValue.textContent = `${audioScopeTimeZoom.value}%`;
+});
 audioScopeTrigger.addEventListener('input', () => {
   audioScopeTriggerLevel = Number(audioScopeTrigger.value) / 100;
   audioScopeTriggerValue.textContent = `${audioScopeTrigger.value}%`;
-});
-audioScopeTraceGain.addEventListener('input', () => {
-  audioScopeTraceGainValue.textContent = `${(Number(audioScopeTraceGain.value) / 100).toFixed(1)}×`;
-  audioScopeTraceScale = Number(audioScopeTraceGain.value) / 100;
 });
 audioScopeXScale.addEventListener('input', () => {
   audioScopeScaleX = Number(audioScopeXScale.value) / 100;
@@ -3924,13 +3929,17 @@ audioScopeDecay.addEventListener('input', () => {
 audioScopeFft.addEventListener('change', () => {
   if (['waterfall', 'xyt'].includes(audioScopeMode)) configureAudioScopeAnalyzers(audioScopeFft.value);
 });
-audioScopeWaterfallGain.addEventListener('input', () => {
-  audioScopeWaterfallGainValue.textContent = `${(Number(audioScopeWaterfallGain.value) / 100).toFixed(1)}×`;
+audioScopeWaterfallBrightness.addEventListener('input', () => {
+  audioScopeWaterfallBrightnessValue.textContent = `${audioScopeWaterfallBrightness.value}%`;
 });
-[audioScopeFreqScale, audioScopeStyle, audioScopeView, audioScopeWaterfallGain]
+[audioScopeFreqScale, audioScopeStyle, audioScopeView, audioScopeWaterfallBrightness]
   .forEach((control) => control.addEventListener('change', () => {
     if (audioScopeWaterfall) audioScopeWaterfall.setConfig(audioScopeWaterfallConfig());
   }));
+audioScopeXytBrightness.addEventListener('input', () => {
+  audioScopeXytBrightnessValue.textContent = `${audioScopeXytBrightness.value}%`;
+  audioScopeXyt?.setConfig(audioScopeXytConfig());
+});
 
 const audioScopeXytOutputs = {
   depthSpread: ['audioScopeSpreadValue', (value) => `${value}`],
