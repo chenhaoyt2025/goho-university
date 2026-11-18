@@ -2634,7 +2634,6 @@ body[data-world-mode="big-system"] #worldLabels { display: none; }
 .audio-scope-render-surface { position: relative; min-width: 0; min-height: 0; overflow: hidden; border: 1px solid rgba(121, 172, 201, .15); border-radius: 7px; background: #050b13; }
 #audioScopeCanvas,
 #audioScopeWaterfallCanvas,
-#audioScopeWaterfallRightCanvas,
 #audioScopeXytCanvas {
   display: block;
   width: 100%;
@@ -2644,12 +2643,10 @@ body[data-world-mode="big-system"] #worldLabels { display: none; }
 }
 #audioScopeCanvas[hidden],
 #audioScopeWaterfallCanvas[hidden],
-#audioScopeWaterfallRightCanvas[hidden],
 #audioScopeXytCanvas[hidden] { display: none; }
-.audio-scope-waterfall-pair { display: grid; min-width: 0; min-height: 0; grid-template-columns: 1fr 1fr; gap: 1px; }
+.audio-scope-waterfall-pair { display: grid; min-width: 0; min-height: 0; grid-template-columns: 1fr; gap: 0; }
 .audio-scope-waterfall-pair.is-mono { grid-template-columns: 1fr; }
 .audio-scope-waterfall-pair.is-single { grid-template-columns: 1fr; }
-.audio-scope-waterfall-pair.is-stereo { background: rgba(170, 194, 206, .2); }
 .audio-scope-window {
   position: fixed;
   z-index: 40;

@@ -93,7 +93,6 @@ const audioScopeWindowDragHandle = document.querySelector('#audioScopeWindowDrag
 const audioScopeResizeHandle = document.querySelector('#audioScopeResizeHandle');
 const audioScopeCanvas = document.querySelector('#audioScopeCanvas');
 const audioScopeWaterfallCanvas = document.querySelector('#audioScopeWaterfallCanvas');
-const audioScopeWaterfallRightCanvas = document.querySelector('#audioScopeWaterfallRightCanvas');
 const audioScopeXytCanvas = document.querySelector('#audioScopeXytCanvas');
 const audioScopeState = document.querySelector('#audioScopeState');
 const audioScopeChannels = document.querySelector('#audioScopeChannels');
@@ -3017,7 +3016,7 @@ function audioScopeXytConfig() {
 async function ensureAudioScopeXyt() {
   configureAudioScopeXytControls();
   if (!audioScopeXytLoad) {
-    audioScopeXytLoad = import('./audio-scope-xyt.js?v=0.18.51')
+    audioScopeXytLoad = import('./audio-scope-xyt.js?v=0.18.52')
       .then(({ AudioScopeXyt }) => {
         audioScopeXyt = new AudioScopeXyt(audioScopeXytCanvas);
         audioScopeXyt.setConfig(audioScopeXytConfig());
@@ -3034,9 +3033,9 @@ async function ensureAudioScopeXyt() {
 
 async function ensureAudioScopeWaterfall() {
   if (!audioScopeWaterfallLoad) {
-    audioScopeWaterfallLoad = import('./audio-scope-waterfall.js?v=0.18.51')
+    audioScopeWaterfallLoad = import('./audio-scope-waterfall.js?v=0.18.52')
       .then(({ AudioScopeWaterfall }) => {
-        audioScopeWaterfall = new AudioScopeWaterfall(audioScopeWaterfallCanvas, audioScopeWaterfallRightCanvas);
+        audioScopeWaterfall = new AudioScopeWaterfall(audioScopeWaterfallCanvas);
         audioScopeWaterfall.setConfig(audioScopeWaterfallConfig());
         return audioScopeWaterfall.ready;
       })
@@ -3051,7 +3050,6 @@ async function ensureAudioScopeWaterfall() {
 
 function updateAudioScopeChannelPresentation() {
   const mono = String(audioScopeInputMode).startsWith('MONO');
-  audioScopeWaterfallRightCanvas.hidden = audioScopeMode !== 'waterfall' || mono;
   const scopeSurface = audioScopeCanvas.parentElement;
   scopeSurface.classList.toggle('is-mono', audioScopeMode === 'waterfall' && mono);
   scopeSurface.classList.toggle('is-stereo', audioScopeMode === 'waterfall' && !mono);
