@@ -6,7 +6,6 @@ const PLAYER_RADIUS = 0.58;
 const TICK_MS = 1000 / 30;
 const SNAPSHOT_MS = 50;
 const RESUME_MS = 20_000;
-const skins = ["ginger", "charcoal", "cream", "calico"] as const;
 const allowedOrigins = new Set([
   "https://goho.party",
   "https://www.goho.party",
@@ -22,7 +21,7 @@ type Player = {
   id: string;
   token: string;
   nickname: string;
-  skin: typeof skins[number];
+  slot: number | null;
   status: "active" | "queued" | "reserved";
   x: number; z: number; y: number;
   vx: number; vz: number; vy: number;
@@ -151,7 +150,7 @@ export class CatClashRoom {
       type: "ready",
       playerId: player.id,
       nickname: player.nickname,
-      skin: player.skin,
+      slot: player.slot,
       status: player.status,
       queuePosition: player.status === "queued" ? this.queue.indexOf(player.id) + 1 : 0,
       playerLimit: MAX_PLAYERS
@@ -249,6 +248,7 @@ export class CatClashRoom {
         player.input = emptyInput();
       }
     }
+    this.assignRestoredSlots();
     await this.scheduleReservationAlarm();
     if (this.ctx.getWebSockets().length) this.startSimulation();
   }
@@ -256,10 +256,10 @@ export class CatClashRoom {
   private createPlayer(token: string): Player {
     const id = crypto.randomUUID();
     const nickname = `Cat-${String(++this.serial).padStart(3, "0")}`;
-    const activeCount = this.slotCount();
+    const slot = this.availableSlot();
     const player: Player = {
-      id, token, nickname, skin: skins[Math.floor(Math.random() * skins.length)],
-      status: activeCount < MAX_PLAYERS ? "active" : "queued",
+      id, token, nickname, slot,
+      status: slot === null ? "queued" : "active",
       x: 0, z: 0, y: 0, vx: 0, vz: 0, vy: 0, runDistance: 0,
       headingX: 0, headingZ: 1, input: emptyInput(), jumpQueued: false, grounded: true,
       knockouts: 0, falls: 0, hitBy: null, lastHitAt: 0, respawnAt: 0, invulnerableUntil: Date.now() + 2500,
@@ -269,6 +269,40 @@ export class CatClashRoom {
     if (player.status === "queued") this.queue.push(id);
     else this.spawn(player);
     return player;
+  }
+
+  private availableSlot() {
+    const occupied = new Set([...this.players.values()]
+      .filter((player) => player.status === "active" || player.status === "reserved")
+      .map((player) => player.slot)
+      .filter((slot): slot is number => Number.isInteger(slot) && slot! >= 0 && slot! < MAX_PLAYERS));
+    for (let slot = 0; slot < MAX_PLAYERS; slot++) if (!occupied.has(slot)) return slot;
+    return null;
+  }
+
+  private assignRestoredSlots() {
+    const occupied = new Set<number>();
+    const queued = new Set(this.queue);
+    for (const player of this.players.values()) {
+      if (player.status === "queued") {
+        player.slot = null;
+        continue;
+      }
+      if (Number.isInteger(player.slot) && player.slot! >= 0 && player.slot! < MAX_PLAYERS && !occupied.has(player.slot!)) {
+        occupied.add(player.slot!);
+        continue;
+      }
+      let slot = 0;
+      while (slot < MAX_PLAYERS && occupied.has(slot)) slot++;
+      if (slot === MAX_PLAYERS) {
+        player.slot = null;
+        player.status = "queued";
+        if (!queued.has(player.id)) { this.queue.push(player.id); queued.add(player.id); }
+      } else {
+        player.slot = slot;
+        occupied.add(slot);
+      }
+    }
   }
 
   private spawn(player: Player) {
@@ -328,6 +362,9 @@ export class CatClashRoom {
       const id = this.queue.shift()!;
       const player = this.players.get(id);
       if (!player || player.status !== "queued") continue;
+      const slot = this.availableSlot();
+      if (slot === null) { this.queue.unshift(id); break; }
+      player.slot = slot;
       player.status = "active";
       this.spawn(player);
     }
@@ -429,7 +466,7 @@ export class CatClashRoom {
       return attachment?.playerId;
     }));
     const players = [...this.players.values()].filter((player) => player.status !== "reserved").map((player) => ({
-      id: player.id, nickname: player.nickname, skin: player.skin, status: player.status,
+      id: player.id, nickname: player.nickname, slot: player.slot, status: player.status,
       x: player.x, z: player.z, y: player.y, vx: player.vx, vz: player.vz, vy: player.vy,
       grounded: player.grounded, runDistance: player.runDistance, knockouts: player.knockouts, falls: player.falls,
       invulnerable: Date.now() < player.invulnerableUntil, respawning: player.respawnAt > 0,

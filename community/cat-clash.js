@@ -1,11 +1,17 @@
 import * as THREE from "three";
 
-const palettes = {
-  ginger: { fur: 0xd57a32, light: 0xffc274, dark: 0x65371e },
-  charcoal: { fur: 0x58616e, light: 0x9ba9ba, dark: 0x1e2631 },
-  cream: { fur: 0xe9dcb9, light: 0xfff5d9, dark: 0x82775f },
-  calico: { fur: 0xf1e2c7, light: 0xfff0d8, dark: 0x2d2631 }
-};
+const playerPalettes = [
+  { fur: 0xff5964, light: 0xffb0a8, dark: 0x702d37 },
+  { fur: 0x43a6ff, light: 0x9bd4ff, dark: 0x1c4d78 },
+  { fur: 0xffcf45, light: 0xffe99a, dark: 0x82601b },
+  { fur: 0x42d69b, light: 0x9cf0c9, dark: 0x1c624a },
+  { fur: 0xb778ff, light: 0xd7b0ff, dark: 0x56347a },
+  { fur: 0xff8a3d, light: 0xffc08b, dark: 0x81421e },
+  { fur: 0x35d4e4, light: 0x9af3f7, dark: 0x17606a },
+  { fur: 0xff70b7, light: 0xffb5d9, dark: 0x783251 },
+  { fur: 0xa9d944, light: 0xd8f29b, dark: 0x536c24 },
+  { fur: 0xd3dce8, light: 0xffffff, dark: 0x606d7e }
+];
 
 const escapeHtml = (value = "") => String(value).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const LOCAL = ["localhost", "127.0.0.1"].includes(location.hostname);
@@ -119,7 +125,7 @@ export function mountCatClash(root, { onLeave } = {}) {
 
   const sphere = new THREE.SphereGeometry(1, 24, 16);
   function makeCat(player) {
-    const palette = palettes[player.skin] || palettes.ginger;
+    const palette = playerPalettes[player.slot] || playerPalettes[0];
     const group = new THREE.Group();
     const fur = new THREE.MeshStandardMaterial({ color: palette.fur, roughness: 0.85 });
     const accent = new THREE.MeshStandardMaterial({ color: palette.light, roughness: 0.9 });
@@ -174,14 +180,14 @@ export function mountCatClash(root, { onLeave } = {}) {
     shadow.rotation.x = -Math.PI / 2;
     shadow.position.y = -0.047;
     arena.add(shadow);
-    if (player.skin === "ginger") {
+    if (player.slot % 3 === 0) {
       for (const z of [-0.02, 0.2, 0.4]) {
         const stripe = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.025, 4, 20, Math.PI), dark);
         stripe.position.set(0, 0.55, z);
         stripe.rotation.y = Math.PI / 2;
         group.add(stripe);
       }
-    } else if (player.skin === "calico") {
+    } else if (player.slot % 3 === 1) {
       const patch = new THREE.Mesh(sphere, dark);
       patch.position.set(-0.23, 0.67, 0.12);
       patch.scale.set(0.15, 0.17, 0.25);
@@ -192,30 +198,29 @@ export function mountCatClash(root, { onLeave } = {}) {
       group.add(patch2);
     }
     const labelCanvas = document.createElement("canvas");
-    labelCanvas.width = 512; labelCanvas.height = 96;
+    labelCanvas.width = 128; labelCanvas.height = 128;
     const ctx = labelCanvas.getContext("2d");
-    ctx.fillStyle = "rgba(4, 8, 14, .72)";
-    roundRect(ctx, 5, 6, 502, 84, 26);
-    ctx.fill();
-    ctx.strokeStyle = "rgba(154, 221, 255, .5)"; ctx.lineWidth = 3;
-    roundRect(ctx, 5, 6, 502, 84, 26); ctx.stroke();
-    ctx.fillStyle = "#f2f7ff"; ctx.font = "700 38px ui-monospace, monospace"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    ctx.fillText(String(player.nickname).slice(0, 18), 256, 48);
+    const letter = String.fromCharCode(65 + player.slot);
+    const color = `#${palette.fur.toString(16).padStart(6, "0")}`;
+    ctx.font = "900 108px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.lineWidth = 8;
+    ctx.strokeStyle = "rgba(3, 8, 16, .86)";
+    ctx.strokeText(letter, 64, 66);
+    ctx.fillStyle = color;
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 13;
+    ctx.fillText(letter, 64, 66);
     const label = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(labelCanvas), transparent: true, depthTest: false }));
-    label.scale.set(2.1, 0.42, 1);
-    label.position.set(0, 1.8, 0);
+    label.scale.set(0.88, 0.88, 1);
+    label.position.set(0, 2.05, 0);
     group.add(label);
     arena.add(group);
     return { group, shadow, target: new THREE.Vector3(), yaw: 0, player, receivedAt: performance.now() };
   }
 
   function randomRange(a, b) { return a + Math.random() * (b - a); }
-  function roundRect(ctx, x, y, width, height, radius) {
-    ctx.beginPath(); ctx.moveTo(x + radius, y); ctx.arcTo(x + width, y, x + width, y + height, radius);
-    ctx.arcTo(x + width, y + height, x, y + height, radius); ctx.arcTo(x, y + height, x, y, radius);
-    ctx.arcTo(x, y, x + width, y, radius); ctx.closePath();
-  }
-
   function resize() {
     if (!renderer || !canvas.isConnected) return;
     const rect = canvas.getBoundingClientRect();
@@ -323,8 +328,9 @@ export function mountCatClash(root, { onLeave } = {}) {
   }
 
   function updateModels() {
-    const activeIds = new Set((latest.players || []).map((player) => player.id));
-    for (const player of latest.players || []) {
+    const activePlayers = (latest.players || []).filter((player) => player.status === "active");
+    const activeIds = new Set(activePlayers.map((player) => player.id));
+    for (const player of activePlayers) {
       let model = models.get(player.id);
       if (!model) { model = makeCat(player); models.set(player.id, model); }
       model.player = player;
