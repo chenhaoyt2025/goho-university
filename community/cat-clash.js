@@ -19,6 +19,7 @@ export function mountCatClash(root, { onLeave } = {}) {
         <span class="cat-clash-chip" id="catClashPlayers">PLAYERS <strong>0 / 10</strong></span>
         <span class="cat-clash-chip" id="catClashQueue">QUEUE <strong>—</strong></span>
         <span class="cat-clash-chip" id="catClashScore">KNOCKOUTS <strong>0</strong> · FALLS <strong>0</strong></span>
+        <span class="cat-clash-chip" id="catClashPing">PING —</span>
       </div></div>
       <div class="cat-clash-toast" id="catClashToast"></div>
       <div class="cat-clash-bottom">
@@ -37,6 +38,7 @@ export function mountCatClash(root, { onLeave } = {}) {
   const playersLabel = root.querySelector("#catClashPlayers");
   const queueLabel = root.querySelector("#catClashQueue");
   const scoreLabel = root.querySelector("#catClashScore");
+  const pingLabel = root.querySelector("#catClashPing");
   const held = { up: false, down: false, left: false, right: false };
   const models = new Map();
   let ownId = "";
@@ -50,6 +52,7 @@ export function mountCatClash(root, { onLeave } = {}) {
   let toastTimer = 0;
   let renderer;
   let resizeObserver;
+  let pingTimer;
 
   let token;
   try {
@@ -62,7 +65,7 @@ export function mountCatClash(root, { onLeave } = {}) {
   scene.background = null;
   scene.fog = null;
   const camera = new THREE.OrthographicCamera(-18, 18, 18, -18, 0.1, 120);
-  camera.position.set(23, 29, 24);
+  camera.position.set(0, 40, 48);
   camera.lookAt(0, 0, 0);
   try {
     renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: "high-performance" });
@@ -167,10 +170,10 @@ export function mountCatClash(root, { onLeave } = {}) {
     ]);
     const tail = new THREE.Mesh(new THREE.TubeGeometry(tailCurve, 12, 0.075, 7, false), fur);
     group.add(tail);
-    const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.66, 24), new THREE.MeshBasicMaterial({ color: 0x02060a, transparent: true, opacity: 0.3, depthWrite: false }));
+    const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.84, 32), new THREE.MeshBasicMaterial({ color: 0x02060a, transparent: true, opacity: 0.56, depthWrite: false }));
     shadow.rotation.x = -Math.PI / 2;
-    shadow.position.y = 0.015;
-    group.add(shadow);
+    shadow.position.y = -0.047;
+    arena.add(shadow);
     if (player.skin === "ginger") {
       for (const z of [-0.02, 0.2, 0.4]) {
         const stripe = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.025, 4, 20, Math.PI), dark);
@@ -203,7 +206,7 @@ export function mountCatClash(root, { onLeave } = {}) {
     label.position.set(0, 1.8, 0);
     group.add(label);
     arena.add(group);
-    return { group, target: new THREE.Vector3(), yaw: 0, player, baseY: 0 };
+    return { group, shadow, target: new THREE.Vector3(), yaw: 0, player, receivedAt: performance.now() };
   }
 
   function randomRange(a, b) { return a + Math.random() * (b - a); }
@@ -243,6 +246,11 @@ export function mountCatClash(root, { onLeave } = {}) {
     if (!socket || socket.readyState !== WebSocket.OPEN) return;
     socket.send(JSON.stringify({ type: "input", input: held, jump }));
   }
+  function predictJump() {
+    const model = models.get(ownId);
+    if (model?.player.grounded && !model.player.invulnerable) model.jumpPredictionAt = performance.now();
+    sendInput(true);
+  }
   function getSocketUrl() {
     const params = new URLSearchParams(location.search);
     const api = params.get("api") || (LOCAL ? `${location.protocol}//${location.hostname}:8787` : "https://goho-party-api.noisehoho.workers.dev");
@@ -276,6 +284,9 @@ export function mountCatClash(root, { onLeave } = {}) {
         latest = data;
         updateStateUI();
         updateModels();
+      } else if (data.type === "pong" && pingLabel) {
+        const rtt = Math.max(0, Math.round(performance.now() - Number(data.clientTime || 0)));
+        pingLabel.textContent = `PING ${rtt} MS`;
       } else if (data.type === "error") {
         showToast(data.message || "Connection error");
       }
@@ -289,6 +300,10 @@ export function mountCatClash(root, { onLeave } = {}) {
     });
     current.addEventListener("error", () => { setStatus("RECONNECTING"); });
   }
+
+  pingTimer = window.setInterval(() => {
+    if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: "ping", clientTime: performance.now() }));
+  }, 2000);
 
   function updateStateUI() {
     playersLabel.innerHTML = `PLAYERS <strong>${latest.activeCount || 0} / ${latest.playerLimit || 10}</strong>`;
@@ -314,9 +329,22 @@ export function mountCatClash(root, { onLeave } = {}) {
       if (!model) { model = makeCat(player); models.set(player.id, model); }
       model.player = player;
       model.target.set(player.x, Math.max(-2, player.y), player.z);
+      model.receivedAt = performance.now();
     }
     for (const [id, model] of models) {
-      if (!activeIds.has(id)) { arena.remove(model.group); models.delete(id); }
+      if (!activeIds.has(id)) {
+        arena.remove(model.group, model.shadow);
+        model.group.traverse((item) => {
+          if (item instanceof THREE.Mesh || item instanceof THREE.Sprite) {
+            item.geometry?.dispose?.();
+            const materials = Array.isArray(item.material) ? item.material : [item.material];
+            materials.forEach((material) => { material.map?.dispose?.(); material.dispose?.(); });
+          }
+        });
+        model.shadow.geometry.dispose();
+        model.shadow.material.dispose();
+        models.delete(id);
+      }
     }
   }
 
@@ -330,7 +358,7 @@ export function mountCatClash(root, { onLeave } = {}) {
       event.preventDefault();
     } else if (event.code === "Space") {
       event.preventDefault();
-      if (!event.repeat) sendInput(true);
+      if (!event.repeat) predictJump();
     }
   }
   function keyUp(event) {
@@ -355,7 +383,7 @@ export function mountCatClash(root, { onLeave } = {}) {
     button.addEventListener("pointercancel", release);
     button.addEventListener("pointerleave", (event) => { if (event.buttons) release(event); });
   });
-  root.querySelector("[data-jump]")?.addEventListener("pointerdown", (event) => { event.preventDefault(); sendInput(true); });
+  root.querySelector("[data-jump]")?.addEventListener("pointerdown", (event) => { event.preventDefault(); predictJump(); });
   root.querySelector('[data-cat-action="leave"]')?.addEventListener("click", () => {
     intentionalLeave = true;
     clearTimeout(reconnectTimer);
@@ -366,16 +394,55 @@ export function mountCatClash(root, { onLeave } = {}) {
   let lastRenderedAt = 0;
   function renderFrame(time) {
     raf = requestAnimationFrame(renderFrame);
-    if (time - lastRenderedAt < 1000 / 45) return;
+    const dt = lastRenderedAt ? Math.min(0.05, Math.max(0.001, (time - lastRenderedAt) / 1000)) : 1 / 60;
     lastRenderedAt = time;
     const seconds = time * 0.001;
     edge.material.emissiveIntensity = 0.65 + Math.sin(seconds * 1.2) * 0.22;
     for (const [id, model] of models) {
       const player = model.player;
-      model.group.position.lerp(model.target, 0.23);
-      const speed = Math.hypot(player.vx || 0, player.vz || 0);
-      if (speed > 0.1) model.yaw = Math.atan2(-player.vx, -player.vz);
-      model.group.rotation.y += (model.yaw - model.group.rotation.y) * 0.18;
+      const age = Math.min(0.12, Math.max(0, (time - model.receivedAt) / 1000));
+      let velocityX = player.vx || 0;
+      let velocityZ = player.vz || 0;
+      let targetX = player.x + velocityX * age;
+      let targetZ = player.z + velocityZ * age;
+      if (id === ownId) {
+        let inputX = Number(held.right) - Number(held.left);
+        let inputZ = Number(held.down) - Number(held.up);
+        const inputLength = Math.hypot(inputX, inputZ);
+        if (inputLength > 0) {
+          inputX /= inputLength;
+          inputZ /= inputLength;
+          const acceleration = 5 + 10 * Math.max(0, Math.min(1, (player.runDistance || 0) / 26));
+          const ax = inputX * acceleration;
+          const az = inputZ * acceleration;
+          targetX += 0.5 * ax * age * age;
+          targetZ += 0.5 * az * age * age;
+          velocityX += ax * age;
+          velocityZ += az * age;
+        } else {
+          const damping = Math.exp(-2.7 * age);
+          targetX = player.x + velocityX * (1 - damping) / 2.7;
+          targetZ = player.z + velocityZ * (1 - damping) / 2.7;
+          velocityX *= damping;
+          velocityZ *= damping;
+        }
+      }
+      let predictedY = player.grounded ? player.y : Math.max(0, player.y + (player.vy || 0) * age - 9.5 * age * age);
+      if (id === ownId && player.grounded && model.jumpPredictionAt) {
+        const jumpAge = (time - model.jumpPredictionAt) / 1000;
+        const localJumpY = 11.5 * jumpAge - 9.5 * jumpAge * jumpAge;
+        if (localJumpY > 0) predictedY = Math.max(predictedY, localJumpY);
+        else if (jumpAge > 1.3) model.jumpPredictionAt = 0;
+      }
+      model.target.set(targetX, Math.max(-2, predictedY), targetZ);
+      model.group.position.lerp(model.target, 1 - Math.exp(-24 * dt));
+      const speed = Math.hypot(velocityX, velocityZ);
+      if (speed > 0.1) model.yaw = Math.atan2(-velocityX, -velocityZ);
+      model.group.rotation.y += (model.yaw - model.group.rotation.y) * (1 - Math.exp(-18 * dt));
+      model.shadow.position.set(model.group.position.x, -0.047, model.group.position.z);
+      const jumpHeight = Math.max(0, model.group.position.y);
+      model.shadow.material.opacity = Math.max(0.18, 0.56 - jumpHeight * 0.12);
+      model.shadow.scale.setScalar(1 + jumpHeight * 0.12);
       const shield = player.invulnerable ? (0.88 + Math.sin(seconds * 13) * 0.08) : 1;
       model.group.scale.setScalar(id === ownId ? shield : 1);
       const body = model.group.children[0];
@@ -391,12 +458,16 @@ export function mountCatClash(root, { onLeave } = {}) {
     cancelAnimationFrame(raf);
     clearTimeout(reconnectTimer);
     clearTimeout(toastTimer);
+    clearInterval(pingTimer);
     window.removeEventListener("keydown", keyDown);
     window.removeEventListener("keyup", keyUp);
     window.removeEventListener("blur", clearHeld);
     resizeObserver?.disconnect();
     try { socket?.send(JSON.stringify({ type: "leave" })); socket?.close(1000, "page changed"); } catch { /* already closed */ }
     for (const model of models.values()) {
+      arena.remove(model.shadow);
+      model.shadow.geometry.dispose();
+      model.shadow.material.dispose();
       model.group.traverse((item) => {
         if (item instanceof THREE.Mesh || item instanceof THREE.Sprite) {
           item.geometry?.dispose?.();

@@ -4,7 +4,7 @@ const MAX_PLAYERS = 10;
 const PLATFORM_RADIUS = 32;
 const PLAYER_RADIUS = 0.58;
 const TICK_MS = 1000 / 30;
-const SNAPSHOT_MS = 100;
+const SNAPSHOT_MS = 50;
 const RESUME_MS = 20_000;
 const skins = ["ginger", "charcoal", "cream", "calico"] as const;
 const allowedOrigins = new Set([
@@ -169,7 +169,11 @@ export class CatClashRoom {
     try {
       const raw = typeof message === "string" ? message : new TextDecoder().decode(message);
       if (raw.length > 512) return this.sendError(socket, "Input message too large.");
-      const data = JSON.parse(raw) as { type?: string; input?: Partial<InputState>; jump?: unknown };
+      const data = JSON.parse(raw) as { type?: string; input?: Partial<InputState>; jump?: unknown; clientTime?: number };
+      if (data.type === "ping") {
+        this.send(socket, { type: "pong", clientTime: data.clientTime });
+        return;
+      }
       if (data.type === "leave") {
         this.removePlayer(player.id);
         try { socket.close(1000, "left game"); } catch { /* already closed */ }
@@ -365,7 +369,7 @@ export class CatClashRoom {
       if (player.respawnAt) continue;
 
       if (player.jumpQueued && player.grounded && now >= player.invulnerableUntil) {
-        player.vy = 8.4;
+        player.vy = 11.5;
         player.grounded = false;
       }
       player.jumpQueued = false;
@@ -427,7 +431,7 @@ export class CatClashRoom {
     const players = [...this.players.values()].filter((player) => player.status !== "reserved").map((player) => ({
       id: player.id, nickname: player.nickname, skin: player.skin, status: player.status,
       x: player.x, z: player.z, y: player.y, vx: player.vx, vz: player.vz, vy: player.vy,
-      grounded: player.grounded, knockouts: player.knockouts, falls: player.falls,
+      grounded: player.grounded, runDistance: player.runDistance, knockouts: player.knockouts, falls: player.falls,
       invulnerable: Date.now() < player.invulnerableUntil, respawning: player.respawnAt > 0,
       connected: connectedIds.has(player.id)
     }));

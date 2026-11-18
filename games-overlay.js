@@ -18,6 +18,7 @@ function closeGame() {
   dualWorld.hidden = true;
   overlay.hidden = true;
   document.body.classList.remove("game-overlay-open");
+  window.dispatchEvent(new CustomEvent("goho:game-overlay", { detail: { open: false } }));
   if (status) status.textContent = "DISCONNECTED";
   lastFocus?.focus?.();
 }
@@ -29,6 +30,7 @@ async function openGame(key, trigger) {
   lastFocus = trigger;
   overlay.hidden = false;
   document.body.classList.add("game-overlay-open");
+  window.dispatchEvent(new CustomEvent("goho:game-overlay", { detail: { open: true } }));
   catMount.hidden = true;
   dualWorld.hidden = true;
 
@@ -37,7 +39,7 @@ async function openGame(key, trigger) {
     status.textContent = "CONNECTING";
     catMount.hidden = false;
     try {
-      const { mountCatClash } = await import("./community/cat-clash.js?v=2");
+      const { mountCatClash } = await import("./community/cat-clash.js?v=3");
       if (overlay.hidden || requestId !== openRequest) return;
       cleanupCat = mountCatClash(catMount, { onLeave: closeGame });
     } catch (error) {

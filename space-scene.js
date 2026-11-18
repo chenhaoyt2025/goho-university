@@ -2295,7 +2295,20 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
   window.addEventListener('resize', resize, { passive: true });
 
   const clock = new THREE.Clock();
+  let gameOverlayOpen = document.body.classList.contains('game-overlay-open');
+  let animationQueued = false;
+  function scheduleAnimate() {
+    if (animationQueued || gameOverlayOpen || document.visibilityState === 'hidden') return;
+    animationQueued = true;
+    requestAnimationFrame(animate);
+  }
+  window.addEventListener('goho:game-overlay', (event) => {
+    gameOverlayOpen = Boolean(event.detail?.open);
+    scheduleAnimate();
+  });
   function animate() {
+    animationQueued = false;
+    if (gameOverlayOpen || document.visibilityState === 'hidden') return;
     const dt = Math.min(.045, Math.max(.001, clock.getDelta()));
     accumulated += dt;
     if (document.visibilityState === 'hidden') return;
@@ -2360,14 +2373,14 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     updateWorldLabels();
     composer.render(dt);
     renderMiniMap();
-    requestAnimationFrame(animate);
+    scheduleAnimate();
   }
   resize();
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
       clock.start();
-      requestAnimationFrame(animate);
+      scheduleAnimate();
     }
   });
-  requestAnimationFrame(animate);
+  scheduleAnimate();
 }
