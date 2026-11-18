@@ -515,6 +515,8 @@ const USB_MIDI_VERSION_CC = Object.freeze({
   nameByte: 111,
 });
 const USB_MIDI_VERSION_CHANNEL_STATUS = 0xBF;
+const GOHO_MIDI_VERSION_CACHE_KEY = 'goho-midi-version-cache-v2';
+const GOHO_MIDI_VERSION_CACHE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 let deviceNoticeTimer;
 let deviceNoticeHideTimer;
 let deviceNoticeTypingTimer;
@@ -986,7 +988,73 @@ function midiPortVersionKey(port) {
   return `${port?.type || 'port'}:${port?.id || port?.name || 'unknown'}`;
 }
 
-function applyGohoMidiVersionRecord(record, sourceKey) {
+function gohoMidiCacheIdentity(port) {
+  if (!port) return '';
+  try {
+    const info = port.getInfo?.() || {};
+    const vendorId = Number.isInteger(info.usbVendorId) ? info.usbVendorId : '';
+    const productId = Number.isInteger(info.usbProductId) ? info.usbProductId : '';
+    const manufacturer = String(info.manufacturer || port.manufacturer || '').trim().toLowerCase();
+    const name = String(info.name || port.name || '').trim().toLowerCase();
+    return [vendorId, productId, manufacturer, name].join('|');
+  } catch {
+    return '';
+  }
+}
+
+function readGohoMidiVersionCache(identity) {
+  if (!identity) return undefined;
+  try {
+    const cache = JSON.parse(localStorage.getItem(GOHO_MIDI_VERSION_CACHE_KEY) || '{}');
+    const record = cache[identity];
+    if (!record || !Number.isFinite(record.savedAt)
+      || Date.now() - record.savedAt > GOHO_MIDI_VERSION_CACHE_MAX_AGE_MS) return undefined;
+    return record;
+  } catch {
+    return undefined;
+  }
+}
+
+function writeGohoMidiVersionCache(port, values) {
+  const identity = gohoMidiCacheIdentity(port);
+  if (!identity) return;
+  try {
+    const cache = JSON.parse(localStorage.getItem(GOHO_MIDI_VERSION_CACHE_KEY) || '{}');
+    cache[identity] = { ...cache[identity], ...values, savedAt: Date.now() };
+    const keys = Object.keys(cache);
+    if (keys.length > 20) {
+      keys.sort((a, b) => (cache[b]?.savedAt || 0) - (cache[a]?.savedAt || 0));
+      for (const key of keys.slice(20)) delete cache[key];
+    }
+    localStorage.setItem(GOHO_MIDI_VERSION_CACHE_KEY, JSON.stringify(cache));
+  } catch {
+    // Live MIDI reports remain authoritative when browser storage is unavailable.
+  }
+}
+
+function restoreGohoMidiVersionCache(port) {
+  const cached = readGohoMidiVersionCache(gohoMidiCacheIdentity(port));
+  if (!cached) return;
+  const sourceKey = midiPortVersionKey(port);
+  let changed = false;
+  if ((!midiBootloaderSourceKey || midiBootloaderSourceKey === sourceKey)
+    && cached.bootloaderVersion && cached.bootloaderName) {
+    midiReportedBootloaderName = cached.bootloaderName;
+    midiReportedBootloaderVersion = cached.bootloaderVersion;
+    midiBootloaderSourceKey = sourceKey;
+    changed = true;
+  }
+  if ((!midiFirmwareSourceKey || midiFirmwareSourceKey === sourceKey)
+    && cached.firmwareVersion && cached.firmwareName) {
+    midiReportedFirmwareName = cached.firmwareName;
+    midiReportedFirmwareVersion = cached.firmwareVersion;
+    midiFirmwareSourceKey = sourceKey;
+    changed = true;
+  }
+  if (changed) updateFirmwareStatusRows();
+}
+
+function applyGohoMidiVersionRecord(record, sourceKey, port) {
   const version = `${record.major}.${record.minor}.${record.patch}`;
   if (record.type === 1) {
     const identity = GOHO_BOOTLOADER_IDS[record.bootloaderId];
@@ -1003,6 +1071,9 @@ function applyGohoMidiVersionRecord(record, sourceKey) {
   } else {
     return;
   }
+  writeGohoMidiVersionCache(port, record.type === 1
+    ? { bootloaderName: midiReportedBootloaderName, bootloaderVersion: midiReportedBootloaderVersion }
+    : { firmwareName: midiReportedFirmwareName, firmwareVersion: midiReportedFirmwareVersion });
   updateFirmwareStatusRows();
 }
 
@@ -1016,7 +1087,7 @@ function finishGohoMidiVersionRecord(input, state) {
     || record.nameBytes.length !== record.nameLength
     || record.nameBytes.some((byte) => byte < 0x20 || byte > 0x7E)) return;
   const name = String.fromCharCode(...record.nameBytes);
-  applyGohoMidiVersionRecord({ ...record, name }, midiPortVersionKey(input));
+  applyGohoMidiVersionRecord({ ...record, name }, midiPortVersionKey(input), input);
 }
 
 function handleGohoMidiVersionMessage(input, event) {
@@ -1057,6 +1128,7 @@ async function queryGohoMidiVersions(midiAccess) {
   const inputs = [...midiAccess.inputs.values()].filter((port) => port.state === 'connected' && isGohoUsbMidiPort(port));
   if (!inputs.length) return;
   await Promise.all(inputs.map(attachGohoMidiVersionInput));
+  inputs.forEach(restoreGohoMidiVersionCache);
   const outputs = [...midiAccess.outputs.values()].filter((port) => port.state === 'connected' && isGohoUsbMidiPort(port));
   for (const output of outputs) {
     const key = midiPortVersionKey(output);
@@ -1146,6 +1218,10 @@ async function watchPreviouslyGrantedMidiAccess() {
     watchMidiDeviceConnections(await navigator.requestMIDIAccess({ sysex: false }), true);
   } catch { /* Do not request MIDI permission on page load. */ }
 }
+
+window.addEventListener('pageshow', (event) => {
+  if (event.persisted) void watchPreviouslyGrantedMidiAccess();
+});
 
 function scanConnectedMediaDeviceChanges(notifyChanges, reportInitialGoho = false) {
   mediaDeviceScan = mediaDeviceScan.then(async () => {

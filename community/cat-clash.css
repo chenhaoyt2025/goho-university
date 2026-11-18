@@ -2,8 +2,8 @@
 .cat-clash-heading { display: flex; justify-content: space-between; align-items: end; gap: 18px; }
 .cat-clash-heading h1 { margin: 0; }
 .cat-clash-heading p:not(.community-kicker) { margin: 5px 0 0; color: #aab5c6; }
-.cat-clash-status, .cat-clash-chip { border: 1px solid rgba(140, 212, 255, .24); border-radius: 999px; padding: 7px 11px; color: #bfeeff; background: rgba(7, 13, 25, .72); font: 700 11px/1.2 "DM Mono", ui-monospace, monospace; letter-spacing: .08em; white-space: nowrap; }
-.cat-clash-arena { position: relative; min-height: 420px; height: min(68vh, 720px); overflow: hidden; border: 1px solid rgba(132, 208, 255, .27); border-radius: 18px; background: radial-gradient(ellipse at 50% 30%, #182338, #070b14 68%); box-shadow: inset 0 0 50px rgba(82, 145, 211, .09), 0 18px 50px rgba(0, 0, 0, .22); }
+.cat-clash-status, .cat-clash-chip { border: 1px solid rgba(140, 212, 255, .4); border-radius: 999px; padding: 7px 11px; color: #bfeeff; background: rgba(7, 13, 25, .72); font: 700 11px/1.2 ui-monospace, 'SF Mono', Menlo, Monaco, Consolas, monospace; letter-spacing: .08em; white-space: nowrap; }
+.cat-clash-arena { position: relative; min-height: 420px; height: min(68vh, 720px); overflow: hidden; border: 1px solid rgba(132, 208, 255, .42); border-radius: 18px; background: radial-gradient(ellipse at 50% 30%, #182338, #070b14 68%); box-shadow: inset 0 0 50px rgba(82, 145, 211, .09), 0 18px 50px rgba(0, 0, 0, .22); }
 .cat-clash-canvas { display: block; width: 100%; height: 100%; outline: none; touch-action: none; }
 .cat-clash-topline { position: absolute; inset: 12px 14px auto; display: flex; justify-content: space-between; align-items: start; gap: 10px; pointer-events: none; }
 .cat-clash-metrics { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -29,4 +29,16 @@
   .cat-clash-touch { display: grid; }
   .cat-clash-actions { position: absolute; right: 0; top: -42px; }
   .cat-clash-actions .community-button { min-height: 32px; padding: 6px 9px; font-size: 10px; }
+}
+
+@media (min-resolution: 1.5dppx) {
+  .cat-clash-status,
+  .cat-clash-chip,
+  .cat-clash-arena { border-width: .75px; }
+}
+
+@media (min-resolution: 2dppx) {
+  .cat-clash-status,
+  .cat-clash-chip,
+  .cat-clash-arena { border-width: .5px; }
 }

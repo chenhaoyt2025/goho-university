@@ -1,18 +1,16 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Space+Grotesk:wght@400;500;600;700&display=swap');
-
 :root {
   color-scheme: dark;
   --c-bg: #050711;
   --c-card: rgba(12, 19, 37, .88);
-  --c-line: rgba(142, 196, 255, .23);
+  --c-line: rgba(130, 197, 255, .4);
   --c-blue: #82d8ff;
   --c-green: #9affcc;
   --c-orange: #ffbd82;
   --c-red: #ff8c9a;
   --c-text: #eff6ff;
   --c-muted: #9caec2;
-  --c-mono: 'DM Mono', ui-monospace, SFMono-Regular, monospace;
-  --c-sans: 'Space Grotesk', Inter, system-ui, sans-serif;
+  --c-mono: ui-monospace, 'SF Mono', Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
+  --c-sans: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Helvetica Neue', sans-serif;
 }
 
 * { box-sizing: border-box; }
@@ -85,7 +83,7 @@ body.community-body { margin: 0; min-width: 320px; min-height: 100vh; color: var
 .community-message time { margin-left: 8px; color: #66778a; font: 9px var(--c-mono); }
 .community-message-head { display: inline-flex; align-items: center; gap: 5px; }
 .community-member-list { display: grid; align-content: start; gap: 6px; max-height: 52vh; overflow: auto; }
-.community-member { padding: 7px 9px; border: 1px solid rgba(142,196,255,.12); border-radius: 7px; color: var(--c-muted); font-size: 12px; }
+.community-member { padding: 7px 9px; border: 1px solid rgba(130,197,255,.34); border-radius: 7px; color: var(--c-muted); font-size: 12px; }
 .community-member > span { display: inline-flex; align-items: center; gap: 7px; }
 .community-member .community-actions { margin-top: 6px; }
 .community-member .community-button { min-height: 28px; padding: 4px 7px; font-size: 11px; }
@@ -93,10 +91,10 @@ body.community-body { margin: 0; min-width: 320px; min-height: 100vh; color: var
 .community-chat-form .community-input { flex: 1; }
 .community-arena { display: block; width: 100%; height: min(66vh,650px); min-height: 360px; border: 1px solid var(--c-line); border-radius: 12px; background: radial-gradient(ellipse, #0b1930, #030711 75%); touch-action: none; }
 .community-arena-help { color: var(--c-muted); font-size: 12px; }
-.community-video-placeholder { min-height: 280px; display: grid; place-content: center; text-align: center; gap: 9px; border: 1px dashed rgba(142,196,255,.28); border-radius: 12px; color: var(--c-muted); background: rgba(0,0,0,.22); }
+.community-video-placeholder { min-height: 280px; display: grid; place-content: center; text-align: center; gap: 9px; border: 1px dashed rgba(130,197,255,.4); border-radius: 12px; color: var(--c-muted); background: rgba(0,0,0,.22); }
 .community-video-placeholder strong { color: var(--c-orange); font: 12px var(--c-mono); }
 .community-metric-grid { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 9px; }
-.community-metric { padding: 12px; border: 1px solid rgba(142,196,255,.16); border-radius: 9px; color: var(--c-muted); font: 10px var(--c-mono); }
+.community-metric { padding: 12px; border: 1px solid rgba(130,197,255,.34); border-radius: 9px; color: var(--c-muted); font: 10px var(--c-mono); }
 .community-metric strong { display: block; margin-top: 5px; color: var(--c-blue); font-size: 18px; }
 .community-empty { padding: 22px; border: 1px dashed var(--c-line); border-radius: 10px; color: var(--c-muted); text-align: center; }
 .community-muted { color: var(--c-muted); }
@@ -123,4 +121,32 @@ body.community-body { margin: 0; min-width: 320px; min-height: 100vh; color: var
   .community-member-list { grid-template-columns: repeat(2,minmax(0,1fr)); max-height: 150px; }
   .community-arena { min-height: 320px; height: 55vh; }
   .community-metric-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+
+@media (min-resolution: 1.5dppx) {
+  .community-card,
+  .community-stat,
+  .community-panel,
+  .community-chat,
+  .community-arena,
+  .community-video-placeholder,
+  .community-button,
+  .community-input,
+  .community-select,
+  .community-textarea,
+  .community-search { border-width: .75px; }
+}
+
+@media (min-resolution: 2dppx) {
+  .community-card,
+  .community-stat,
+  .community-panel,
+  .community-chat,
+  .community-arena,
+  .community-video-placeholder,
+  .community-button,
+  .community-input,
+  .community-select,
+  .community-textarea,
+  .community-search { border-width: .5px; }
 }

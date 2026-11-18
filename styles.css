@@ -1,24 +1,24 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Share+Tech+Mono&family=Space+Grotesk:wght@400;500;600;700&display=swap');
-
 :root {
   --bg: #050711;
   --text: #eef1ff;
   --muted: #9da4c4;
   --faint: #69708e;
-  --line: rgba(196, 207, 255, .18);
+  --line: rgba(130, 198, 255, .4);
+  --frame-line: rgba(144, 210, 255, .52);
+  --frame-line-soft: rgba(130, 198, 255, .38);
   --glass: rgba(11, 15, 36, .52);
   --glass-strong: rgba(14, 19, 48, .78);
   --cyan: #77e7ff;
   --violet: #a88bff;
   --pink: #fb8dca;
   --lime: #c5ff76;
-  --mono: 'DM Mono', 'SFMono-Regular', Consolas, monospace;
-  --sans: 'Space Grotesk', Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --mono: ui-monospace, 'SF Mono', Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
+  --sans: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Helvetica Neue', sans-serif;
 }
 
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
-body { margin: 0; min-width: 320px; background: var(--bg); color: var(--text); font-family: var(--sans); user-select: none; -webkit-user-select: none; }
+body { margin: 0; min-width: 320px; background: var(--bg); color: var(--text); font-family: var(--sans); -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; user-select: none; -webkit-user-select: none; }
 body input, body textarea, body select { user-select: text; -webkit-user-select: text; }
 button, label, select, a, canvas, .space-app, .topbar, .universe, .world-labels { user-select: none; -webkit-user-select: none; }
 body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select: none !important; }
@@ -35,7 +35,7 @@ button, select, input { color: inherit; }
 #spaceCanvas.is-dragging { cursor: grabbing; }
 .star-wash { z-index: 2; background: radial-gradient(ellipse at 20% 45%, rgba(100, 83, 255, .06), transparent 35%), radial-gradient(ellipse at 80% 20%, rgba(73, 201, 255, .05), transparent 32%); mix-blend-mode: screen; }
 .world-labels { position: fixed; inset: 0; z-index: 3; pointer-events: none; overflow: hidden; user-select: none; }
-.world-label { position: absolute; padding: 5px 8px 5px 15px; border-left: 1px solid var(--world-color, var(--cyan)); color: var(--world-color, var(--cyan)); font: 10px var(--mono); letter-spacing: .12em; text-shadow: 0 0 12px currentColor; white-space: nowrap; transform: translate3d(-50%, -50%, 0); }
+.world-label { position: absolute; padding: 5px 8px 5px 15px; border-left: 1px solid var(--world-color, var(--cyan)); color: var(--world-color, var(--cyan)); font: 10px var(--mono); letter-spacing: .12em; text-shadow: 0 1px 2px rgba(0, 0, 0, .95), 0 0 4px rgba(0, 0, 0, .85); white-space: nowrap; transform: translate3d(-50%, -50%, 0); }
 .world-label::before { position: absolute; content: ''; left: -4px; top: 50%; width: 7px; height: 7px; border: 1px solid var(--world-color, var(--cyan)); border-radius: 50%; background: #070917; transform: translateY(-50%); box-shadow: 0 0 12px var(--world-color, var(--cyan)); }
 .space-app.no-webgl #spaceCanvas { display: none; }
 
@@ -1150,16 +1150,16 @@ body {
 .world-label {
   min-height: 20px;
   padding: 4px 9px 4px 13px;
-  border: 1px solid color-mix(in srgb, var(--world-color, var(--cyan)) 40%, transparent);
+  border: 1px solid color-mix(in srgb, var(--world-color, var(--cyan)) 52%, transparent);
   border-left: 2px solid var(--world-color, var(--cyan));
   border-radius: 2px 8px 8px 2px;
   background: linear-gradient(90deg, rgba(4, 9, 19, .78), rgba(5, 11, 22, .24));
   box-shadow: 0 0 18px color-mix(in srgb, var(--world-color, var(--cyan)) 12%, transparent), inset 0 1px rgba(255,255,255,.08);
-  backdrop-filter: blur(5px);
+  backdrop-filter: blur(2px);
   color: #e8f6ff;
   font-size: 9px;
   letter-spacing: .14em;
-  text-shadow: 0 0 12px var(--world-color, var(--cyan));
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .95), 0 0 4px rgba(0, 0, 0, .85);
 }
 .world-label::before { left: -4px; width: 6px; height: 6px; background: var(--world-color, var(--cyan)); }
 .world-label::after { position: absolute; top: 50%; right: calc(100% + 5px); width: 14px; height: 1px; content: ''; background: var(--world-color, var(--cyan)); opacity: .55; transform: translateY(-50%); }
@@ -1819,7 +1819,7 @@ body {
 .device-notice-goho { font-family: var(--mono); font-size: 1em; letter-spacing: .08em; }
 .device-notice-copy {
   color: inherit;
-  font-family: 'Share Tech Mono', 'SFMono-Regular', Consolas, monospace;
+  font-family: var(--mono);
   font-size: 14px;
   line-height: 1.15;
   letter-spacing: .02em;
@@ -2004,7 +2004,7 @@ body.admin-mode #bootloaderVersionMenu .firmware-version-option.is-admin-only:ho
   max-width: 100%;
   overflow: hidden;
   color: rgba(190, 211, 221, .76);
-  font-family: 'Share Tech Mono', 'SFMono-Regular', Consolas, monospace;
+  font-family: var(--mono);
   font-size: 7px;
   line-height: 1.3;
   letter-spacing: .02em;
@@ -2138,7 +2138,7 @@ body.admin-mode #bootloaderVersionMenu .firmware-version-option.is-admin-only:ho
   max-width: min(70vw, 620px);
   overflow: hidden;
   color: rgba(190, 211, 221, .88);
-  font-family: 'Share Tech Mono', 'SFMono-Regular', Consolas, monospace;
+  font-family: var(--mono);
   font-size: 10px;
   line-height: 1.22;
   letter-spacing: .02em;
@@ -2788,4 +2788,59 @@ body.game-overlay-open { overflow: hidden; }
   .audio-scope-toolbar button { min-height: 25px; }
   .audio-scope-setting-row { flex-wrap: wrap; }
   .audio-scope-setting-row > label { flex: 1 1 68px; }
+}
+
+/* Keep interface frames hairline-thin while shifting their neutral tint toward blue. */
+.space-app :is(.world-panel, .command-rail, .mini-map-frame, .scene-audio-control, .live-chat, .audio-scope-window, .audio-scope-launch, .game-overlay) {
+  border-color: var(--frame-line-soft);
+}
+.topbar { border-bottom-color: var(--frame-line-soft); }
+.live-chat-compose { border-top-color: var(--frame-line-soft); }
+.live-chat-compose input,
+.live-chat-compose button,
+.live-chat-resize-handle,
+.audio-scope-close { border-color: var(--frame-line-soft); }
+
+@media (min-width: 701px) {
+  .brand small,
+  .status-pill,
+  .command-rail .card-status,
+  .command-rail .catalog-status,
+  .command-rail .button,
+  .command-rail .audio-actions select,
+  .command-rail .esp-wifi-row select,
+  .command-rail .esp-wifi-row input,
+  .command-rail .audio-channel-summary,
+  .command-rail .audio-command-label,
+  .command-rail .audio-wheel-group label,
+  .command-rail .audio-reverb,
+  .command-rail .audio-volume,
+  .control-system .audio-command-label,
+  .control-system .audio-mode-button,
+  .control-system .link-console p,
+  .control-system .ble-midi-actions .button,
+  .control-system .link-tempo,
+  .control-system .esp-wifi-config .esp-wifi-row input,
+  .live-chat-status,
+  .live-chat-message-head { font-size: 9px; }
+  .command-rail .panel-signal,
+  .command-rail .disk-drop-zone small,
+  .control-system .link-status-grid small,
+  .mini-map-heading,
+  .mini-map-footer,
+  .audio-scope-window-title small { font-size: 8px; }
+  .world-label { font-size: 10px; }
+  .world-label.is-selected { font-size: 11px; }
+}
+
+@media (min-resolution: 1.5dppx) {
+  .space-app :is(.world-panel, .mini-map-frame, .scene-audio-control, .live-chat, .audio-scope-window, .audio-scope-launch, .game-overlay) {
+    border-width: .75px;
+  }
+}
+
+@media (min-resolution: 2dppx) {
+  .space-app :is(.world-panel, .mini-map-frame, .scene-audio-control, .live-chat, .audio-scope-window, .audio-scope-launch, .game-overlay) {
+    border-width: .5px;
+  }
 }
