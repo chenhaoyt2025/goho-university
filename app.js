@@ -258,13 +258,8 @@ tabButtons.forEach((button) => {
 activateTab('usb');
 controlSystem?.setAttribute('data-expanded', 'false');
 
-document.addEventListener('pointerdown', (event) => {
-  if (controlSystem?.dataset.expanded !== 'true') return;
-  const target = event.target;
-  const insideFirmwareMenu = target instanceof Node && firmwareCascadeMenu.contains(target);
-  if (!(target instanceof Node) || (!controlSystem.contains(target) && !insideFirmwareMenu)) {
-    controlSystem.dataset.expanded = 'false';
-  }
+window.addEventListener('goho:cosmic-background-click', () => {
+  if (controlSystem?.dataset.expanded === 'true') controlSystem.dataset.expanded = 'false';
 });
 
 const DFU = {
@@ -385,6 +380,8 @@ let audioScopeSilentGain;
 let audioScopeContext;
 let audioScopeSourceKind;
 let ambientAudioScopeSource;
+let usbAudioSelected = Boolean(audioInputSelect.value);
+window.gohoAudioPriorityState = { usbSelected: usbAudioSelected };
 let audioScopeDataLeft;
 let audioScopeDataRight;
 let audioScopeDataAux;
@@ -2918,9 +2915,21 @@ function getAudioContextConstructor() {
   return window.AudioContext || window.webkitAudioContext;
 }
 
+function setUsbAudioSelected(selected) {
+  const next = Boolean(selected);
+  if (usbAudioSelected === next) return;
+  usbAudioSelected = next;
+  window.gohoAudioPriorityState = { usbSelected: next };
+  window.dispatchEvent(new CustomEvent('goho:usb-audio-priority', { detail: window.gohoAudioPriorityState }));
+  if (!audioScopeWindow.hidden) startAudioScopeVisualization();
+}
+
 function getPreferredAudioScopeSource() {
-  if (audioStream && audioContext && audioMerger && audioContext.state !== 'closed') {
-    return { kind: 'usb', context: audioContext, label: audioScopeInputMode };
+  if (usbAudioSelected) {
+    if (audioStream && audioContext && audioMerger && audioContext.state !== 'closed') {
+      return { kind: 'usb', context: audioContext, label: audioScopeInputMode };
+    }
+    return null;
   }
   if (ambientAudioScopeSource?.context && ambientAudioScopeSource.context.state !== 'closed') {
     return { ...ambientAudioScopeSource, kind: 'ambient', label: 'SPACE AUDIO' };
@@ -3113,14 +3122,18 @@ function saveAudioScopeWindow() {
 
 function openAudioScopeWindow() {
   audioScopeWindow.hidden = false;
+  window.gohoAmbientScopeRequested = true;
+  window.dispatchEvent(new Event('goho:ambient-scope-request'));
   audioScopeLaunch.setAttribute('aria-expanded', 'true');
   requestAnimationFrame(startAudioScopeVisualization);
 }
 
 function closeAudioScopeWindow() {
   audioScopeWindow.hidden = true;
+  window.gohoAmbientScopeRequested = false;
   audioScopeLaunch.setAttribute('aria-expanded', 'false');
   stopAudioScopeVisualization();
+  window.dispatchEvent(new Event('goho:ambient-scope-close'));
 }
 
 function clampAudioScopeWindow() {
@@ -3695,6 +3708,7 @@ function queueAudioReverbCommand(immediate = false) {
 }
 
 async function scanAudioInputs() {
+  const previousDeviceId = audioInputSelect.value;
   if (!navigator.mediaDevices?.getUserMedia) {
     setAudioStatus(browserMessage('Web Audio / getUserMedia'));
     return;
@@ -3714,21 +3728,26 @@ async function scanAudioInputs() {
     audioOutputDevices = await enumerateAudioOutputs();
     audioChannelInfo.clear();
     renderAudioOutputDevices();
-    audioInputSelect.replaceChildren();
+    audioInputSelect.replaceChildren(new Option('OFF', ''));
     audioInputDevices.forEach((device, index) => {
       audioInputSelect.append(new Option(audioDeviceLabel(device, index), device.deviceId));
     });
+    const previousStillAvailable = audioInputDevices.some((device) => device.deviceId === previousDeviceId);
+    audioInputSelect.value = previousStillAvailable ? previousDeviceId : '';
+    setUsbAudioSelected(Boolean(audioInputSelect.value));
     if (!audioInputDevices.length) {
-      audioInputSelect.append(new Option('没有检测到音频输入', ''));
       setAudioStatus('没有检测到 USB Audio 输入，请确认模块已经被系统识别');
-    } else {
-      setAudioStatus(`检测到 ${audioInputDevices.length} 个音频输入 · 请选择模块后检测通道`);
+    } else if (audioInputSelect.value) {
+      setAudioStatus(`检测到 ${audioInputDevices.length} 个音频输入 · 正在检测所选模块通道`);
       void probeAudioInput(audioInputSelect.value);
+    } else {
+      setAudioStatus(`检测到 ${audioInputDevices.length} 个音频输入 · 选择模块后检测通道`);
     }
   } catch (error) {
     audioInputDevices = [];
     audioChannelInfo.clear();
-    audioInputSelect.replaceChildren(new Option('请先授权并扫描设备', ''));
+    audioInputSelect.replaceChildren(new Option('OFF', ''));
+    setUsbAudioSelected(false);
     const reason = error.name === 'NotAllowedError'
       ? '浏览器或 macOS 没有允许音频输入权限'
       : error.name === 'NotFoundError'
@@ -3835,10 +3854,12 @@ async function startUsbAudioMonitor() {
 async function applyAudioRouting() {
   const token = ++audioRoutingToken;
   if (!audioMonoChannelSelect.value && !audioStereoChannelSelect.value) {
+    setUsbAudioSelected(false);
     if (audioStream) await stopUsbAudioMonitor();
     setAudioStatus('选择 MONO 或 STEREO 通道后自动监听');
     return;
   }
+  setUsbAudioSelected(Boolean(audioInputSelect.value));
   if (audioStream) await stopUsbAudioMonitor();
   if (token !== audioRoutingToken) return;
   await startUsbAudioMonitor();
@@ -3960,9 +3981,13 @@ audioMuteButton.addEventListener('click', () => {
   updateAudioMuteButton();
 });
 audioInputSelect.addEventListener('change', () => {
+  setUsbAudioSelected(Boolean(audioInputSelect.value));
+  audioMonoChannelSelect.value = '';
+  audioStereoChannelSelect.value = '';
   audioChannelInfo.delete(audioInputSelect.value);
   updateAudioChannelOptions();
-  void probeAudioInput(audioInputSelect.value);
+  if (audioInputSelect.value) void probeAudioInput(audioInputSelect.value);
+  else setAudioStatus('选择 USB Audio 输入，或保持 OFF 使用背景声音');
 });
 [audioMonoChannelSelect, audioStereoChannelSelect].forEach((select) => {
   select.addEventListener('change', () => {
@@ -5102,7 +5127,7 @@ if ('serial' in navigator) {
 }
 
 
-import('./space-scene.js?v=0.17.8').then(({ initSpaceScene }) => {
+import('./space-scene.js?v=0.17.9').then(({ initSpaceScene }) => {
   initSpaceScene({ worldTabs, activateTab });
 }).catch((error) => {
   console.error('3D scene failed to start:', error);

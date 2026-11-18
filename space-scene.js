@@ -1431,7 +1431,7 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
   let ambientScopeSource;
   let ambientScopeMonitorConnected = false;
   let audioEnabled = false;
-  let ambientStopToken = 0;
+  let usbAudioPriority = Boolean(window.gohoAudioPriorityState?.usbSelected);
   const soundButton = document.querySelector('#sceneSoundToggle');
   const soundVolumeSlider = document.querySelector('#sceneSoundVolume');
   const soundVolumeValue = document.querySelector('#sceneSoundVolumeValue');
@@ -1909,8 +1909,18 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     graph.feedbackGains.forEach((gain, index) => setAmbientAudioParam(gain.gain, feedback * [1, .88, .76][index], smoothing));
   }
 
+  function ambientOutputGain() {
+    return audioEnabled && !usbAudioPriority ? .96 * ambientGainBoost * soundLevel : 0;
+  }
+
+  function applyAmbientOutputGain(timeConstant = .02) {
+    if (!audioContext || !audioMaster) return;
+    const now = audioContext.currentTime;
+    audioMaster.gain.cancelScheduledValues(now);
+    audioMaster.gain.setTargetAtTime(ambientOutputGain(), now, timeConstant);
+  }
+
   function startAmbient() {
-    ambientStopToken += 1;
     if (!audioContext) {
       const AudioContextClass = window.AudioContext || window.webkitAudioContext;
       if (!AudioContextClass) return false;
@@ -1946,13 +1956,11 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
         right: scopeRight,
         setMonitoring(active) {
           if (active === ambientScopeMonitorConnected) return;
-          if (active) compressor.connect(scopeSplitter);
-          else compressor.disconnect(scopeSplitter);
+          if (active) panner.connect(scopeSplitter);
+          else panner.disconnect(scopeSplitter);
           ambientScopeMonitorConnected = active;
         },
       };
-      window.dispatchEvent(new CustomEvent('goho:ambient-scope-source', { detail: ambientScopeSource }));
-
       const padFilter = audioContext.createBiquadFilter();
       const modeCutoff = { galaxy: 390, cinematic: 300, microbiology: 480, quantum: 610, matrix: 320, wildlife: 520, desk: 430, synth: 560, toybox: 630, workshop: 370, prehistoric: 340 }[worldMode] || 390;
       padFilter.type = 'lowpass'; padFilter.frequency.value = modeCutoff; padFilter.Q.value = .45;
@@ -2009,33 +2017,30 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
       ambientAudioGraph = { modeCutoff, padFilter, padGain, dryGain, wetGain, panner, voices, lfo, lfoGain, swell, swellGain, tension, tensionGain, delays, feedbackGains };
       ambientNodes.push(lfo, lfoGain, swell, swellGain, tension, tensionGain, padFilter, padGain, dryGain, wetGain, panner, compressor);
       applyAmbientPatchParameters(.01);
+      window.dispatchEvent(new CustomEvent('goho:ambient-scope-source', { detail: ambientScopeSource }));
     }
     audioContext.resume();
-    const now = audioContext.currentTime;
-    audioMaster.gain.cancelScheduledValues(now);
-    audioMaster.gain.setTargetAtTime(.96 * ambientGainBoost * soundLevel, now, .65);
+    applyAmbientOutputGain(.06);
     return true;
   }
 
-  function stopAmbient() {
-    if (!audioContext || !audioMaster) return;
-    const stopToken = ++ambientStopToken;
-    const context = audioContext;
-    const now = context.currentTime;
-    audioMaster.gain.cancelScheduledValues(now);
-    audioMaster.gain.setTargetAtTime(0, now, .22);
-    window.setTimeout(() => {
-      if (audioEnabled || stopToken !== ambientStopToken || context !== audioContext) return;
-      ambientNodes.forEach((node) => { if (node.stop) { try { node.stop(); } catch { /* already stopped */ } } });
-      if (ambientScopeSource?.context === context) {
-        ambientScopeMonitorConnected = false;
-        ambientScopeSource = undefined;
-        window.dispatchEvent(new CustomEvent('goho:ambient-scope-source', { detail: { active: false } }));
-      }
-      context.close().catch(() => {});
-      audioContext = undefined; audioMaster = undefined; ambientAudioGraph = undefined; ambientNodes = [];
-    }, 900);
+  function ensureAmbientScopeSource() {
+    if (usbAudioPriority) return;
+    if (!ambientScopeSource || ambientScopeSource.context.state === 'closed') startAmbient();
+    else audioContext?.resume();
   }
+
+  window.addEventListener('goho:usb-audio-priority', (event) => {
+    usbAudioPriority = Boolean(event.detail?.usbSelected);
+    applyAmbientOutputGain(.008);
+    if (usbAudioPriority || (!audioEnabled && !window.gohoAmbientScopeRequested)) audioContext?.suspend();
+    else ensureAmbientScopeSource();
+  });
+  window.addEventListener('goho:ambient-scope-request', ensureAmbientScopeSource);
+  window.addEventListener('goho:ambient-scope-close', () => {
+    if (!audioEnabled) audioContext?.suspend();
+  });
+  if (window.gohoAmbientScopeRequested) ensureAmbientScopeSource();
 
   function setSoundEnabled(enabled) {
     audioEnabled = enabled;
@@ -2045,6 +2050,11 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     soundButton?.setAttribute('aria-label', enabled ? 'Turn space sound off' : 'Turn space sound on');
     soundButton?.setAttribute('title', enabled ? 'Space sound: on' : 'Space sound: off');
     if (enabled) {
+      if (usbAudioPriority) {
+        applyAmbientOutputGain(.008);
+        audioContext?.suspend();
+        return;
+      }
       if (!startAmbient()) {
         audioEnabled = false;
         soundButton?.classList.remove('is-on');
@@ -2054,17 +2064,17 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
         soundButton?.setAttribute('title', 'Space sound: off');
         return;
       }
-    } else stopAmbient();
+    } else {
+      applyAmbientOutputGain(.008);
+      if (usbAudioPriority || !window.gohoAmbientScopeRequested) audioContext?.suspend();
+    }
   }
   soundButton?.addEventListener('click', () => setSoundEnabled(!audioEnabled));
   soundVolumeSlider?.addEventListener('input', () => {
     soundLevel = Number(soundVolumeSlider.value) / 100;
     if (soundVolumeValue) soundVolumeValue.textContent = soundVolumeSlider.value;
     soundVolumeSlider.style.setProperty('--sound-level', `${soundLevel * 100}%`);
-    if (!audioContext || !audioMaster) return;
-    const now = audioContext.currentTime;
-    audioMaster.gain.cancelScheduledValues(now);
-    audioMaster.gain.setTargetAtTime(audioEnabled ? .96 * ambientGainBoost * soundLevel : 0, now, .12);
+    applyAmbientOutputGain(.12);
   });
 
   function resize() {
@@ -2266,7 +2276,10 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     const data = pick(event.clientX, event.clientY);
     if (data && focused && data.key === focused.key) return;
     if (data) focusObject(data);
-    else focusObject(null);
+    else {
+      focusObject(null);
+      window.dispatchEvent(new Event('goho:cosmic-background-click'));
+    }
   });
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && focused) focusObject(null);
