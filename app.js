@@ -382,6 +382,9 @@ let audioScopeFrequencyLeft;
 let audioScopeFrequencyRight;
 let audioScopeXYPoints;
 let audioScopeSilentGain;
+let audioScopeContext;
+let audioScopeSourceKind;
+let ambientAudioScopeSource;
 let audioScopeDataLeft;
 let audioScopeDataRight;
 let audioScopeDataAux;
@@ -2915,6 +2918,25 @@ function getAudioContextConstructor() {
   return window.AudioContext || window.webkitAudioContext;
 }
 
+function getPreferredAudioScopeSource() {
+  if (audioStream && audioContext && audioMerger && audioContext.state !== 'closed') {
+    return { kind: 'usb', context: audioContext, label: audioScopeInputMode };
+  }
+  if (ambientAudioScopeSource?.context && ambientAudioScopeSource.context.state !== 'closed') {
+    return { ...ambientAudioScopeSource, kind: 'ambient', label: 'SPACE AUDIO' };
+  }
+  return null;
+}
+
+function hasAudioScopeSource() {
+  return Boolean(getPreferredAudioScopeSource());
+}
+
+window.addEventListener('goho:ambient-scope-source', (event) => {
+  ambientAudioScopeSource = event.detail?.active ? event.detail : undefined;
+  if (!audioStream && !audioScopeWindow.hidden) startAudioScopeVisualization();
+});
+
 function configureAudioScopeAnalyzers(size) {
   const fftSize = Number(size);
   if (![512, 1024, 2048, 4096].includes(fftSize)) return;
@@ -3004,6 +3026,14 @@ async function ensureAudioScopeWaterfall() {
   return audioScopeWaterfallLoad;
 }
 
+function updateAudioScopeChannelPresentation() {
+  const mono = String(audioScopeInputMode).startsWith('MONO');
+  audioScopeWaterfallRightCanvas.hidden = audioScopeMode !== 'waterfall' || mono;
+  const scopeSurface = audioScopeCanvas.parentElement;
+  scopeSurface.classList.toggle('is-mono', audioScopeMode === 'waterfall' && mono);
+  scopeSurface.classList.toggle('is-stereo', audioScopeMode === 'waterfall' && !mono);
+}
+
 function showAudioScopeMode(mode) {
   audioScopeMode = mode;
   audioScopeWindow.dataset.scopeMode = mode;
@@ -3015,22 +3045,20 @@ function showAudioScopeMode(mode) {
   audioScopeControlRows.forEach((row) => { row.hidden = row.dataset.scopeControls !== mode; });
   audioScopeCanvas.hidden = !['trace', 'xy'].includes(mode);
   audioScopeWaterfallCanvas.hidden = mode !== 'waterfall';
-  audioScopeWaterfallRightCanvas.hidden = mode !== 'waterfall' || String(audioScopeInputMode).startsWith('MONO');
   audioScopeXytCanvas.hidden = mode !== 'xyt';
   const scopeSurface = audioScopeCanvas.parentElement;
   scopeSurface.classList.toggle('is-single', mode !== 'waterfall');
-  scopeSurface.classList.toggle('is-mono', mode === 'waterfall' && String(audioScopeInputMode).startsWith('MONO'));
-  scopeSurface.classList.toggle('is-stereo', mode === 'waterfall' && !String(audioScopeInputMode).startsWith('MONO'));
+  updateAudioScopeChannelPresentation();
   audioScopeClear = true;
-  if (audioStream && audioScopeWindow.hidden === false) {
+  if (hasAudioScopeSource() && audioScopeWindow.hidden === false) {
     configureAudioScopeAnalyzers(['waterfall', 'xyt'].includes(mode) ? audioScopeFft.value : audioScopeTimebase.value);
     startAudioScopeVisualization();
   } else if (mode === 'waterfall') {
-    audioScopeState.textContent = audioStream ? 'SCOPE PAUSED' : 'WAITING FOR INPUT';
+    audioScopeState.textContent = hasAudioScopeSource() ? 'SCOPE PAUSED' : 'WAITING FOR INPUT';
     ensureAudioScopeWaterfall().then((renderer) => renderer.render(null, null, 48000, performance.now(), audioScopeInputMode))
       .catch(() => { audioScopeState.textContent = 'WATERFALL UNAVAILABLE'; });
   } else if (mode === 'xyt') {
-    audioScopeState.textContent = audioStream ? 'SCOPE PAUSED' : 'WAITING FOR INPUT';
+    audioScopeState.textContent = hasAudioScopeSource() ? 'SCOPE PAUSED' : 'WAITING FOR INPUT';
     ensureAudioScopeXyt().catch(() => { audioScopeState.textContent = 'XYT UNAVAILABLE'; });
   } else if (!audioScopeWindow.hidden) {
     drawAudioScopeIdle();
@@ -3086,10 +3114,7 @@ function saveAudioScopeWindow() {
 function openAudioScopeWindow() {
   audioScopeWindow.hidden = false;
   audioScopeLaunch.setAttribute('aria-expanded', 'true');
-  requestAnimationFrame(() => {
-    if (audioStream) startAudioScopeVisualization();
-    else drawAudioScopeIdle();
-  });
+  requestAnimationFrame(startAudioScopeVisualization);
 }
 
 function closeAudioScopeWindow() {
@@ -3264,7 +3289,7 @@ function drawTriggeredAudioTrace(samples, context, width, amplitude, trigger) {
 
 function drawAudioScopeFrame(time) {
   audioScopeFrame = requestAnimationFrame(drawAudioScopeFrame);
-  if (audioScopeWindow.hidden || !audioStream || !audioScopeAnalyserLeft || !audioScopeAnalyserRight) return;
+  if (audioScopeWindow.hidden || !audioScopeContext || audioScopeContext.state === 'closed' || !audioScopeAnalyserLeft || !audioScopeAnalyserRight) return;
   const frameInterval = ['waterfall', 'xyt'].includes(audioScopeMode) ? 1000 / 60 : 1000 / 30;
   if (time - audioScopeLastFrameTime < frameInterval) return;
   audioScopeLastFrameTime = time;
@@ -3289,7 +3314,7 @@ function drawAudioScopeFrame(time) {
     audioScopeAnalyserRight.getFloatFrequencyData(audioScopeFrequencyRight);
     ensureAudioScopeWaterfall().then((renderer) => {
       renderer.setConfig(audioScopeWaterfallConfig());
-      renderer.render(audioScopeFrequencyLeft, audioScopeFrequencyRight, audioContext.sampleRate, time, audioScopeInputMode);
+      renderer.render(audioScopeFrequencyLeft, audioScopeFrequencyRight, audioScopeContext.sampleRate, time, audioScopeInputMode);
     }).catch((error) => {
       audioScopeWaterfallFailed = true;
       audioScopeState.textContent = 'WATERFALL UNAVAILABLE';
@@ -3425,20 +3450,25 @@ function drawAudioScopeFrame(time) {
   context.fillText('R → Y', 7, 16);
 }
 
-function stopAudioScopeVisualization() {
+function stopAudioScopeVisualization({ drawIdle = true } = {}) {
   if (audioScopeFrame !== undefined) cancelAnimationFrame(audioScopeFrame);
   audioScopeFrame = undefined;
   audioScopeLastFrameTime = 0;
-  audioScopeSplitter?.disconnect();
-  audioScopeAnalyserLeft?.disconnect();
-  audioScopeAnalyserRight?.disconnect();
-  audioScopeAnalyserAux?.disconnect();
+  if (audioScopeSourceKind === 'ambient') ambientAudioScopeSource?.setMonitoring?.(false);
+  if (audioScopeSourceKind === 'usb') {
+    audioScopeSplitter?.disconnect();
+    audioScopeAnalyserLeft?.disconnect();
+    audioScopeAnalyserRight?.disconnect();
+    audioScopeAnalyserAux?.disconnect();
+  }
   audioScopeSilentGain?.disconnect();
   audioScopeSplitter = undefined;
   audioScopeAnalyserLeft = undefined;
   audioScopeAnalyserRight = undefined;
   audioScopeAnalyserAux = undefined;
   audioScopeSilentGain = undefined;
+  audioScopeContext = undefined;
+  audioScopeSourceKind = undefined;
   audioScopeDataLeft = undefined;
   audioScopeDataRight = undefined;
   audioScopeDataAux = undefined;
@@ -3446,42 +3476,76 @@ function stopAudioScopeVisualization() {
   audioScopeFrequencyRight = undefined;
   audioScopeXYPoints = undefined;
   audioScopeClear = true;
-  audioScopeState.textContent = audioStream ? 'SCOPE PAUSED' : 'WAITING FOR INPUT';
-  if (!audioScopeWindow.hidden) drawAudioScopeIdle(audioStream ? 'SCOPE PAUSED' : 'WAITING FOR INPUT');
+  const source = getPreferredAudioScopeSource();
+  const state = source ? `SCOPE PAUSED · ${source.label}` : 'WAITING FOR INPUT';
+  audioScopeState.textContent = state;
+  if (drawIdle && !audioScopeWindow.hidden) drawAudioScopeIdle(state);
 }
 
 function startAudioScopeVisualization() {
-  if (audioScopeWindow.hidden || !audioStream || !audioContext || !audioMerger) {
+  if (audioScopeWindow.hidden) return;
+  const source = getPreferredAudioScopeSource();
+  if (!source) {
+    stopAudioScopeVisualization({ drawIdle: false });
     audioScopeState.textContent = 'WAITING FOR INPUT';
     drawAudioScopeIdle();
     return;
   }
   try {
+    const sourceChanged = audioScopeSourceKind && (
+      audioScopeSourceKind !== source.kind
+      || audioScopeContext !== source.context
+      || (source.kind === 'ambient' && (audioScopeAnalyserLeft !== source.left || audioScopeAnalyserRight !== source.right))
+    );
+    if (sourceChanged) stopAudioScopeVisualization({ drawIdle: false });
+
     if (!audioScopeAnalyserLeft) {
-      audioScopeSplitter = audioContext.createChannelSplitter(2);
-      audioScopeAnalyserLeft = audioContext.createAnalyser();
-      audioScopeAnalyserRight = audioContext.createAnalyser();
-      audioScopeSilentGain = audioContext.createGain();
       const fftSize = Number(['waterfall', 'xyt'].includes(audioScopeMode) ? audioScopeFft.value : audioScopeTimebase.value);
-      audioScopeAnalyserLeft.fftSize = fftSize;
-      audioScopeAnalyserRight.fftSize = fftSize;
-      audioScopeAnalyserLeft.smoothingTimeConstant = 0;
-      audioScopeAnalyserRight.smoothingTimeConstant = 0;
-      audioScopeSilentGain.gain.value = 0;
+      audioScopeContext = source.context;
+      audioScopeSourceKind = source.kind;
+      audioScopeInputMode = source.label;
+      audioScopeChannels.textContent = audioScopeInputMode;
+      if (source.kind === 'ambient') {
+        audioScopeAnalyserLeft = source.left;
+        audioScopeAnalyserRight = source.right;
+        audioScopeAnalyserLeft.fftSize = fftSize;
+        audioScopeAnalyserRight.fftSize = fftSize;
+        audioScopeAnalyserLeft.smoothingTimeConstant = 0;
+        audioScopeAnalyserRight.smoothingTimeConstant = 0;
+      } else {
+        audioScopeSplitter = source.context.createChannelSplitter(2);
+        audioScopeAnalyserLeft = source.context.createAnalyser();
+        audioScopeAnalyserRight = source.context.createAnalyser();
+        audioScopeSilentGain = source.context.createGain();
+        audioScopeAnalyserLeft.fftSize = fftSize;
+        audioScopeAnalyserRight.fftSize = fftSize;
+        audioScopeAnalyserLeft.smoothingTimeConstant = 0;
+        audioScopeAnalyserRight.smoothingTimeConstant = 0;
+        audioScopeSilentGain.gain.value = 0;
+      }
       audioScopeDataLeft = new Float32Array(audioScopeAnalyserLeft.fftSize);
       audioScopeDataRight = new Float32Array(audioScopeAnalyserRight.fftSize);
       audioScopeFrequencyLeft = new Float32Array(audioScopeAnalyserLeft.frequencyBinCount);
       audioScopeFrequencyRight = new Float32Array(audioScopeAnalyserRight.frequencyBinCount);
-      audioMerger.connect(audioScopeSplitter);
-      audioScopeSplitter.connect(audioScopeAnalyserLeft, 0);
-      audioScopeSplitter.connect(audioScopeAnalyserRight, 1);
-      audioScopeAnalyserLeft.connect(audioScopeSilentGain);
-      audioScopeAnalyserRight.connect(audioScopeSilentGain);
-      audioScopeSilentGain.connect(audioContext.destination);
+      if (source.kind === 'usb') {
+        audioMerger.connect(audioScopeSplitter);
+        audioScopeSplitter.connect(audioScopeAnalyserLeft, 0);
+        audioScopeSplitter.connect(audioScopeAnalyserRight, 1);
+        audioScopeAnalyserLeft.connect(audioScopeSilentGain);
+        audioScopeAnalyserRight.connect(audioScopeSilentGain);
+        audioScopeSilentGain.connect(source.context.destination);
+      }
+    } else {
+      audioScopeContext = source.context;
+      audioScopeSourceKind = source.kind;
+      audioScopeInputMode = source.label;
+      audioScopeChannels.textContent = audioScopeInputMode;
     }
+    updateAudioScopeChannelPresentation();
+    if (source.kind === 'ambient') source.setMonitoring?.(true);
     const auxChannel = audioScopeXytControls.auxChannel.value === '' ? -1 : Number(audioScopeXytControls.auxChannel.value);
-    if (auxChannel >= 0 && audioSplitter && !audioScopeAnalyserAux) {
-      audioScopeAnalyserAux = audioContext.createAnalyser();
+    if (source.kind === 'usb' && auxChannel >= 0 && audioSplitter && !audioScopeAnalyserAux) {
+      audioScopeAnalyserAux = source.context.createAnalyser();
       audioScopeAnalyserAux.fftSize = audioScopeAnalyserLeft.fftSize;
       audioScopeAnalyserAux.smoothingTimeConstant = 0;
       audioScopeDataAux = new Float32Array(audioScopeAnalyserAux.fftSize);
@@ -3698,6 +3762,7 @@ async function stopUsbAudioMonitor() {
   updateAudioControls();
   setAudioStatus(`监听已停止 · 输出 ${selectedAudioOutputLabel()} 2ch`);
   updateFirmwareStatusRows();
+  if (!audioScopeWindow.hidden) startAudioScopeVisualization();
 }
 
 async function startUsbAudioMonitor() {
@@ -3785,7 +3850,7 @@ audioScopeModeButtons.forEach((button) => {
 });
 audioScopeTimebase.addEventListener('change', () => {
   configureAudioScopeAnalyzers(audioScopeTimebase.value);
-  if (audioScopeMode === 'trace' && !audioScopeWindow.hidden && audioStream) startAudioScopeVisualization();
+  if (audioScopeMode === 'trace' && !audioScopeWindow.hidden && hasAudioScopeSource()) startAudioScopeVisualization();
 });
 audioScopeTrigger.addEventListener('input', () => {
   audioScopeTriggerLevel = Number(audioScopeTrigger.value) / 100;
@@ -5037,7 +5102,7 @@ if ('serial' in navigator) {
 }
 
 
-import('./space-scene.js?v=0.17.7').then(({ initSpaceScene }) => {
+import('./space-scene.js?v=0.17.8').then(({ initSpaceScene }) => {
   initSpaceScene({ worldTabs, activateTab });
 }).catch((error) => {
   console.error('3D scene failed to start:', error);
