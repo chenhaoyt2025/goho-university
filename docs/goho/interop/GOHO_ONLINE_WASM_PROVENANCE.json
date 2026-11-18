@@ -2990,7 +2990,7 @@
     },
     {
       "archive": "libgoho_dsp.a",
-      "license_status": "GOHO-authored; public binary redistribution BLOCKED_UNVERIFIED",
+      "license_status": "GOHO-authored; owner-approved for GOHO Online Modular test deployment only; general redistribution license remains unverified",
       "linked_members": [
         "biquad.cc.o",
         "biquad_design.cc.o",
@@ -3001,7 +3001,7 @@
     },
     {
       "archive": "libgoho_web_graph_core.a",
-      "license_status": "GOHO-authored; public binary redistribution BLOCKED_UNVERIFIED",
+      "license_status": "GOHO-authored; owner-approved for GOHO Online Modular test deployment only; general redistribution license remains unverified",
       "linked_members": [
         "graph_audio_engine.cc.o",
         "graph_config.cc.o",
@@ -3139,8 +3139,8 @@
     "Desktop reference checkouts"
   ],
   "redistribution": {
-    "goho_authored_binary": "BLOCKED_UNVERIFIED",
+    "goho_authored_binary": "OWNER_APPROVED_GOHO_ONLINE_TEST_ONLY; GENERAL_LICENSE_UNVERIFIED",
     "bennu_waves_bin": "BLOCKED_AND_NOT_INCLUDED",
-    "scope": "internal localhost engineering and designated Web AI handoff only"
+    "scope": "GOHO-controlled goho.party and goho-university.pages.dev test deployment; no general third-party license or redistribution outside GOHO-controlled origins"
   }
 }

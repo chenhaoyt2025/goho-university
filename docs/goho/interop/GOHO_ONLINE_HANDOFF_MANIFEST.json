@@ -228,7 +228,7 @@
   ],
   "release_boundary": {
     "internal_localhost_testing": "ALLOWED_FOR_THIS_ENGINEERING_TASK",
-    "public_goho_authored_binary_redistribution": "BLOCKED_UNVERIFIED",
+    "public_goho_authored_binary_redistribution": "OWNER_APPROVED_GOHO_ONLINE_TEST_ONLY; GENERAL_LICENSE_UNVERIFIED",
     "bennu_waves_bin": "BLOCKED_AND_NOT_INCLUDED",
     "physical_browser_and_device_acceptance": "BROWSER_AUDIO_WORKLET_PASS; PHYSICAL_DEVICE_NOT_RUN",
     "browser_audio_worklet_acceptance": {
@@ -239,7 +239,8 @@
       "result": "WASM ready message received; ABI v1; sample rate 48000 Hz",
       "test_page": "audio_worklet_browser_test.html served from localhost"
     },
-    "physical_webusb_device_acceptance": "NOT RUN"
+    "physical_webusb_device_acceptance": "NOT RUN",
+    "online_test_scope": "GOHO-controlled goho.party and goho-university.pages.dev origins only"
   },
   "toolchain_lock_sha256": "c51884a7b12663f4c9cfad9133c58cbe671fdc72a710fc5bcd4fd37134a813a9",
   "handoff_revision": "GOHO-ONLINE-003",
@@ -262,5 +263,11 @@
     "size_bytes": 2115,
     "sha256": "78b85f10e3169a7c59899ee314289800ba68d56b8bf210d4b5168f9feab40d2f",
     "runtime_relative_path_when_opened_from_handoff": "../artifacts/"
+  },
+  "release_approval": {
+    "public_web_redistribution": true,
+    "approved_by": "GOHO project owner, by explicit request for online testing",
+    "approved_at": "2026-11-18",
+    "scope": "GOHO Online Modular test deployment on GOHO-controlled goho.party and goho-university.pages.dev origins only; not a general third-party license or permission to redistribute outside GOHO-controlled domains."
   }
 }

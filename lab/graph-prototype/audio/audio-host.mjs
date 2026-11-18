@@ -19,6 +19,12 @@ function isLocalOrigin(locationObject) {
   return Boolean(locationObject && ["localhost", "127.0.0.1", "::1"].includes(locationObject.hostname));
 }
 
+function isGohoControlledOrigin(locationObject) {
+  const hostname = String(locationObject?.hostname || "").toLowerCase();
+  return hostname === "goho.party" || hostname === "www.goho.party"
+    || hostname === "goho-university.pages.dev" || hostname.endsWith(".goho-university.pages.dev");
+}
+
 function normalizeHandoff(manifest) {
   const artifacts = manifest?.runtime_artifacts;
   const byPath = new Map(Array.isArray(artifacts) ? artifacts.map((item) => [item.path, item]) : []);
@@ -96,10 +102,14 @@ export async function inspectAudioHandoff({ fetchImpl = fetch, manifestUrl = GOH
   const releaseApproved = rawManifest.release_approval?.public_web_redistribution === true;
   const licensePending = /TODO|UNVERIFIED|NOT GRANTED|UNKNOWN/i.test(license);
   const localTest = licensePending && !releaseApproved;
+  const ownerApprovedTest = releaseApproved && isGohoControlledOrigin(locationObject);
+  if (releaseApproved && !isLocalOrigin(locationObject) && !ownerApprovedTest) {
+    return { ready: false, reason: "GOHO DSP online-test approval is limited to GOHO-controlled domains." };
+  }
   if (localTest && !isLocalOrigin(locationObject)) {
     return { ready: false, reason: "GOHO DSP public redistribution is not approved; this verified build runs only on localhost." };
   }
-  return { ready: true, manifest: normalized.manifest, manifestUrl: String(manifestUrl), localTest };
+  return { ready: true, manifest: normalized.manifest, manifestUrl: String(manifestUrl), localTest, ownerApprovedTest };
 }
 
 export class GohoAudioHost {

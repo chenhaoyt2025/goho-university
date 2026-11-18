@@ -265,9 +265,11 @@ function renderModuleLibrary() {
   if (runtimeNotice) {
     runtimeNotice.textContent = !audioHandoff.ready
       ? audioHandoff.reason
-      : audioHandoff.localTest
-        ? "Verified GOHO DSP is available for localhost testing only; public redistribution is not approved."
-        : "Verified GOHO DSP is available in the browser runtime.";
+      : audioHandoff.ownerApprovedTest
+        ? "Owner-approved GOHO online test runtime; available only on GOHO-controlled domains."
+        : audioHandoff.localTest
+          ? "Verified GOHO DSP is available for localhost testing only; public redistribution is not approved."
+          : "Verified GOHO DSP is available in the browser runtime.";
   }
 }
 
@@ -480,7 +482,7 @@ function renderAudioStatus(status) {
         : "Graph status unavailable";
     const frameState = current.lastRenderFrames ?? current.blockFrames ?? "waiting for callback";
     const metricState = current.metricsAvailability || (current.windowBlocks ? "available" : "waiting for first 256-block metrics window");
-    $("#audioDetails").textContent = `${audioHandoff.localTest ? "LOCAL TEST BUILD · " : ""}${graphState} · render callbacks ${current.renderBlockCount ?? 0} · frame ${frameState} · metrics ${metricState}`;
+    $("#audioDetails").textContent = `${audioHandoff.ownerApprovedTest ? "GOHO ONLINE TEST · " : audioHandoff.localTest ? "LOCAL TEST BUILD · " : ""}${graphState} · render callbacks ${current.renderBlockCount ?? 0} · frame ${frameState} · metrics ${metricState}`;
     $("#startAudio").disabled = true;
     $("#stopAudio").disabled = false;
   } else if (current.state === "stopped") {
@@ -1199,12 +1201,14 @@ async function initialize() {
   if (moduleCatalogStatus.ready) {
     $("#libraryRuntimeNotice").textContent = !audioHandoff.ready
       ? audioHandoff.reason
-      : audioHandoff.localTest
-        ? "Verified GOHO DSP is available for localhost testing only; public redistribution is not approved."
-        : "Verified GOHO DSP is available in the browser runtime.";
+      : audioHandoff.ownerApprovedTest
+        ? "Owner-approved GOHO online test runtime; available only on GOHO-controlled domains."
+        : audioHandoff.localTest
+          ? "Verified GOHO DSP is available for localhost testing only; public redistribution is not approved."
+          : "Verified GOHO DSP is available in the browser runtime.";
   }
   const audioCatalogLabel = audioHandoff.ready
-    ? (audioHandoff.localTest ? "localhost WASM test package" : "verified WASM handoff")
+    ? (audioHandoff.ownerApprovedTest ? "GOHO online test runtime" : audioHandoff.localTest ? "localhost WASM test package" : "verified WASM handoff")
     : "WASM package pending";
   $("#libraryStatus").textContent = moduleCatalogStatus.ready
     ? `${moduleCatalogStatus.modules.length} catalog modules · ${moduleCatalogStatus.plannedModules.length} planned identities · ${audioCatalogLabel}`
