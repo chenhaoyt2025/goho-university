@@ -12,6 +12,9 @@ const playerPalettes = [
   { fur: 0xa9d944, light: 0xd8f29b, dark: 0x536c24 },
   { fur: 0xd3dce8, light: 0xffffff, dark: 0x606d7e }
 ];
+const ARENA_HALF_WIDTH = 43;
+const ARENA_HALF_DEPTH = 32;
+const ARENA_CORNER_RADIUS = 8;
 
 const escapeHtml = (value = "") => String(value).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const LOCAL = ["localhost", "127.0.0.1"].includes(location.hostname);
@@ -58,6 +61,7 @@ export function mountCatClash(root, { onLeave } = {}) {
   let toastTimer = 0;
   let renderer;
   let resizeObserver;
+  let layoutObserver;
   let pingTimer;
 
   let token;
@@ -70,8 +74,8 @@ export function mountCatClash(root, { onLeave } = {}) {
   const scene = new THREE.Scene();
   scene.background = null;
   scene.fog = null;
-  const camera = new THREE.OrthographicCamera(-18, 18, 18, -18, 0.1, 120);
-  camera.position.set(0, 40, 48);
+  const camera = new THREE.OrthographicCamera(-18, 18, 18, -18, 0.1, 160);
+  camera.position.set(0, 32, 68);
   camera.lookAt(0, 0, 0);
   try {
     renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: "high-performance" });
@@ -81,49 +85,89 @@ export function mountCatClash(root, { onLeave } = {}) {
     return () => {};
   }
   // Keep the arena light enough to run beside the site's animated 3D background.
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.setClearColor(0x000000, 0);
-  scene.add(new THREE.HemisphereLight(0xb9d9ff, 0x1b1b29, 1.35));
-  const keyLight = new THREE.DirectionalLight(0xffe2b0, 2.2);
-  keyLight.position.set(-7, 16, 9);
+  scene.add(new THREE.HemisphereLight(0xffedcf, 0x422b31, 1.55));
+  const keyLight = new THREE.DirectionalLight(0xfff0c9, 2.5);
+  keyLight.position.set(-12, 23, 14);
   scene.add(keyLight);
-  const rimLight = new THREE.PointLight(0x58bcff, 28, 36);
-  rimLight.position.set(8, 6, -8);
+  const rimLight = new THREE.PointLight(0x73d8ff, 32, 54);
+  rimLight.position.set(20, 9, -22);
   scene.add(rimLight);
 
   const arena = new THREE.Group();
   scene.add(arena);
+  function roundedRectShape(width, depth, radius) {
+    const halfWidth = width / 2;
+    const halfDepth = depth / 2;
+    const r = Math.min(radius, halfWidth, halfDepth);
+    const shape = new THREE.Shape();
+    shape.moveTo(-halfWidth + r, -halfDepth);
+    shape.lineTo(halfWidth - r, -halfDepth);
+    shape.quadraticCurveTo(halfWidth, -halfDepth, halfWidth, -halfDepth + r);
+    shape.lineTo(halfWidth, halfDepth - r);
+    shape.quadraticCurveTo(halfWidth, halfDepth, halfWidth - r, halfDepth);
+    shape.lineTo(-halfWidth + r, halfDepth);
+    shape.quadraticCurveTo(-halfWidth, halfDepth, -halfWidth, halfDepth - r);
+    shape.lineTo(-halfWidth, -halfDepth + r);
+    shape.quadraticCurveTo(-halfWidth, -halfDepth, -halfWidth + r, -halfDepth);
+    return shape;
+  }
+  function addArenaOutline(width, depth, radius, y, color, opacity = 1) {
+    const points = roundedRectShape(width, depth, radius).getPoints(16)
+      .map((point) => new THREE.Vector3(point.x, y, -point.y));
+    const line = new THREE.LineLoop(
+      new THREE.BufferGeometry().setFromPoints(points),
+      new THREE.LineBasicMaterial({ color, transparent: opacity < 1, opacity })
+    );
+    arena.add(line);
+    return line;
+  }
   const platform = new THREE.Mesh(
-    new THREE.CylinderGeometry(32.25, 34.1, 1.55, 112, 1, false),
-    new THREE.MeshStandardMaterial({ color: 0x182236, roughness: 0.7, metalness: 0.28 })
+    new THREE.ExtrudeGeometry(roundedRectShape(90, 68, 10), { depth: 1.6, bevelEnabled: false, curveSegments: 16 }),
+    new THREE.MeshStandardMaterial({ color: 0x7d392e, roughness: 0.72, metalness: 0.06 })
   );
-  platform.position.y = -0.72;
+  platform.rotation.x = -Math.PI / 2;
+  platform.position.y = -1.6;
   arena.add(platform);
   const top = new THREE.Mesh(
-    new THREE.CircleGeometry(32.2, 112),
-    new THREE.MeshStandardMaterial({ color: 0x202e40, roughness: 0.8, metalness: 0.08 })
+    new THREE.ShapeGeometry(roundedRectShape(86, 64, ARENA_CORNER_RADIUS), 16),
+    new THREE.MeshStandardMaterial({ color: 0xd9bd82, roughness: 0.88, metalness: 0.01, flatShading: false })
   );
   top.rotation.x = -Math.PI / 2;
-  top.position.y = -0.08;
+  top.position.y = 0.006;
   arena.add(top);
-  const edge = new THREE.Mesh(new THREE.TorusGeometry(32.28, 0.2, 8, 144), new THREE.MeshStandardMaterial({ color: 0x66cfff, emissive: 0x12385b, metalness: 0.65, roughness: 0.3 }));
-  edge.rotation.x = Math.PI / 2;
-  edge.position.y = 0.03;
-  arena.add(edge);
-  for (const radius of [10, 20, 29]) {
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.035, 4, 112), new THREE.MeshBasicMaterial({ color: 0x5c83a4, transparent: true, opacity: 0.32 }));
-    ring.rotation.x = Math.PI / 2;
-    ring.position.y = -0.055;
-    arena.add(ring);
+  addArenaOutline(89, 67, 9.5, 0.025, 0xffd881);
+  addArenaOutline(85.6, 63.6, 8, 0.032, 0xb84d3a);
+  const courtLines = new THREE.Group();
+  const lineMaterial = new THREE.LineBasicMaterial({ color: 0x9b674c, transparent: true, opacity: 0.4 });
+  const addCourtLine = (points, material = lineMaterial) => {
+    courtLines.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(points), material));
+  };
+  for (let x = -36; x <= 36; x += 12) {
+    addCourtLine([new THREE.Vector3(x, 0.038, -26), new THREE.Vector3(x, 0.038, 26)]);
   }
-  const grid = new THREE.GridHelper(64, 32, 0x46617d, 0x32465e);
-  grid.position.y = -0.045;
-  grid.material.transparent = true;
-  grid.material.opacity = 0.2;
-  arena.add(grid);
+  for (let z = -24; z <= 24; z += 12) {
+    addCourtLine([new THREE.Vector3(-38, 0.038, z), new THREE.Vector3(38, 0.038, z)]);
+  }
+  const centerRing = new THREE.Mesh(
+    new THREE.RingGeometry(7.6, 8, 80),
+    new THREE.MeshBasicMaterial({ color: 0xa74635, transparent: true, opacity: 0.84, side: THREE.DoubleSide })
+  );
+  centerRing.rotation.x = -Math.PI / 2;
+  centerRing.position.y = 0.042;
+  arena.add(centerRing);
+  const centerMark = new THREE.Mesh(
+    new THREE.CircleGeometry(0.42, 32),
+    new THREE.MeshBasicMaterial({ color: 0xb44b38 })
+  );
+  centerMark.rotation.x = -Math.PI / 2;
+  centerMark.position.y = 0.043;
+  arena.add(centerMark);
+  arena.add(courtLines);
 
-  const sphere = new THREE.SphereGeometry(1, 24, 16);
+  const sphere = new THREE.SphereGeometry(1, 32, 24);
   function makeCat(player) {
     const slot = Number.isInteger(player.slot) && player.slot >= 0 && player.slot < playerPalettes.length ? player.slot : 0;
     const palette = playerPalettes[slot];
@@ -199,23 +243,26 @@ export function mountCatClash(root, { onLeave } = {}) {
       group.add(patch2);
     }
     const labelCanvas = document.createElement("canvas");
-    labelCanvas.width = 128; labelCanvas.height = 128;
+    labelCanvas.width = 256; labelCanvas.height = 256;
     const ctx = labelCanvas.getContext("2d");
     const letter = String.fromCharCode(65 + slot);
     const color = `#${palette.fur.toString(16).padStart(6, "0")}`;
-    ctx.font = "900 108px system-ui, sans-serif";
+    ctx.font = "900 218px system-ui, sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.lineWidth = 8;
-    ctx.strokeStyle = "rgba(3, 8, 16, .86)";
-    ctx.strokeText(letter, 64, 66);
+    ctx.lineWidth = 15;
+    ctx.strokeStyle = "rgba(20, 18, 25, .96)";
+    ctx.strokeText(letter, 128, 136);
     ctx.fillStyle = color;
     ctx.shadowColor = color;
-    ctx.shadowBlur = 13;
-    ctx.fillText(letter, 64, 66);
-    const label = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(labelCanvas), transparent: true, depthTest: false }));
-    label.scale.set(0.88, 0.88, 1);
-    label.position.set(0, 2.05, 0);
+    ctx.shadowBlur = 5;
+    ctx.fillText(letter, 128, 136);
+    const labelTexture = new THREE.CanvasTexture(labelCanvas);
+    labelTexture.colorSpace = THREE.SRGBColorSpace;
+    labelTexture.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    const label = new THREE.Sprite(new THREE.SpriteMaterial({ map: labelTexture, transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
+    label.scale.set(0.94, 0.94, 1);
+    label.position.set(0, 2.8, 0);
     label.renderOrder = 20;
     label.frustumCulled = false;
     group.add(label);
@@ -230,15 +277,43 @@ export function mountCatClash(root, { onLeave } = {}) {
     if (!rect.width || !rect.height) return;
     renderer.setSize(rect.width, rect.height, false);
     const aspect = rect.width / rect.height;
-    const halfHeight = 39;
+    const halfHeight = Math.max(ARENA_HALF_DEPTH + 4, (ARENA_HALF_WIDTH + 5) / aspect);
     camera.left = -halfHeight * aspect;
     camera.right = halfHeight * aspect;
     camera.top = halfHeight;
     camera.bottom = -halfHeight;
     camera.updateProjectionMatrix();
   }
+  const arenaElement = canvas.parentElement;
+  const chatPanel = document.querySelector("#liveChat");
+  const mainDock = document.querySelector(".command-dock-primary") || document.querySelector(".command-dock");
+  function layoutArena() {
+    if (!arenaElement || !arenaElement.isConnected) return;
+    const dockRect = mainDock?.getBoundingClientRect();
+    const chatRect = chatPanel?.getBoundingClientRect();
+    const left = Math.max(62, Math.ceil((dockRect?.right || 48) + 18));
+    let right = Math.max(14, Math.ceil(window.innerWidth - (chatRect?.left ?? window.innerWidth - 90) + 18));
+    let top = 68;
+    let bottom = 42;
+    if (window.innerWidth <= 700 && chatRect && chatRect.width && chatRect.height) {
+      right = 12;
+      bottom = Math.max(18, Math.ceil(window.innerHeight - chatRect.top + 16));
+    }
+    if (window.innerWidth - left - right < 240) right = Math.max(12, window.innerWidth - left - 240);
+    arenaElement.style.left = `${left}px`;
+    arenaElement.style.right = `${right}px`;
+    arenaElement.style.top = `${top}px`;
+    arenaElement.style.bottom = `${bottom}px`;
+    resize();
+  }
   resizeObserver = new ResizeObserver(resize);
   resizeObserver.observe(canvas);
+  layoutObserver = new ResizeObserver(layoutArena);
+  if (chatPanel) layoutObserver.observe(chatPanel);
+  if (mainDock) layoutObserver.observe(mainDock);
+  window.addEventListener("resize", layoutArena, { passive: true });
+  document.addEventListener("pointerup", layoutArena, { passive: true });
+  layoutArena();
   resize();
 
   function setStatus(value) {
@@ -486,7 +561,10 @@ export function mountCatClash(root, { onLeave } = {}) {
     window.removeEventListener("keydown", keyDown);
     window.removeEventListener("keyup", keyUp);
     window.removeEventListener("blur", clearHeld);
+    window.removeEventListener("resize", layoutArena);
+    document.removeEventListener("pointerup", layoutArena);
     resizeObserver?.disconnect();
+    layoutObserver?.disconnect();
     try { socket?.send(JSON.stringify({ type: "leave" })); socket?.close(1000, "page changed"); } catch { /* already closed */ }
     for (const model of models.values()) {
       arena.remove(model.shadow);
