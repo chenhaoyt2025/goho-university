@@ -3142,7 +3142,10 @@ function openAudioScopeWindow() {
   window.gohoAmbientScopeRequested = true;
   window.dispatchEvent(new Event('goho:ambient-scope-request'));
   audioScopeLaunch.setAttribute('aria-expanded', 'true');
-  requestAnimationFrame(startAudioScopeVisualization);
+  requestAnimationFrame(() => {
+    clampAudioScopeWindow();
+    startAudioScopeVisualization();
+  });
 }
 
 function closeAudioScopeWindow() {

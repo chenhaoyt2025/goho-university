@@ -2652,7 +2652,7 @@ body[data-world-mode="big-system"] #worldLabels { display: none; }
 .audio-scope-waterfall-pair.is-single { grid-template-columns: 1fr; }
 .audio-scope-window {
   position: fixed;
-  z-index: 40;
+  z-index: 120;
   top: 18%;
   right: clamp(92px, 9vw, 150px);
   display: grid;
