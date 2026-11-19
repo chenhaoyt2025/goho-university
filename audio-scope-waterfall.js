@@ -2,7 +2,7 @@ import { applyBandMap, bandCount, buildBandMap, dbToByte } from './spectrum3d/sr
 import { OrbitCamera } from './spectrum3d/src/camera.js';
 import { multiply } from './spectrum3d/src/mat4.js';
 import { LOOK } from './spectrum3d/src/look.js';
-import { Renderer } from './spectrum3d/src/renderer.js?v=0.18.54';
+import { Renderer } from './spectrum3d/src/renderer.js?v=0.18.55';
 
 const ROW_RATE = 60;
 const HISTORY_SECONDS = 0.5;
@@ -13,39 +13,35 @@ const STYLE_MAP = { surface: 'sculpt', mesh: 'lattice' };
 const VIEW_MAP = { perspective: 'perspective', front: 'front', top: 'top' };
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
 
-// Native axes are frequency X, level Y, time Z. Move frequency to Y, keep time on Z,
-// and extrude each channel's level away from the shared YZ center plane.
-const LEFT_MODEL = new Float32Array([
+// Keep the original Spectrum 3D axes: frequency X, level Y, time Z.
+// Stereo compresses each full frequency span to half-width and mirrors L/R around X=0.
+const IDENTITY_MODEL = new Float32Array([
+  1, 0, 0, 0,
   0, 1, 0, 0,
-  -1, 0, 0, 0,
   0, 0, 1, 0,
-  0, LOOK.size.width / 2, 0, 1,
+  0, 0, 0, 1,
+]);
+const LEFT_MODEL = new Float32Array([
+  -0.5, 0, 0, 0,
+  0, 1, 0, 0,
+  0, 0, 1, 0,
+  -LOOK.size.width / 4, 0, 0, 1,
 ]);
 const RIGHT_MODEL = new Float32Array([
+  0.5, 0, 0, 0,
   0, 1, 0, 0,
-  1, 0, 0, 0,
   0, 0, 1, 0,
-  0, LOOK.size.width / 2, 0, 1,
-]);
-const MONO_MODEL = new Float32Array([
-  0, 1, 0, 0,
-  -1, 0, 0, 0,
-  0, 0, 1, 0,
-  LOOK.size.height / 2, LOOK.size.width / 2, 0, 1,
+  LOOK.size.width / 4, 0, 0, 1,
 ]);
 
-function transposeDirection(matrix, direction) {
+function inverseDirection(matrix, direction) {
   const [x, y, z] = direction;
-  return [
-    matrix[0] * x + matrix[1] * y + matrix[2] * z,
-    matrix[4] * x + matrix[5] * y + matrix[6] * z,
-    matrix[8] * x + matrix[9] * y + matrix[10] * z,
-  ];
+  return [x / matrix[0], y / matrix[5], z / matrix[10]];
 }
 
 function orientLighting(look, modelTransform) {
-  look.surface.keyLight = transposeDirection(modelTransform, LOOK.surface.keyLight);
-  look.surface.rimLight = transposeDirection(modelTransform, LOOK.surface.rimLight);
+  look.surface.keyLight = inverseDirection(modelTransform, LOOK.surface.keyLight);
+  look.surface.rimLight = inverseDirection(modelTransform, LOOK.surface.rimLight);
 }
 
 function makeLook() {
@@ -55,14 +51,6 @@ function makeLook() {
   look.size.tail = 1;
   look.labels.seconds = HISTORY_SECONDS / 2;
   look.grid = { ...look.grid, everyFreq: SUBDIVISIONS, everyTime: 1 };
-  return look;
-}
-
-function makeCameraLook() {
-  const look = makeLook();
-  const { width, height } = look.size;
-  look.size.width = height * 2;
-  look.size.height = width;
   return look;
 }
 
@@ -209,8 +197,7 @@ export class AudioScopeWaterfall {
     this.rightLook = makeLook();
     orientLighting(this.look, LEFT_MODEL);
     orientLighting(this.rightLook, RIGHT_MODEL);
-    this.cameraLook = makeCameraLook();
-    this.camera = new OrbitCamera(this.cameraLook);
+    this.camera = new OrbitCamera(makeLook());
     this.left = new SpectrumChannelView(canvas, this.camera, this.look, LEFT_MODEL, true);
     this.right = new SpectrumChannelView(canvas, this.camera, this.rightLook, RIGHT_MODEL);
     this.config = { style: 'surface', axis: 'semitone', brightness: 1.25 };
@@ -233,9 +220,8 @@ export class AudioScopeWaterfall {
     const nextMode = mode === 'mono' ? 'mono' : 'stereo';
     if (nextMode === this.mode) return;
     this.mode = nextMode;
-    const nativeHeight = this.look.size.height;
-    this.cameraLook.size.width = nextMode === 'mono' ? nativeHeight : nativeHeight * 2;
-    this.left.modelTransform = nextMode === 'mono' ? MONO_MODEL : LEFT_MODEL;
+    this.left.modelTransform = nextMode === 'mono' ? IDENTITY_MODEL : LEFT_MODEL;
+    orientLighting(this.look, this.left.modelTransform);
     this.canvas.parentElement?.classList.toggle('is-stereo', nextMode === 'stereo');
     this.canvas.parentElement?.classList.toggle('is-mono', nextMode === 'mono');
   }
