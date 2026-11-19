@@ -1,8 +1,8 @@
 import { applyBandMap, bandCount, buildBandMap, dbToByte } from './spectrum3d/src/bands.js';
 import { OrbitCamera } from './spectrum3d/src/camera.js';
-import { multiply } from './spectrum3d/src/mat4.js';
+import { invert, multiply } from './spectrum3d/src/mat4.js';
 import { LOOK } from './spectrum3d/src/look.js';
-import { Renderer } from './spectrum3d/src/renderer.js?v=0.18.55';
+import { Renderer } from './spectrum3d/src/renderer.js?v=0.18.56';
 
 const ROW_RATE = 60;
 const HISTORY_SECONDS = 0.5;
@@ -13,8 +13,8 @@ const STYLE_MAP = { surface: 'sculpt', mesh: 'lattice' };
 const VIEW_MAP = { perspective: 'perspective', front: 'front', top: 'top' };
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
 
-// Keep the original Spectrum 3D axes: frequency X, level Y, time Z.
-// Stereo compresses each full frequency span to half-width and mirrors L/R around X=0.
+// Mono keeps the original Spectrum 3D axes. In stereo, the newest spectrum sits on X=0;
+// history depth is pulled outward along +X for R and -X for L, like two mirrored waterfalls.
 const IDENTITY_MODEL = new Float32Array([
   1, 0, 0, 0,
   0, 1, 0, 0,
@@ -22,21 +22,26 @@ const IDENTITY_MODEL = new Float32Array([
   0, 0, 0, 1,
 ]);
 const LEFT_MODEL = new Float32Array([
-  -0.5, 0, 0, 0,
-  0, 1, 0, 0,
   0, 0, 1, 0,
-  -LOOK.size.width / 4, 0, 0, 1,
+  0, 1, 0, 0,
+  1, 0, 0, 0,
+  -LOOK.size.depth / 2, 0, 0, 1,
 ]);
 const RIGHT_MODEL = new Float32Array([
-  0.5, 0, 0, 0,
-  0, 1, 0, 0,
   0, 0, 1, 0,
-  LOOK.size.width / 4, 0, 0, 1,
+  0, 1, 0, 0,
+  -1, 0, 0, 0,
+  LOOK.size.depth / 2, 0, 0, 1,
 ]);
 
 function inverseDirection(matrix, direction) {
   const [x, y, z] = direction;
-  return [x / matrix[0], y / matrix[5], z / matrix[10]];
+  const inverse = invert(matrix);
+  return [
+    inverse[0] * x + inverse[4] * y + inverse[8] * z,
+    inverse[1] * x + inverse[5] * y + inverse[9] * z,
+    inverse[2] * x + inverse[6] * y + inverse[10] * z,
+  ];
 }
 
 function orientLighting(look, modelTransform) {
@@ -197,7 +202,8 @@ export class AudioScopeWaterfall {
     this.rightLook = makeLook();
     orientLighting(this.look, LEFT_MODEL);
     orientLighting(this.rightLook, RIGHT_MODEL);
-    this.camera = new OrbitCamera(makeLook());
+    this.cameraLook = makeLook();
+    this.camera = new OrbitCamera(this.cameraLook);
     this.left = new SpectrumChannelView(canvas, this.camera, this.look, LEFT_MODEL, true);
     this.right = new SpectrumChannelView(canvas, this.camera, this.rightLook, RIGHT_MODEL);
     this.config = { style: 'surface', axis: 'semitone', brightness: 1.25 };
@@ -222,6 +228,15 @@ export class AudioScopeWaterfall {
     this.mode = nextMode;
     this.left.modelTransform = nextMode === 'mono' ? IDENTITY_MODEL : LEFT_MODEL;
     orientLighting(this.look, this.left.modelTransform);
+    if (nextMode === 'stereo') {
+      this.cameraLook.size.width = LOOK.size.depth * 2;
+      this.cameraLook.size.height = LOOK.size.height;
+      this.cameraLook.size.depth = LOOK.size.width;
+    } else {
+      this.cameraLook.size.width = LOOK.size.width;
+      this.cameraLook.size.height = LOOK.size.height;
+      this.cameraLook.size.depth = LOOK.size.depth;
+    }
     this.canvas.parentElement?.classList.toggle('is-stereo', nextMode === 'stereo');
     this.canvas.parentElement?.classList.toggle('is-mono', nextMode === 'mono');
   }
@@ -241,6 +256,6 @@ export class AudioScopeWaterfall {
       this.right.pushSpectrum(right?.length ? right : primary, sampleRate, fftSize, now, this.config.brightness);
     }
     this.left.draw(now, { clear: true, guides: true });
-    if (this.mode === 'stereo') this.right.draw(now, { clear: false, guides: false });
+    if (this.mode === 'stereo') this.right.draw(now, { clear: false, guides: true });
   }
 }

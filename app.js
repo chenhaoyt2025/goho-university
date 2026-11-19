@@ -3033,7 +3033,7 @@ async function ensureAudioScopeXyt() {
 
 async function ensureAudioScopeWaterfall() {
   if (!audioScopeWaterfallLoad) {
-    audioScopeWaterfallLoad = import('./audio-scope-waterfall.js?v=0.18.55')
+    audioScopeWaterfallLoad = import('./audio-scope-waterfall.js?v=0.18.56')
       .then(({ AudioScopeWaterfall }) => {
         audioScopeWaterfall = new AudioScopeWaterfall(audioScopeWaterfallCanvas);
         audioScopeWaterfall.setConfig(audioScopeWaterfallConfig());
