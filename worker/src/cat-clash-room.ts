@@ -1,9 +1,7 @@
 import type { InfraEnv } from "./infra-env";
 
 const MAX_PLAYERS = 10;
-const PLATFORM_HALF_WIDTH = 43;
-const PLATFORM_HALF_DEPTH = 32;
-const PLATFORM_CORNER_RADIUS = 8;
+const PLATFORM_RADIUS = 32;
 const PLAYER_RADIUS = 0.58;
 const TICK_MS = 1000 / 30;
 const SNAPSHOT_MS = 50;
@@ -49,15 +47,6 @@ export type KnockoutRecord = { id: string; knockouts: number };
 const emptyInput = (): InputState => ({ up: false, down: false, left: false, right: false });
 const clamp = (value: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, value));
 const randomBetween = (lo: number, hi: number) => lo + Math.random() * (hi - lo);
-function insidePlatform(x: number, z: number, inset = 0) {
-  const halfWidth = PLATFORM_HALF_WIDTH - inset;
-  const halfDepth = PLATFORM_HALF_DEPTH - inset;
-  const corner = Math.max(0, PLATFORM_CORNER_RADIUS - inset);
-  if (Math.abs(x) > halfWidth || Math.abs(z) > halfDepth) return false;
-  const cornerX = Math.max(0, Math.abs(x) - (halfWidth - corner));
-  const cornerZ = Math.max(0, Math.abs(z) - (halfDepth - corner));
-  return cornerX * cornerX + cornerZ * cornerZ <= corner * corner;
-}
 
 export function accelerationForRunDistance(distance: number) {
   return 5 + 10 * clamp(distance / 26, 0, 1);
@@ -320,10 +309,10 @@ export class CatClashRoom {
   }
 
   private spawn(player: Player) {
-    do {
-      player.x = randomBetween(-PLATFORM_HALF_WIDTH + 1, PLATFORM_HALF_WIDTH - 1);
-      player.z = randomBetween(-PLATFORM_HALF_DEPTH + 1, PLATFORM_HALF_DEPTH - 1);
-    } while (!insidePlatform(player.x, player.z, 1));
+    const angle = Math.random() * Math.PI * 2;
+    const radius = randomBetween(0, 15.5);
+    player.x = Math.cos(angle) * radius;
+    player.z = Math.sin(angle) * radius;
     player.y = player.vy = player.vx = player.vz = 0;
     player.runDistance = 0;
     player.hitBy = null;
@@ -450,7 +439,7 @@ export class CatClashRoom {
       }
       player.x += player.vx * dt;
       player.z += player.vz * dt;
-      if (!insidePlatform(player.x, player.z, PLAYER_RADIUS) || player.y < -5) this.fall(player, now);
+      if (Math.hypot(player.x, player.z) > PLATFORM_RADIUS + 0.5 || player.y < -5) this.fall(player, now);
     }
 
     for (let i = 0; i < active.length; i++) {

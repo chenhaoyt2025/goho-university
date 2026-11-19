@@ -39,7 +39,7 @@ async function openGame(key, trigger) {
     status.textContent = "CONNECTING";
     catMount.hidden = false;
     try {
-      const { mountCatClash } = await import("./community/cat-clash.js?v=cat-arena-4");
+      const { mountCatClash } = await import("./community/cat-clash.js?v=3");
       if (overlay.hidden || requestId !== openRequest) return;
       cleanupCat = mountCatClash(catMount, { onLeave: closeGame });
     } catch (error) {
