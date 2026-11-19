@@ -121,6 +121,7 @@ const audioScopeFft = document.querySelector('#audioScopeFft');
 const audioScopeFreqScale = document.querySelector('#audioScopeFreqScale');
 const audioScopeStyle = document.querySelector('#audioScopeStyle');
 const audioScopeView = document.querySelector('#audioScopeView');
+const audioScopeStereoLayout = document.querySelector('#audioScopeStereoLayout');
 const audioScopeWaterfallBrightness = document.querySelector('#audioScopeWaterfallBrightness');
 const audioScopeWaterfallBrightnessValue = document.querySelector('#audioScopeWaterfallBrightnessValue');
 const audioScopeXytBrightness = document.querySelector('#audioScopeXytBrightness');
@@ -2982,6 +2983,7 @@ function audioScopeWaterfallConfig() {
     style: audioScopeStyle.value,
     brightness: Number(audioScopeWaterfallBrightness.value) / 100,
     view: audioScopeView.value,
+    layout: audioScopeStereoLayout.value,
   };
 }
 
@@ -3033,7 +3035,7 @@ async function ensureAudioScopeXyt() {
 
 async function ensureAudioScopeWaterfall() {
   if (!audioScopeWaterfallLoad) {
-    audioScopeWaterfallLoad = import('./audio-scope-waterfall.js?v=0.18.56')
+    audioScopeWaterfallLoad = import('./audio-scope-waterfall.js?v=0.18.58')
       .then(({ AudioScopeWaterfall }) => {
         audioScopeWaterfall = new AudioScopeWaterfall(audioScopeWaterfallCanvas);
         audioScopeWaterfall.setConfig(audioScopeWaterfallConfig());
@@ -3053,6 +3055,7 @@ function updateAudioScopeChannelPresentation() {
   const scopeSurface = audioScopeCanvas.parentElement;
   scopeSurface.classList.toggle('is-mono', audioScopeMode === 'waterfall' && mono);
   scopeSurface.classList.toggle('is-stereo', audioScopeMode === 'waterfall' && !mono);
+  audioScopeStereoLayout.disabled = mono;
 }
 
 function showAudioScopeMode(mode) {
@@ -3071,6 +3074,8 @@ function showAudioScopeMode(mode) {
   scopeSurface.classList.toggle('is-single', mode !== 'waterfall');
   updateAudioScopeChannelPresentation();
   audioScopeClear = true;
+  if (mode === 'waterfall') ensureAudioScopeWaterfall().catch(() => {});
+  if (mode === 'xyt') ensureAudioScopeXyt().catch(() => {});
   if (hasAudioScopeSource() && audioScopeWindow.hidden === false) {
     configureAudioScopeAnalyzers(['waterfall', 'xyt'].includes(mode) ? audioScopeFft.value : audioScopeTimebase.value);
     startAudioScopeVisualization();
@@ -3337,21 +3342,29 @@ function drawAudioScopeFrame(time) {
 
   if (audioScopeMode === 'waterfall') {
     if (audioScopeWaterfallFailed) return;
+    if (!audioScopeWaterfall?.rendererReady) {
+      audioScopeState.textContent = 'LOADING SPECTRUM 3D';
+      return;
+    }
     audioScopeAnalyserLeft.getFloatFrequencyData(audioScopeFrequencyLeft);
     audioScopeAnalyserRight.getFloatFrequencyData(audioScopeFrequencyRight);
-    ensureAudioScopeWaterfall().then((renderer) => {
-      renderer.setConfig(audioScopeWaterfallConfig());
-      renderer.render(audioScopeFrequencyLeft, audioScopeFrequencyRight, audioScopeContext.sampleRate, time, audioScopeInputMode);
-    }).catch((error) => {
+    try {
+      audioScopeWaterfall.setConfig(audioScopeWaterfallConfig());
+      audioScopeWaterfall.render(audioScopeFrequencyLeft, audioScopeFrequencyRight, audioScopeContext.sampleRate, time, audioScopeInputMode);
+    } catch (error) {
       audioScopeWaterfallFailed = true;
       audioScopeState.textContent = 'WATERFALL UNAVAILABLE';
       console.warn('USB Audio waterfall could not start:', error);
-    });
+    }
     return;
   }
 
   if (audioScopeMode === 'xyt') {
     if (audioScopeXytFailed) return;
+    if (!audioScopeXyt) {
+      audioScopeState.textContent = 'LOADING XYT';
+      return;
+    }
     audioScopeAnalyserLeft.getFloatFrequencyData(audioScopeFrequencyLeft);
     audioScopeAnalyserRight.getFloatFrequencyData(audioScopeFrequencyRight);
     if (audioScopeAnalyserAux && audioScopeDataAux) audioScopeAnalyserAux.getFloatTimeDomainData(audioScopeDataAux);
@@ -3373,9 +3386,7 @@ function drawAudioScopeFrame(time) {
       audioScopeState.textContent = `XYT ERROR · ${error.message || error}`;
       console.error('USB Audio XYT renderer failed:', error);
     };
-    if (audioScopeXyt) {
-      try { drawXyt(audioScopeXyt); } catch (error) { showXytError(error); }
-    } else ensureAudioScopeXyt().then(drawXyt).catch(showXytError);
+    try { drawXyt(audioScopeXyt); } catch (error) { showXytError(error); }
     return;
   }
 
@@ -3930,7 +3941,7 @@ audioScopeFft.addEventListener('change', () => {
 audioScopeWaterfallBrightness.addEventListener('input', () => {
   audioScopeWaterfallBrightnessValue.textContent = `${audioScopeWaterfallBrightness.value}%`;
 });
-[audioScopeFreqScale, audioScopeStyle, audioScopeView, audioScopeWaterfallBrightness]
+[audioScopeFreqScale, audioScopeStyle, audioScopeView, audioScopeStereoLayout, audioScopeWaterfallBrightness]
   .forEach((control) => control.addEventListener('change', () => {
     if (audioScopeWaterfall) audioScopeWaterfall.setConfig(audioScopeWaterfallConfig());
   }));

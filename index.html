@@ -10,7 +10,7 @@
     <title>All about noise</title>
     <link rel="icon" type="image/svg+xml" href="./assets/images/goho-cat-red.svg?v=2" />
     <link rel="apple-touch-icon" href="./assets/images/goho-cat.png" />
-    <link rel="stylesheet" href="./styles.css?v=0.17.36" />
+    <link rel="stylesheet" href="./styles.css?v=0.17.37" />
     <link rel="stylesheet" href="./panel-layout.css?v=4" />
     <link rel="stylesheet" href="./community/cat-clash.css?v=4" />
     <script type="importmap">
@@ -441,6 +441,7 @@
               <label><span>FREQ</span><select id="audioScopeFreqScale"><option value="semitone" selected>SEMITONE</option><option value="mel">MEL</option></select></label>
               <label><span>STYLE</span><select id="audioScopeStyle"><option value="surface" selected>LIT SURFACE</option><option value="mesh">MESH</option></select></label>
               <label><span>VIEW</span><select id="audioScopeView"><option value="perspective" selected>3D</option><option value="front">FRONT</option><option value="top">TOP</option></select></label>
+              <label title="CENTER OUT: L/R histories extend from the center in opposite directions. PARALLEL and LEVEL SPLIT are alternate layouts. POWER MIX combines channel power."><span>STEREO VIEW</span><select id="audioScopeStereoLayout"><option value="center-out" selected>CENTER OUT</option><option value="parallel" title="Both channel histories extend in the same direction">PARALLEL</option><option value="amplitude-split" title="Channels split by amplitude; history shares one direction">LEVEL SPLIT</option><option value="reverse" title="Swap left and right positions">SWAP L/R</option><option value="power-mix" title="One waterfall from the average left/right spectral power">POWER MIX</option><option value="left-only" title="Show only the left channel">LEFT ONLY</option><option value="right-only" title="Show only the right channel">RIGHT ONLY</option></select></label>
               <label class="audio-scope-range"><span>BRIGHTNESS <output id="audioScopeWaterfallBrightnessValue">125%</output></span><input id="audioScopeWaterfallBrightness" type="range" min="50" max="150" value="125" /></label>
               <span class="audio-scope-fixed-look">TUNGSTEN</span>
             </div>
@@ -482,7 +483,7 @@
           </div>
           <div class="audio-scope-render-surface audio-scope-waterfall-pair is-single">
             <canvas id="audioScopeCanvas" aria-label="USB Audio 立体声示波器"></canvas>
-            <canvas id="audioScopeWaterfallCanvas" aria-label="左右声道共用立体空间的 3D 频谱瀑布" hidden></canvas>
+            <canvas id="audioScopeWaterfallCanvas" aria-label="单声道或立体声 3D 频谱瀑布" hidden></canvas>
             <canvas id="audioScopeXytCanvas" aria-label="实时音频驱动的 XYT 3D 几何示波器" hidden></canvas>
           </div>
         </div>
@@ -596,7 +597,7 @@
           referrerpolicy="strict-origin-when-cross-origin"></iframe>
       </div>
     </section>
-    <script src="./app.js?v=0.18.56" type="module"></script>
+    <script src="./app.js?v=0.18.58" type="module"></script>
     <script src="./chat.js?v=3" type="module"></script>
     <script src="./panel-layout.js?v=3" type="module"></script>
     <script src="./games-overlay.js?v=2" type="module"></script>
