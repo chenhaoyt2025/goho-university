@@ -123,7 +123,7 @@ export function mountCatClash(root, { onLeave } = {}) {
   grid.material.opacity = 0.2;
   arena.add(grid);
 
-  const sphere = new THREE.SphereGeometry(1, 24, 16);
+  const sphere = new THREE.SphereGeometry(1, 40, 28);
   function makeCat(player) {
     const slot = Number.isInteger(player.slot) && player.slot >= 0 && player.slot < playerPalettes.length ? player.slot : 0;
     const palette = playerPalettes[slot];
@@ -143,15 +143,15 @@ export function mountCatClash(root, { onLeave } = {}) {
     head.castShadow = true;
     group.add(head);
     for (const side of [-1, 1]) {
-      const ear = new THREE.Mesh(new THREE.ConeGeometry(0.19, 0.42, 5), fur);
+      const ear = new THREE.Mesh(new THREE.ConeGeometry(0.19, 0.42, 16), fur);
       ear.position.set(side * 0.27, 1.25, -0.35);
       ear.rotation.z = side * -0.17;
       group.add(ear);
-      const inner = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.22, 5), pink);
+      const inner = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.22, 12), pink);
       inner.position.set(side * 0.27, 1.27, -0.34);
       inner.rotation.z = side * -0.17;
       group.add(inner);
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.055, 12, 8), new THREE.MeshStandardMaterial({ color: 0x111722, roughness: 0.2 }));
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.055, 20, 14), new THREE.MeshStandardMaterial({ color: 0x111722, roughness: 0.2 }));
       eye.position.set(side * 0.17, 0.97, -0.65);
       group.add(eye);
       const paw = new THREE.Mesh(sphere, accent);
@@ -167,7 +167,7 @@ export function mountCatClash(root, { onLeave } = {}) {
     muzzle.scale.set(0.22, 0.15, 0.17);
     muzzle.position.set(0, 0.79, -0.64);
     group.add(muzzle);
-    const nose = new THREE.Mesh(new THREE.OctahedronGeometry(0.075, 0), pink);
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.075, 16, 12), pink);
     nose.scale.set(1, 0.7, 0.7);
     nose.position.set(0, 0.84, -0.78);
     group.add(nose);
@@ -175,7 +175,7 @@ export function mountCatClash(root, { onLeave } = {}) {
       new THREE.Vector3(0, 0.48, 0.53), new THREE.Vector3(0.06, 0.8, 0.82),
       new THREE.Vector3(0.02, 1.05, 0.94), new THREE.Vector3(-0.14, 1.16, 0.83)
     ]);
-    const tail = new THREE.Mesh(new THREE.TubeGeometry(tailCurve, 12, 0.075, 7, false), fur);
+    const tail = new THREE.Mesh(new THREE.TubeGeometry(tailCurve, 24, 0.075, 10, false), fur);
     group.add(tail);
     const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.84, 32), new THREE.MeshBasicMaterial({ color: 0x02060a, transparent: true, opacity: 0.56, depthWrite: false }));
     shadow.rotation.x = -Math.PI / 2;
@@ -199,23 +199,25 @@ export function mountCatClash(root, { onLeave } = {}) {
       group.add(patch2);
     }
     const labelCanvas = document.createElement("canvas");
-    labelCanvas.width = 128; labelCanvas.height = 128;
+    labelCanvas.width = 512; labelCanvas.height = 512;
     const ctx = labelCanvas.getContext("2d");
     const letter = String.fromCharCode(65 + slot);
     const color = `#${palette.fur.toString(16).padStart(6, "0")}`;
-    ctx.font = "900 108px system-ui, sans-serif";
+    ctx.font = "900 432px system-ui, sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.lineWidth = 8;
+    ctx.lineWidth = 24;
     ctx.strokeStyle = "rgba(3, 8, 16, .86)";
-    ctx.strokeText(letter, 64, 66);
+    ctx.strokeText(letter, 256, 264);
     ctx.fillStyle = color;
     ctx.shadowColor = color;
-    ctx.shadowBlur = 13;
-    ctx.fillText(letter, 64, 66);
-    const label = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(labelCanvas), transparent: true, depthTest: false }));
+    ctx.shadowBlur = 5;
+    ctx.fillText(letter, 256, 264);
+    const labelTexture = new THREE.CanvasTexture(labelCanvas);
+    labelTexture.colorSpace = THREE.SRGBColorSpace;
+    const label = new THREE.Sprite(new THREE.SpriteMaterial({ map: labelTexture, transparent: true, depthTest: false }));
     label.scale.set(0.88, 0.88, 1);
-    label.position.set(0, 2.05, 0);
+    label.position.set(0, 2.35, 0);
     label.renderOrder = 20;
     label.frustumCulled = false;
     group.add(label);
