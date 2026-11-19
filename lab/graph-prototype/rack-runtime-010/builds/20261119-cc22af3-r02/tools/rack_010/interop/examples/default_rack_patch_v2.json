@@ -1,0 +1,373 @@
+{
+  "patch": {
+    "schema": "goho.rack-patch.v2",
+    "version": 2,
+    "patchId": "goho-rack-010-default",
+    "sampleRate": 48000,
+    "modules": [
+      {
+        "id": "plaits-main",
+        "type": "mutable.plaits.original.v1",
+        "version": 1,
+        "parameters": {
+          "engine": 2,
+          "pitchSemitones": 57,
+          "harmonics": 0.63,
+          "timbre": 0.41,
+          "morph": 0.72
+        }
+      },
+      {
+        "id": "rings-main",
+        "type": "mutable.rings.original.v1",
+        "version": 1,
+        "parameters": {
+          "model": 0,
+          "polyphony": 1,
+          "note": 57,
+          "structure": 0.54,
+          "brightness": 0.68,
+          "damping": 0.35,
+          "position": 0.47,
+          "internalExciter": true
+        }
+      },
+      {
+        "id": "warps-main",
+        "type": "mutable.warps.original.v1",
+        "version": 1,
+        "parameters": {
+          "algorithm": 0.55,
+          "timbre": 0.61,
+          "carrierLevel": 0.72,
+          "modulatorLevel": 0.84,
+          "carrierShape": 0,
+          "note": 48
+        }
+      },
+      {
+        "id": "clouds-main",
+        "type": "mutable.clouds.original.v1",
+        "version": 1,
+        "parameters": {
+          "mode": 0,
+          "position": 0.47,
+          "size": 0.28,
+          "pitch": -5,
+          "density": 0.78,
+          "texture": 0.55,
+          "blend": 0.82,
+          "freeze": false,
+          "feedback": 0.12,
+          "reverb": 0.18,
+          "stereoSpread": 0.66
+        }
+      },
+      {
+        "id": "custom-main",
+        "type": "goho.custom.v1",
+        "version": 1,
+        "definitionRef": "goho.custom.default.v2",
+        "parameters": {}
+      }
+    ],
+    "connections": [
+      {
+        "kind": "audio",
+        "from": {
+          "module": "plaits-main",
+          "port": "out"
+        },
+        "to": {
+          "module": "rings-main",
+          "port": "in"
+        }
+      },
+      {
+        "kind": "audio",
+        "from": {
+          "module": "plaits-main",
+          "port": "out"
+        },
+        "to": {
+          "module": "warps-main",
+          "port": "carrier.in"
+        }
+      },
+      {
+        "kind": "audio",
+        "from": {
+          "module": "rings-main",
+          "port": "odd"
+        },
+        "to": {
+          "module": "warps-main",
+          "port": "modulator.in"
+        }
+      },
+      {
+        "kind": "audio",
+        "from": {
+          "module": "warps-main",
+          "port": "out"
+        },
+        "to": {
+          "module": "clouds-main",
+          "port": "in.l"
+        }
+      },
+      {
+        "kind": "audio",
+        "from": {
+          "module": "warps-main",
+          "port": "aux"
+        },
+        "to": {
+          "module": "clouds-main",
+          "port": "in.r"
+        }
+      },
+      {
+        "kind": "audio",
+        "from": {
+          "module": "clouds-main",
+          "port": "out.l"
+        },
+        "to": {
+          "module": "master-1",
+          "port": "L"
+        }
+      },
+      {
+        "kind": "audio",
+        "from": {
+          "module": "clouds-main",
+          "port": "out.r"
+        },
+        "to": {
+          "module": "master-1",
+          "port": "R"
+        }
+      },
+      {
+        "kind": "audio",
+        "from": {
+          "module": "plaits-main",
+          "port": "aux"
+        },
+        "to": {
+          "module": "custom-main",
+          "port": "audio.in"
+        }
+      },
+      {
+        "kind": "audio",
+        "from": {
+          "module": "custom-main",
+          "port": "audio.out"
+        },
+        "to": {
+          "module": "master-1",
+          "port": "L"
+        }
+      }
+    ],
+    "master": {
+      "id": "master-1",
+      "type": "system.master.stereo.v1",
+      "version": 1,
+      "parameters": {
+        "gain": 0.75
+      }
+    }
+  },
+  "customDefinitions": {
+    "goho.custom.default.v2": {
+      "schema": "goho.custom-definition.v2",
+      "schema_version": 2,
+      "definition_id": "goho.custom.default.v2",
+      "definition_version": 1,
+      "name": "GOHO Custom Default",
+      "ownership": "user-editable",
+      "module_interface": {
+        "ports": [
+          {
+            "id": "audio.in",
+            "direction": "input",
+            "data_type": "audio",
+            "channels": 1
+          },
+          {
+            "id": "audio.out",
+            "direction": "output",
+            "data_type": "audio",
+            "channels": 1
+          }
+        ]
+      },
+      "nodes": [
+        {
+          "id": "audio-input",
+          "type": "audio.input",
+          "parameters": {},
+          "ports": {
+            "inputs": [],
+            "outputs": [
+              {
+                "id": "audio.out",
+                "direction": "output",
+                "data_type": "audio",
+                "channels": 1
+              }
+            ]
+          }
+        },
+        {
+          "id": "filter-1",
+          "type": "filter.lowpass",
+          "parameters": {
+            "cutoff_hz": 12000,
+            "resonance": 0.1
+          },
+          "ports": {
+            "inputs": [
+              {
+                "id": "audio.in",
+                "direction": "input",
+                "data_type": "audio",
+                "channels": 1
+              }
+            ],
+            "outputs": [
+              {
+                "id": "audio.out",
+                "direction": "output",
+                "data_type": "audio",
+                "channels": 1
+              }
+            ]
+          }
+        },
+        {
+          "id": "gain-1",
+          "type": "gain",
+          "parameters": {
+            "gain": 0.75
+          },
+          "ports": {
+            "inputs": [
+              {
+                "id": "audio.in",
+                "direction": "input",
+                "data_type": "audio",
+                "channels": 1
+              }
+            ],
+            "outputs": [
+              {
+                "id": "audio.out",
+                "direction": "output",
+                "data_type": "audio",
+                "channels": 1
+              }
+            ]
+          }
+        },
+        {
+          "id": "audio-output",
+          "type": "audio.output",
+          "parameters": {},
+          "ports": {
+            "inputs": [
+              {
+                "id": "audio.in",
+                "direction": "input",
+                "data_type": "audio",
+                "channels": 1
+              }
+            ],
+            "outputs": []
+          }
+        }
+      ],
+      "connections": [
+        {
+          "source_node_id": "audio-input",
+          "source_port_id": "audio.out",
+          "destination_node_id": "filter-1",
+          "destination_port_id": "audio.in"
+        },
+        {
+          "source_node_id": "filter-1",
+          "source_port_id": "audio.out",
+          "destination_node_id": "gain-1",
+          "destination_port_id": "audio.in"
+        },
+        {
+          "source_node_id": "gain-1",
+          "source_port_id": "audio.out",
+          "destination_node_id": "audio-output",
+          "destination_port_id": "audio.in"
+        }
+      ],
+      "exposed_parameters": [
+        {
+          "id": "filter-1.cutoff_hz",
+          "label": "Cutoff",
+          "node_id": "filter-1",
+          "parameter_id": "cutoff_hz",
+          "minimum": 20,
+          "maximum": 20000,
+          "default_value": 12000
+        },
+        {
+          "id": "filter-1.resonance",
+          "label": "Resonance",
+          "node_id": "filter-1",
+          "parameter_id": "resonance",
+          "minimum": 0,
+          "maximum": 1,
+          "default_value": 0.1
+        },
+        {
+          "id": "gain-1.gain",
+          "label": "Gain",
+          "node_id": "gain-1",
+          "parameter_id": "gain",
+          "minimum": 0,
+          "maximum": 4,
+          "default_value": 0.75
+        }
+      ],
+      "view_layout": {
+        "cable": {
+          "positions": [
+            {
+              "node_id": "audio-input",
+              "x": 60,
+              "y": 120
+            },
+            {
+              "node_id": "filter-1",
+              "x": 260,
+              "y": 120
+            },
+            {
+              "node_id": "gain-1",
+              "x": 460,
+              "y": 120
+            },
+            {
+              "node_id": "audio-output",
+              "x": 660,
+              "y": 120
+            }
+          ]
+        },
+        "designer": {
+          "algorithm": "topological-layers-v1"
+        }
+      }
+    }
+  }
+}

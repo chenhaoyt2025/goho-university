@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#070a12" />
+    <meta name="description" content="GOHO Online Modular Rack with synchronized Cable and Designer views" />
+    <title>GOHO Online Modular — Lab</title>
+    <link rel="stylesheet" href="./prototype.css?v=goho-web-online-010-rack010-cc22af3-r04" />
+    <script type="module" src="./app.mjs?v=goho-web-online-010-system-20261119"></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="../../" aria-label="Back to GOHO Party">
+        <span class="brand-mark">G</span>
+        <span><strong>GOHO PARTY</strong><small>ONLINE MODULAR / LAB</small></span>
+      </a>
+      <div class="top-state"><i></i><span>EXPERIMENTAL WORKSPACE</span></div>
+    </header>
+
+    <main id="rackShell" class="rack-shell">
+      <section class="rack-heading">
+        <div>
+          <p class="eyebrow">GOHO ONLINE MODULAR · SYSTEM</p>
+          <h1>System</h1>
+          <p class="rack-intro">Drag modules into the case. Patch audio from output to input.</p>
+        </div>
+        <div class="rack-actions">
+          <span id="rackSaveState" class="rack-save-state">LOCAL PATCH</span>
+          <button id="saveRack" class="button button-primary" type="button">Save Rack</button>
+          <button id="loadStereoDemo" class="button button-secondary" type="button">Stereo Demo</button>
+        </div>
+      </section>
+
+      <section class="rack-runtime panel" aria-label="Rack audio runtime">
+        <div class="rack-runtime-copy">
+          <span class="runtime-indicator" aria-hidden="true"></span>
+          <div><b id="rackAudioState" data-state="checking">CHECKING RACK DSP</b><small id="rackAudioDetails">Verifying GOHO-RACK-008 handoff assets…</small></div>
+        </div>
+        <div class="rack-runtime-actions">
+          <button id="rackStartAudio" class="button button-primary" type="button" disabled>Start Audio</button>
+          <button id="rackStopAudio" class="button button-secondary" type="button" disabled>Stop</button>
+        </div>
+      </section>
+
+      <section id="rackView" class="rack-view" aria-label="GOHO Rack">
+        <div class="rack-system-layout">
+          <aside class="rack-module-library panel" aria-label="Module library">
+            <div class="panel-heading"><span class="eyebrow">MODULE LIBRARY</span><span class="micro">3U</span></div>
+            <p>Click to add a module, or drag it into a 3U row.</p>
+            <div class="rack-library-group"><small>MUTABLE · ORIGINAL</small>
+              <button class="rack-library-item" type="button" data-add-rack-module="mutable.plaits"><span class="rack-library-icon plaits-icon"><img src="./assets/mutable-panels/plaits.png?v=goho-web-online-010" alt="" /></span><span><b>Plaits</b><small>Macro oscillator</small></span><code>12 HP</code></button>
+              <button class="rack-library-item" type="button" data-add-rack-module="mutable.rings"><span class="rack-library-icon rings-icon"><img src="./assets/mutable-panels/rings.png?v=goho-web-online-010" alt="" /></span><span><b>Rings</b><small>Resonator</small></span><code>14 HP</code></button>
+              <button class="rack-library-item" type="button" data-add-rack-module="mutable.clouds"><span class="rack-library-icon clouds-icon"><img src="./assets/mutable-panels/clouds.png?v=goho-web-online-010" alt="" /></span><span><b>Clouds</b><small>Texture synthesizer</small></span><code>18 HP</code></button>
+              <button class="rack-library-item" type="button" data-add-rack-module="mutable.warps"><span class="rack-library-icon warps-icon"><img src="./assets/mutable-panels/warps.png?v=goho-web-online-010" alt="" /></span><span><b>Warps</b><small>Meta-modulator</small></span><code>10 HP</code></button>
+            </div>
+            <div class="rack-library-group"><small>GOHO</small>
+              <button class="rack-library-item" type="button" data-add-rack-module="goho.custom"><span class="rack-library-icon custom-icon">G</span><span><b>Custom</b><small>Editable DSP patch</small></span><code>16 HP</code></button>
+            </div>
+            <div class="rack-library-legend"><span class="legend-ready"></span> RACK-010 DSP</div>
+          </aside>
+          <div class="rack-system-main">
+            <div class="rack-case-toolbar" aria-label="Rack zoom controls">
+              <span>104 HP · 3U / 1U / 3U</span>
+              <div><button id="rackZoomOut" type="button" aria-label="Zoom out">−</button><output id="rackZoomValue">100%</output><button id="rackZoomIn" type="button" aria-label="Zoom in">+</button><button id="rackZoomFit" type="button">FIT</button></div>
+            </div>
+            <div id="rackBoardViewport" class="rack-board-viewport">
+              <div id="rackBoard" class="rack-board">
+                <div class="rack-drop-zone rack-row rack-row-top" data-rack-row="top" aria-label="Upper 3U row"></div>
+                <div class="rack-drop-zone rack-row rack-row-middle" data-rack-row="1u" aria-label="Blank 1U row"><span>1U · UTILITY SPACE</span></div>
+                <div class="rack-drop-zone rack-row rack-row-bottom" data-rack-row="bottom" aria-label="Lower 3U row"></div>
+                <div class="rack-case-hardware" aria-hidden="true"><span class="case-screw tl"></span><span class="case-screw tr"></span><span class="case-screw bl"></span><span class="case-screw br"></span></div>
+                <svg id="rackCables" class="rack-cables" aria-label="Rack audio connections"></svg>
+                <div id="rackModules" class="rack-modules"></div>
+                <svg id="rackCableVisuals" class="rack-cable-visuals" aria-hidden="true"></svg>
+                <svg id="rackCablePlugs" class="rack-cable-plugs" aria-label="Cable plugs"></svg>
+                <div id="rackWireHint" class="rack-wire-hint" aria-live="polite">Output → input · Click a cable head to unplug</div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="rack-bottom-row">
+          <section class="rack-connections panel">
+            <div class="panel-heading"><span class="eyebrow">AUDIO ROUTING</span><span id="masterRouteState" class="micro">SILENT</span></div>
+            <div id="rackConnectionList" class="rack-connection-list"></div>
+          </section>
+          <section class="rack-patch panel">
+            <div class="panel-heading"><span class="eyebrow">RACK PATCH</span><span class="micro">V1 · LOCAL</span></div>
+            <div id="rackValidation" class="rack-validation">The patch is local to this browser.</div>
+            <pre id="rackPatchPreview" class="rack-patch-preview"></pre>
+          </section>
+        </div>
+        <section class="rack-hardware-entry panel" aria-label="Physical GOHO device setup">
+          <div><span class="eyebrow">GOHO HARDWARE</span><small>USB connection, device controls and hardware mapping</small></div>
+          <button id="openHardwareLab" class="button button-secondary" type="button">Hardware Setup</button>
+        </section>
+      </section>
+
+      <section id="customEditorView" class="custom-editor-view" aria-label="GOHO Custom Module Editor" hidden>
+        <div class="custom-editor-heading">
+          <div><button id="backToRack" class="button button-primary return-to-system" type="button">← RETURN TO RACK</button><span class="eyebrow">GOHO CUSTOM · ONE SHARED PATCH</span><h2>Module Editor</h2></div>
+          <div class="custom-editor-actions">
+            <div class="custom-add-actions">
+              <button id="addCustomOscillator" class="button button-secondary" type="button" data-custom-header-add>＋ OSC</button>
+              <button id="addCustomFilter" class="button button-secondary" type="button" data-custom-header-add>＋ Filter</button>
+              <button id="addCustomReverb" class="button button-secondary" type="button" data-custom-header-add>＋ Reverb</button>
+              <button id="addCustomGain" class="button button-secondary" type="button" data-custom-header-add>＋ Gain</button>
+              <button id="addCustomMixer" class="button button-secondary" type="button" data-custom-header-add>＋ Mixer</button>
+            </div>
+            <button id="undoCustomGraph" class="button button-quiet" type="button" disabled>Undo</button>
+            <button id="redoCustomGraph" class="button button-quiet" type="button" disabled>Redo</button>
+            <button id="saveCustomModule" class="button button-primary" type="button">Save Custom</button>
+          </div>
+        </div>
+        <div class="custom-editor-toolbar">
+          <div class="custom-view-switch" role="group" aria-label="Custom Patch display mode">
+            <button type="button" data-custom-view="cable" aria-pressed="true">Cable View</button>
+            <button type="button" data-custom-view="designer" aria-pressed="false">Designer View</button>
+          </div>
+          <div class="custom-library-controls">
+            <select id="customDefinitionSelect" aria-label="Saved Custom definitions"></select>
+            <button id="loadCustomDefinition" class="button button-secondary" type="button">Load Custom</button>
+            <input id="customDefinitionName" type="text" maxlength="48" placeholder="New Custom name" aria-label="New Custom name" />
+            <button id="saveCustomAs" class="button button-secondary" type="button">Save As</button>
+          </div>
+        </div>
+        <div id="customMigrationNotice" class="custom-migration-notice" role="status" aria-live="polite" hidden></div>
+        <div class="custom-editor-note"><span>Audio IN</span><span>One Custom Patch · Cable and Designer edit the same signal graph.</span><span>Audio OUT</span></div>
+        <div id="customWorkbench" class="custom-workbench">
+          <aside id="customModuleLibrary" class="custom-side-panel panel library" hidden>
+            <div class="panel-heading"><span class="eyebrow">MODULES</span><span class="micro">CUSTOM DSP</span></div>
+            <p>Click a unit to add it to this Patch.</p>
+            <button class="unit-tile" type="button" data-add-custom-unit="oscillator.basic"><span class="unit-symbol">∿</span><span><b>Oscillator</b><small>Mono source</small></span><span class="unit-add">+</span></button>
+            <button class="unit-tile" type="button" data-add-custom-unit="filter.lowpass"><span class="unit-symbol">F</span><span><b>Filter</b><small>Low-pass</small></span><span class="unit-add">+</span></button>
+            <button class="unit-tile" type="button" data-add-custom-unit="reverb.goho"><span class="unit-symbol violet">R</span><span><b>GOHO Reverb</b><small>Stereo space · mono path</small></span><span class="unit-add">+</span></button>
+            <button class="unit-tile" type="button" data-add-custom-unit="gain.volume"><span class="unit-symbol">G</span><span><b>Gain</b><small>Output level</small></span><span class="unit-add">+</span></button>
+            <button class="unit-tile" type="button" data-add-custom-unit="mixer.average"><span class="unit-symbol violet">Σ</span><span><b>Mixer</b><small>Average · 2–8 inputs</small></span><span class="unit-add">+</span></button>
+            <small>Audio IN and Audio OUT are fixed module boundaries.</small>
+          </aside>
+          <div id="customBoard" class="custom-board">
+            <svg id="customCables" class="rack-cables" aria-label="Custom module audio connections"></svg>
+            <div id="customNodes" class="custom-nodes"></div>
+            <svg id="customCableVisuals" class="rack-cable-visuals" aria-hidden="true"></svg>
+            <svg id="customCablePlugs" class="rack-cable-plugs" aria-label="Custom cable plugs"></svg>
+          </div>
+          <section id="customDesignerLayout" class="custom-designer-layout" aria-label="Two lane GOHO modular layout" hidden>
+            <article class="custom-designer-source panel">
+              <span class="unit-symbol">∿</span>
+              <div><b>OSC SOURCE</b><small id="customDesignerSourceName">RACK INPUT</small></div>
+              <label><span>OSC</span><select id="customOscSource" aria-label="Select oscillator source"></select></label>
+            </article>
+            <div class="custom-designer-split"><span></span><b>PARALLEL EFFECTS</b><span></span></div>
+            <div class="custom-designer-lanes">
+              <section class="custom-designer-lane panel" data-custom-lane="a">
+                <header><b>CHAIN A</b><span class="lane-count" data-custom-lane-count="a">0</span></header>
+                <div class="custom-designer-effects" data-custom-effects="a"></div>
+                <div class="custom-designer-adds"><button type="button" data-add-custom-lane="a" data-unit="filter.lowpass">＋ FILTER</button><button type="button" data-add-custom-lane="a" data-unit="reverb.goho">＋ REVERB</button></div>
+              </section>
+              <section class="custom-designer-lane panel" data-custom-lane="b">
+                <header><b>CHAIN B</b><span class="lane-count" data-custom-lane-count="b">0</span></header>
+                <div class="custom-designer-effects" data-custom-effects="b"></div>
+                <div class="custom-designer-adds"><button type="button" data-add-custom-lane="b" data-unit="filter.lowpass">＋ FILTER</button><button type="button" data-add-custom-lane="b" data-unit="reverb.goho">＋ REVERB</button></div>
+              </section>
+            </div>
+            <div class="custom-designer-merge"><span></span><b>MERGE</b><span></span></div>
+            <section class="custom-designer-post panel" hidden>
+              <header><b>POST EFFECTS</b><span>AFTER MERGE</span></header>
+              <div class="custom-designer-effects" data-custom-effects="post"></div>
+              <div class="custom-designer-adds"><button type="button" data-add-custom-lane="post" data-unit="filter.lowpass">＋ FILTER</button><button type="button" data-add-custom-lane="post" data-unit="reverb.goho">＋ REVERB</button><button type="button" data-add-custom-lane="post" data-unit="gain.volume">＋ GAIN</button></div>
+            </section>
+            <div class="custom-designer-output">CUSTOM AUDIO OUT</div>
+          </section>
+          <aside id="customNodeInspector" class="custom-side-panel panel inspector custom-node-inspector" hidden>
+            <div class="panel-heading"><span class="eyebrow">PARAMETERS</span><span class="micro" id="customSelectedType">—</span></div>
+            <div id="customInspectorBody"><p>Select a DSP unit to edit its parameters.</p></div>
+            <section class="custom-hardware-mapping" aria-label="Physical hardware controls">
+              <div class="panel-heading"><span class="eyebrow">HARDWARE CONTROLS</span><span id="customHardwareState" class="micro">DISCONNECTED</span></div>
+              <div id="customHardwareControls" class="custom-hardware-controls"></div>
+              <div class="custom-hardware-actions">
+                <button id="connectCustomHardware" class="button button-secondary" type="button">Connect GOHO</button>
+                <button id="disconnectCustomHardware" class="button button-quiet" type="button" hidden>Disconnect</button>
+              </div>
+              <small class="hardware-map-note">Mapped knobs control this browser Custom Patch. Sending this DSP graph to hardware is a separate compatibility-checked operation.</small>
+            </section>
+          </aside>
+        </div>
+        <div id="customValidation" class="custom-validation" role="status" aria-live="polite">Audio IN → Filter → Gain → Audio OUT</div>
+      </section>
+
+    </main>
+
+    <main class="shell" hidden>
+      <section class="title-row">
+        <div><p class="eyebrow">WEB PATCH · HARDWARE CONFIG ARE SEPARATE</p><h1>GOHO Online Modular</h1><p class="intro">Build and save a patch locally. Audio and device deployment show their real readiness.</p></div>
+        <div class="draft-actions">
+          <button id="returnRackView" class="button button-secondary" type="button">← Rack</button>
+          <span id="draftStatus" class="draft-status">LOCAL DRAFT</span>
+          <button id="savePatch" class="button button-primary" type="button">Save Patch</button>
+          <button id="undoPatch" class="button button-quiet" type="button" disabled>Undo</button>
+          <button id="redoPatch" class="button button-quiet" type="button" disabled>Redo</button>
+          <button id="importPatchButton" class="button button-secondary" type="button">Import</button>
+          <input id="importPatchFile" type="file" accept="application/json,.json" hidden />
+          <button id="exportPatch" class="button button-secondary" type="button">Export</button>
+          <button id="resetDraft" class="button button-quiet" type="button">New</button>
+        </div>
+      </section>
+
+      <section class="audio-panel panel" aria-label="GOHO Web DSP audio runtime">
+        <div class="audio-main">
+          <div><span class="eyebrow">SOFTWARE DSP</span><strong id="audioState">DSP HANDOFF PENDING</strong><small id="audioDetails">Checking GOHO DSP handoff…</small></div>
+          <div class="audio-actions"><button id="startAudio" class="button button-primary" type="button" disabled>Start Audio</button><button id="stopAudio" class="button button-secondary" type="button" disabled>Stop</button><button id="downloadAudioDiagnostics" class="button button-quiet" type="button">Download diagnostics</button></div>
+        </div>
+        <div class="audio-metrics">
+          <span>Context <b id="audioContextState">Not created</b></span><span>Rate <b id="audioSampleRate">—</b></span><span>Block <b id="audioBlockSize">—</b></span><span>Quantum range <b id="audioBlockRange">—</b></span><span>WASM <b id="audioWasmBytes">—</b></span><span>Linear memory <b id="audioMemoryBytes">—</b></span><span>Timer <b id="audioTimingSource">—</b></span><span>DSP avg <b id="audioProcessTime">—</b></span><span>p95 / p99 <b id="audioProcessPercentiles">—</b></span><span>DSP max <b id="audioProcessMax">—</b></span><span>Budget <b id="audioBudget">—</b></span><span>DSP errors <b id="audioProcessErrors">—</b></span><span>Contexts <b id="audioInstanceCount">—</b></span><span>Output <b>Browser default</b></span>
+        </div>
+      </section>
+
+      <section class="mode-panel panel" aria-label="Working mode">
+        <div class="mode-controls"><span class="eyebrow">MODE</span><button type="button" data-mode="software" aria-pressed="true">Software</button><button type="button" data-mode="hardware" aria-pressed="false">Hardware</button><button type="button" data-mode="hybrid" aria-pressed="false">Hybrid</button></div>
+        <p id="modeExplanation"></p>
+      </section>
+
+      <div id="migrationWarnings" class="migration-warnings" role="status" aria-live="polite"></div>
+
+      <section class="workspace" aria-label="Modular graph editor">
+        <aside class="library panel">
+          <div class="panel-heading"><span class="eyebrow">MODULES</span><span class="micro">SCHEMA V1</span></div>
+          <div id="moduleLibraryList" class="unit-list"><div class="fixed-source"><span class="unit-symbol">∿</span><span><b>OSC</b><small>Loading program module catalog…</small></span><span class="unit-fixed-label">FIXED</span></div></div>
+          <div id="libraryRuntimeNotice" class="library-note">Catalog metadata comes from the program handoff. Checking the verified local audio runtime…</div>
+          <div class="library-footer"><span class="signal-dot"></span><span id="libraryStatus">Loading module catalog status…</span></div>
+        </aside>
+
+        <section class="graph-panel panel">
+          <div class="panel-heading graph-heading"><span class="eyebrow">SIGNAL FLOW</span><span class="micro">GOHO SCHEMA V1 · 48 kHz</span></div>
+          <div id="graphCanvas" class="graph-canvas">
+            <article id="oscNode" class="graph-node source-node" data-node-id="osc-main" tabindex="0" role="button" aria-label="Select OSC source">
+              <div class="node-head"><span class="node-icon">∿</span><span class="node-kind">SOURCE</span><span class="node-fixed">FIXED</span></div>
+              <div class="node-title">OSC <span>Shared mono source</span></div>
+              <div class="node-summary" id="oscSummary"></div>
+              <button class="node-open" type="button" data-select-node="osc-main">Edit source <span>↗</span></button>
+            </article>
+            <div class="splitter"><span></span><b>PARALLEL SPLIT</b><span></span></div>
+            <div class="branch-grid">
+              <section class="lane" data-lane="chain_a" aria-label="Chain A">
+                <header><b>CHAIN A</b><span class="lane-count" data-count="chain_a">0</span></header>
+                <div class="lane-nodes" data-drop-lane="chain_a"></div>
+                <button class="lane-add" data-add-lane="chain_a" type="button" aria-expanded="false">＋ <span>Add effect</span></button>
+                <div class="quick-add" data-quick-menu="chain_a" hidden><button type="button" data-quick-unit="filter">FILTER</button><button type="button" data-quick-unit="reverb">REVERB</button></div>
+              </section>
+              <section class="lane" data-lane="chain_b" aria-label="Chain B">
+                <header><b>CHAIN B</b><span class="lane-count" data-count="chain_b">0</span></header>
+                <div class="lane-nodes" data-drop-lane="chain_b"></div>
+                <button class="lane-add" data-add-lane="chain_b" type="button" aria-expanded="false">＋ <span>Add effect</span></button>
+                <div class="quick-add" data-quick-menu="chain_b" hidden><button type="button" data-quick-unit="filter">FILTER</button><button type="button" data-quick-unit="reverb">REVERB</button></div>
+              </section>
+            </div>
+            <div class="merge-bus"><span></span><b>MERGE · AVERAGE</b><span></span></div>
+            <section class="post-lane" data-lane="post_merge">
+              <header><b>POST-MERGE</b><span>MAX 2 EFFECTS + MASTER</span></header>
+              <div class="lane-nodes" data-drop-lane="post_merge"></div>
+              <button class="lane-add" data-add-lane="post_merge" type="button" aria-expanded="false">＋ <span>Add unit</span></button>
+              <div class="quick-add" data-quick-menu="post_merge" hidden><button type="button" data-quick-unit="filter">FILTER</button><button type="button" data-quick-unit="reverb">REVERB</button><button type="button" data-quick-unit="master">MASTER</button></div>
+            </section>
+            <div class="output-line"><span></span><b>OUTPUT · STEREO</b><span></span></div>
+          </div>
+          <div class="graph-legend"><span><i class="legend-source"></i>Shared source</span><span><i class="legend-branch"></i>Parallel path</span><span><i class="legend-post"></i>Post-merge</span></div>
+        </section>
+
+        <aside class="inspector-column">
+          <section class="inspector panel">
+            <div class="panel-heading"><span class="eyebrow">PARAMETERS</span><span class="micro" id="selectedType">OSC</span></div>
+            <div id="inspectorBody" class="inspector-body"></div>
+          </section>
+
+          <section class="hardware panel">
+            <div class="panel-heading"><span class="eyebrow">GOHO HARDWARE</span><span id="devicePill" class="pending-pill">DISCONNECTED</span></div>
+            <div class="hardware-state"><span class="hardware-orbit">◎</span><div><b id="deviceIdentity">No GOHO device connected</b><div id="deviceDetails" class="device-details"><span>WebUSB · GOHO Graph Prototype only</span></div></div></div>
+            <div id="deviceApplyState" class="device-apply-state">No Web Patch has been applied to the device.</div>
+            <details class="hardware-config-details"><summary>Capabilities and cached config</summary><pre id="deviceProtocolPreview">Not connected.</pre></details>
+            <div class="device-buttons"><button id="connectGoho" type="button" class="button button-connect">Connect GOHO</button><button id="disconnectGoho" type="button" class="button button-secondary" disabled>Disconnect</button><button id="refreshGoho" type="button" class="button button-quiet" disabled>Read Device Info</button><button id="readbackGoho" type="button" class="button button-quiet" disabled>Config Echo</button></div>
+            <p class="hardware-explain">Only the exact GOHO Graph Prototype USB product and HELLO app ID 16 are accepted. GET_CONFIG reports cached config, not active audio.</p>
+            <div id="hardwareMilestones" class="hardware-milestones" aria-live="polite"></div>
+            <button id="downloadWebUsbDiagnostics" type="button" class="button button-quiet webusb-diagnostics-button">Download WebUSB Diagnostics</button>
+            <details class="panel-reference"><summary>GOHO GIFT panel reference</summary><img src="../../assets/images/GIFT.png" alt="GOHO GIFT module panel reference" /><small>Control IDs below come from the hardware registry. The registry does not define panel x/y hotspots, so this image is not overlaid with guessed hit zones.</small></details>
+            <div class="demo-title"><span>REGISTERED POTENTIOMETERS</span><i id="controlMapHint">SCHEMA IDs · NO DEMO CONTROLS</i></div>
+            <div id="hardwareControls" class="hardware-controls"></div>
+            <div id="mappingList" class="mapping-list"></div>
+          </section>
+
+          <section class="validation panel">
+            <div class="panel-heading"><span class="eyebrow">VALIDATION</span><span id="validationIcon" class="validation-icon">—</span></div>
+            <button id="validateDraft" type="button" class="button button-secondary">Check Web Patch</button>
+            <div id="validationMessage" class="validation-message">Checks the local graph structure and parameter ranges.</div>
+            <div class="hardware-validation"><b>GOHO deployment</b><p id="hardwareValidation">Connect and identify a GOHO board to check deployment compatibility.</p></div>
+            <button id="prepareHardware" type="button" class="button button-primary" disabled>Validate on GOHO</button>
+            <div id="deviceValidationResult" class="validation-message"></div>
+            <div class="device-actions">
+              <button id="applyHardware" type="button" class="button button-secondary" disabled>Apply</button>
+              <button id="saveHardware" type="button" class="button button-secondary" disabled title="Locked until physical acceptance passes and you explicitly approve persistent writes">Save to GOHO · Locked</button>
+              <button id="exportHardware" type="button" class="button button-quiet" disabled>Export device config</button>
+            </div>
+            <p class="hardware-save-lock">Flash Save stays disabled until physical nonpersistent checks pass and you explicitly approve it. Apply is staged; GET_CONFIG does not prove active audio.</p>
+            <details class="hardware-config-details"><summary>Hardware config preview</summary><pre id="hardwareConfigPreview">Not generated.</pre></details>
+          </section>
+        </aside>
+      </section>
+
+      <section class="json-panel panel">
+        <div class="panel-heading"><span class="eyebrow">WEB PATCH · LOCAL JSON</span><span class="micro">NOT THE DEVICE SCHEMA</span></div>
+        <pre id="jsonPreview" aria-label="Web Patch JSON"></pre>
+      </section>
+      <footer class="footer">LOCAL PATCH · GRAPH DEPLOYMENT EXPERIMENT · USB CONFIG USES THE GOHO VENDOR INTERFACE ONLY</footer>
+    </main>
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <script type="module" src="./rack-app.mjs?v=goho-web-online-010-rack010-cc22af3-r07"></script>
+  </body>
+</html>

@@ -1,0 +1,243 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://goho.dev/schemas/custom-definition-v2.json",
+  "title": "GOHO Custom Definition v2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema", "schema_version", "definition_id", "definition_version",
+    "name", "ownership", "module_interface", "nodes", "connections",
+    "exposed_parameters", "view_layout"
+  ],
+  "properties": {
+    "schema": { "const": "goho.custom-definition.v2" },
+    "schema_version": { "const": 2 },
+    "definition_id": { "type": "string", "minLength": 1, "maxLength": 96 },
+    "definition_version": { "type": "integer", "minimum": 1 },
+    "name": { "type": "string", "minLength": 1, "maxLength": 96 },
+    "ownership": { "const": "user-editable" },
+    "module_interface": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ports"],
+      "properties": {
+        "ports": {
+          "const": [
+            { "id": "audio.in", "direction": "input", "data_type": "audio", "channels": 1 },
+            { "id": "audio.out", "direction": "output", "data_type": "audio", "channels": 1 }
+          ]
+        }
+      }
+    },
+    "nodes": {
+      "type": "array", "minItems": 2, "maxItems": 32,
+      "items": { "oneOf": [
+        { "$ref": "#/$defs/audioInput" },
+        { "$ref": "#/$defs/lowpass" },
+        { "$ref": "#/$defs/gain" },
+        { "$ref": "#/$defs/audioOutput" },
+        { "$ref": "#/$defs/oscillator" },
+        { "$ref": "#/$defs/mixer" },
+        { "$ref": "#/$defs/reverb" }
+      ] }
+    },
+    "connections": {
+      "type": "array", "minItems": 1, "maxItems": 64,
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["source_node_id", "source_port_id", "destination_node_id", "destination_port_id"],
+        "properties": {
+          "source_node_id": { "$ref": "#/$defs/nodeId" },
+          "source_port_id": { "const": "audio.out" },
+          "destination_node_id": { "$ref": "#/$defs/nodeId" },
+          "destination_port_id": { "type": "string", "enum": ["audio.in", "in.0", "in.1", "in.2", "in.3"] }
+        }
+      }
+    },
+    "exposed_parameters": {
+      "type": "array", "maxItems": 256,
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["id", "label", "node_id", "parameter_id", "minimum", "maximum", "default_value"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+          "label": { "type": "string", "minLength": 1, "maxLength": 96 },
+          "node_id": { "$ref": "#/$defs/nodeId" },
+          "parameter_id": { "type": "string", "minLength": 1, "maxLength": 48 },
+          "minimum": { "type": "number" },
+          "maximum": { "type": "number" },
+          "default_value": { "type": "number" }
+        }
+      }
+    },
+    "migration_metadata": {
+      "type": "object", "additionalProperties": false,
+      "required": ["source_schema", "source_graph_v1", "notes"],
+      "properties": {
+        "source_schema": { "const": "goho.graph-config.v1" },
+        "source_graph_v1": {
+          "type": "object",
+          "required": ["schema_version", "sample_rate_hz", "source", "parallel", "post_merge"],
+          "properties": { "schema_version": { "const": 1 } }
+        },
+        "notes": {
+          "type": "array", "minItems": 1,
+          "items": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "view_layout": {
+      "type": "object", "additionalProperties": false,
+      "required": ["cable", "designer"],
+      "properties": {
+        "cable": {
+          "type": "object", "additionalProperties": false,
+          "required": ["positions"],
+          "properties": {
+            "positions": {
+              "type": "array", "maxItems": 32,
+              "items": {
+                "type": "object", "additionalProperties": false,
+                "required": ["node_id", "x", "y"],
+                "properties": {
+                  "node_id": { "$ref": "#/$defs/nodeId" },
+                  "x": { "type": "number", "minimum": 0 },
+                  "y": { "type": "number", "minimum": 0 }
+                }
+              }
+            }
+          }
+        },
+        "designer": {
+          "type": "object", "additionalProperties": false,
+          "required": ["algorithm"],
+          "properties": { "algorithm": { "const": "topological-layers-v1" } }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "nodeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "typedPort": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "direction", "data_type", "channels"],
+      "properties": {
+        "id": { "type": "string" },
+        "direction": { "enum": ["input", "output"] },
+        "data_type": { "const": "audio" },
+        "channels": { "const": 1 }
+      }
+    },
+    "base": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type", "parameters", "ports"],
+      "properties": {
+        "id": { "$ref": "#/$defs/nodeId" },
+        "type": { "type": "string" },
+        "parameters": { "type": "object" },
+        "ports": {
+          "type": "object", "additionalProperties": false,
+          "required": ["inputs", "outputs"],
+          "properties": {
+            "inputs": { "type": "array", "items": { "$ref": "#/$defs/typedPort" } },
+            "outputs": { "type": "array", "items": { "$ref": "#/$defs/typedPort" } }
+          }
+        }
+      }
+    },
+    "audioInput": {
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "properties": {
+        "type": { "const": "audio.input" },
+        "parameters": { "const": {} },
+        "ports": { "const": { "inputs": [], "outputs": [{ "id": "audio.out", "direction": "output", "data_type": "audio", "channels": 1 }] } }
+      }
+    },
+    "lowpass": {
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "properties": {
+        "type": { "const": "filter.lowpass" },
+        "parameters": {
+          "type": "object", "additionalProperties": false,
+          "required": ["cutoff_hz", "resonance"],
+          "properties": {
+            "cutoff_hz": { "type": "number", "minimum": 20, "maximum": 20000 },
+            "resonance": { "type": "number", "minimum": 0, "maximum": 1 }
+          }
+        },
+        "ports": { "const": { "inputs": [{ "id": "audio.in", "direction": "input", "data_type": "audio", "channels": 1 }], "outputs": [{ "id": "audio.out", "direction": "output", "data_type": "audio", "channels": 1 }] } }
+      }
+    },
+    "gain": {
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "properties": {
+        "type": { "const": "gain" },
+        "parameters": {
+          "type": "object", "additionalProperties": false,
+          "required": ["gain"], "properties": { "gain": { "type": "number", "minimum": 0, "maximum": 4 } }
+        },
+        "ports": { "const": { "inputs": [{ "id": "audio.in", "direction": "input", "data_type": "audio", "channels": 1 }], "outputs": [{ "id": "audio.out", "direction": "output", "data_type": "audio", "channels": 1 }] } }
+      }
+    },
+    "audioOutput": {
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "properties": {
+        "type": { "const": "audio.output" },
+        "parameters": { "const": {} },
+        "ports": { "const": { "inputs": [{ "id": "audio.in", "direction": "input", "data_type": "audio", "channels": 1 }], "outputs": [] } }
+      }
+    },
+    "oscillator": {
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "properties": {
+        "type": { "const": "oscillator.sine" },
+        "parameters": {
+          "type": "object", "additionalProperties": false,
+          "required": ["frequency_hz", "amplitude"],
+          "properties": {
+            "frequency_hz": { "type": "number", "minimum": 1, "maximum": 20000 },
+            "amplitude": { "type": "number", "minimum": 0, "maximum": 1 }
+          }
+        },
+        "ports": { "const": { "inputs": [], "outputs": [{ "id": "audio.out", "direction": "output", "data_type": "audio", "channels": 1 }] } }
+      }
+    },
+    "mixer": {
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "properties": {
+        "type": { "const": "mixer" },
+        "parameters": {
+          "type": "object", "additionalProperties": false,
+          "required": ["input_gains"],
+          "properties": {
+            "input_gains": { "type": "array", "minItems": 4, "maxItems": 4, "items": { "type": "number", "minimum": 0, "maximum": 4 } }
+          }
+        },
+        "ports": { "const": { "inputs": [
+          { "id": "in.0", "direction": "input", "data_type": "audio", "channels": 1 },
+          { "id": "in.1", "direction": "input", "data_type": "audio", "channels": 1 },
+          { "id": "in.2", "direction": "input", "data_type": "audio", "channels": 1 },
+          { "id": "in.3", "direction": "input", "data_type": "audio", "channels": 1 }
+        ], "outputs": [{ "id": "audio.out", "direction": "output", "data_type": "audio", "channels": 1 }] } }
+      }
+    },
+    "reverb": {
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "properties": {
+        "type": { "const": "reverb" },
+        "parameters": {
+          "type": "object", "additionalProperties": false,
+          "required": ["mix", "time", "density", "diffusion"],
+          "properties": {
+            "mix": { "type": "number", "minimum": 0, "maximum": 1 },
+            "time": { "type": "number", "minimum": 0, "maximum": 1 },
+            "density": { "type": "number", "minimum": 0, "maximum": 0.8 },
+            "diffusion": { "type": "number", "minimum": 0, "maximum": 0.8 }
+          }
+        },
+        "ports": { "const": { "inputs": [{ "id": "audio.in", "direction": "input", "data_type": "audio", "channels": 1 }], "outputs": [{ "id": "audio.out", "direction": "output", "data_type": "audio", "channels": 1 }] } }
+      }
+    }
+  }
+}

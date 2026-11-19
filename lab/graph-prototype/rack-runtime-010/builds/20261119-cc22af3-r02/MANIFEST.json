@@ -1,0 +1,185 @@
+{
+  "handoff": "GOHO Rack 010",
+  "status": "EXPERIMENTAL",
+  "build_id": "20261119-cc22af3-r02",
+  "source_branch": "feature/goho-next019-webusb-graph-prototype",
+  "source_head": "cc22af34662eb8558d10101cfdec3cebbb1add18",
+  "abi": "GOHO Rack C ABI v1",
+  "patch_schema": "goho.rack-patch.v2",
+  "sample_rate_hz": 48000,
+  "toolchain": {
+    "host_compiler": "Apple clang 17.0.0",
+    "cmake": "4.2.3",
+    "emscripten": "7.0.0-git",
+    "node": "v26.13.1"
+  },
+  "runtime_memory": {
+    "wasm_linear_memory_bytes": 16777216,
+    "wasm_context_bytes": 6455744,
+    "native_context_pool_bytes": 6496288
+  },
+  "upstream": {
+    "mutable_commit": "f4cfa7697095a28d292bff758beb51deb49b5a86",
+    "mutable_tree": "ff8f91e678a0bf64dfdc40dfe84e506c91849888",
+    "stmlib_commit": "e3bd7c9cc00e4364166f9905c0509b6ffd0535ec",
+    "stmlib_tree": "613fc0a4cea9530105606f932bb84768cd4be131"
+  },
+  "files": [
+    {
+      "path": "README.md",
+      "size_bytes": 2797,
+      "sha256": "bc4457f445b419536be88c3d1496d77aefebecf76ca817451a058cc373125e2d"
+    },
+    {
+      "path": "TEST_RESULTS.md",
+      "size_bytes": 1861,
+      "sha256": "e61d90e18c18cf64fad3bcdb3ec28e0622feb9a02ccadea72072afcb3d6c09ba"
+    },
+    {
+      "path": "docs/goho/interop/GOHO_GRAPH_APPLY_LIFECYCLE.md",
+      "size_bytes": 11020,
+      "sha256": "c3ad7d1e7213b66008eca82f2e936104672827a93b190ddb357cb11aa9fd8c25"
+    },
+    {
+      "path": "tools/rack_008/interop/GOHO_CUSTOM_DEFINITION_V2.schema.json",
+      "size_bytes": 9867,
+      "sha256": "a3f9269d58e970fe6d173ddf49def4056f80fde7c123f8ebbda2022e8926684c"
+    },
+    {
+      "path": "tools/rack_008/interop/GOHO_CUSTOM_GRAPH_V2_CONTRACT.md",
+      "size_bytes": 5701,
+      "sha256": "71f6e4825ae9249e235c44c9414447fec0ea70a618ec6ce71432435d2bce9ae0"
+    },
+    {
+      "path": "tools/rack_008/interop/GOHO_CUSTOM_NODE_REGISTRY_V2.json",
+      "size_bytes": 5103,
+      "sha256": "d8784fd6b0aeef9f69274af0826a8b3080abaf6d14eb7bc95c3668f180799dea"
+    },
+    {
+      "path": "tools/rack_008/web/custom_module_editor.mjs",
+      "size_bytes": 14541,
+      "sha256": "91f5c9f1a6b19f082e7fc8fbc8df8f5e7569784c9cde8585cadfc6d2c9ea01b5"
+    },
+    {
+      "path": "tools/rack_008/web/patch_adapter.mjs",
+      "size_bytes": 37296,
+      "sha256": "7c49795abbdb1595803e29bc3dc9f4b5e939a35f5277f302e816451cc2129a6d"
+    },
+    {
+      "path": "tools/rack_010/CMakeLists.txt",
+      "size_bytes": 6302,
+      "sha256": "8e4f60e76557b9dae1f6f61dbb14db294924bcf912a9e5a1028e8b9b0d645bbc"
+    },
+    {
+      "path": "tools/rack_010/include/goho_rack_010/rack_api.h",
+      "size_bytes": 3790,
+      "sha256": "c5a1aa16fba4506a03ae0008ec624ca275647f1c80eaaf9944f8683d19a846be"
+    },
+    {
+      "path": "tools/rack_010/interop/GOHO_RACK_010_C_ABI.md",
+      "size_bytes": 4532,
+      "sha256": "402954b5ac116089070e3be7f5b0380d14f857181feef74103bf03c354c856e2"
+    },
+    {
+      "path": "tools/rack_010/interop/GOHO_RACK_MODULE_REGISTRY_V2.json",
+      "size_bytes": 7603,
+      "sha256": "be9615114e4e2b1649505184fe92ceb1a9ec50762a8cc07cfe87c34751aa10fb"
+    },
+    {
+      "path": "tools/rack_010/interop/GOHO_RACK_PATCH_V2.schema.json",
+      "size_bytes": 7857,
+      "sha256": "9b3c0aeeb2a997d27ca414da7fa3deee97bc2c576708e8985d11997bd90241cb"
+    },
+    {
+      "path": "tools/rack_010/interop/examples/custom_definition_v2.json",
+      "size_bytes": 2660,
+      "sha256": "6489b225a58a24fabe77b44a18fce4db8a9ec4a99c5c7a18038023c536032e0e"
+    },
+    {
+      "path": "tools/rack_010/interop/examples/default_rack_patch_v2.json",
+      "size_bytes": 8548,
+      "sha256": "2b7bc193035dbd2cf4a79f827d1cfe1d3c236dfe40aa5f75dac62b20b8f9b5cd"
+    },
+    {
+      "path": "tools/rack_010/provenance/LICENSE_STMLIB.txt",
+      "size_bytes": 2746,
+      "sha256": "6fde7600ac71ff9e4bdc28b642063d1a65e195f28bb07fb52a9b476efb5aa791"
+    },
+    {
+      "path": "tools/rack_010/provenance/MUTABLE_SOURCE_README.md",
+      "size_bytes": 2960,
+      "sha256": "437f4a15b7683dafabfbda1c09e0e8055e2d304cfefcb6b58c9c1f66539728c4"
+    },
+    {
+      "path": "tools/rack_010/provenance/PROVENANCE_AND_LICENSES.md",
+      "size_bytes": 3082,
+      "sha256": "48c33cbf028271b0a3b5eb0716812e0e3b94e7b57dcf98545ace878e649830b0"
+    },
+    {
+      "path": "tools/rack_010/provenance/SOURCE_MANIFEST.csv",
+      "size_bytes": 60729,
+      "sha256": "9eb6c653ede1462a0d1c5cd36ffa40013dd70c9a6f9dc280377810d2f943b3aa"
+    },
+    {
+      "path": "tools/rack_010/scripts/generate_source_manifest.py",
+      "size_bytes": 5883,
+      "sha256": "c286e572afdd185bda194b4917eb297991d8ea1628e9c43a955e8ee11a86cb9e"
+    },
+    {
+      "path": "tools/rack_010/src/rack_runtime.cc",
+      "size_bytes": 55929,
+      "sha256": "ba4ee59c84485c25ba6c6f30b12d45b467f6ff550214e92ddd42c0db8c4e5e8f"
+    },
+    {
+      "path": "tools/rack_010/tests/patch_adapter_test.mjs",
+      "size_bytes": 2651,
+      "sha256": "53de4db7d2b649d0a5585d2de9e368e00432b803d6a195709ea1bfa76fc576a1"
+    },
+    {
+      "path": "tools/rack_010/tests/rack_runtime_test.cc",
+      "size_bytes": 20401,
+      "sha256": "c452a440b3caccf659a5cfcc51a938e6db51569db347e39236983e88ae97509b"
+    },
+    {
+      "path": "tools/rack_010/tests/wasm_parity_test.mjs",
+      "size_bytes": 7250,
+      "sha256": "93ddaa0324c340aacdd6ad09f7536507db39e2319ee7e48d7540c11f45c09223"
+    },
+    {
+      "path": "tools/rack_010/tests/worklet_scope_shim_test.mjs",
+      "size_bytes": 3901,
+      "sha256": "f2d1171e42018a614ef1d85a5b20cacf9c422ac8a366ac8421f9ba80bf656062"
+    },
+    {
+      "path": "tools/rack_010/web/goho_rack_010.map",
+      "size_bytes": 927468,
+      "sha256": "e04184346b74d69b19cbd3b65a37156dbb73490ddcae9e29eeedcf50aa88d912"
+    },
+    {
+      "path": "tools/rack_010/web/goho_rack_010.mjs",
+      "size_bytes": 55248,
+      "sha256": "c145a8227cd846f7ee98c23a4cee85d4731ef72c6e5727f1c5da90d5f1e8de88"
+    },
+    {
+      "path": "tools/rack_010/web/goho_rack_010.wasm",
+      "size_bytes": 681572,
+      "sha256": "eab2f1035080a6ab09c46f01523c039dd1a84c638fb82219bdc8f4aef50975e5"
+    },
+    {
+      "path": "tools/rack_010/web/goho_rack_010_worklet_processor.mjs",
+      "size_bytes": 5318,
+      "sha256": "4e7fb2cac0647798f30abe4280914f3d3a1f117e68a06cd5c2d81402a1e47b18"
+    },
+    {
+      "path": "tools/rack_010/web/patch_adapter_v2.mjs",
+      "size_bytes": 19109,
+      "sha256": "3609c48d4c1a34de8f7142c87dda5173640f78e84431fe9a1cf1b72c4e83968b"
+    },
+    {
+      "path": "tools/rack_010/web/rack_controller_v2.mjs",
+      "size_bytes": 3721,
+      "sha256": "c83cf08d2e16315ef2dc7319373e243fb8508adbc26cf74057b11de616f7b9a2"
+    }
+  ],
+  "real_chrome_audio_worklet": "NOT_RUN"
+}

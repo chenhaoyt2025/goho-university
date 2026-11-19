@@ -1,0 +1,49 @@
+{
+  "handoff": "goho-rack-008",
+  "schema_version": 1,
+  "rack_patch_schema": "goho.rack-patch.v1",
+  "custom_definition_schema": "goho.custom-definition.v1",
+  "rack_c_abi_version": 1,
+  "sample_rate_hz": 48000,
+  "handoff_zip_sha256": "98cedf81f5002ee82127ff26428a251734b3b01e8d613e266d5e1f3094aefec3",
+  "handoff_manifest_sha256": "18ebb8245337702aa0f1bac351b894c195e166eb38c7e3fcd0a45eecf941f771",
+  "build_id": "1b10ba10f8a2",
+  "assets": [
+    {
+      "path": "builds/1b10ba10f8a2/goho_rack_008.mjs",
+      "source_path": "web/goho_rack_008.mjs",
+      "size_bytes": 30406,
+      "sha256": "c0269869155edc8811da28603de0c5a7aedc08c5b10e345d9dac92aee8424c5a"
+    },
+    {
+      "path": "builds/1b10ba10f8a2/goho_rack_008.wasm",
+      "source_path": "web/goho_rack_008.wasm",
+      "size_bytes": 225738,
+      "sha256": "1b10ba10f8a2d3b5d84ee96d37b118461b7b4f07bb232cf8bd0bf36165dca509"
+    },
+    {
+      "path": "builds/1b10ba10f8a2/goho_rack_008_loader.mjs",
+      "source_path": "web/goho_rack_008_loader.mjs",
+      "size_bytes": 1794,
+      "sha256": "45a68913145da0259a30c0b54b3f3f952bdab1362b8754596ce58ef73b1bb2f7"
+    },
+    {
+      "path": "builds/1b10ba10f8a2/goho_rack_008_worklet_processor.mjs",
+      "source_path": "web/goho_rack_008_worklet_processor.mjs",
+      "size_bytes": 3981,
+      "sha256": "c007aa6b1a8aff412af3a35ac04696d11c0a6cc68427b7b78b1f19e4905b2c59"
+    },
+    {
+      "path": "builds/1b10ba10f8a2/patch_adapter.mjs",
+      "source_path": "web/patch_adapter.mjs",
+      "size_bytes": 9994,
+      "sha256": "033e314ad0450fc2f989138ac04dc0c03a4f093880ad917b5fbaad3a39e19308"
+    },
+    {
+      "path": "builds/1b10ba10f8a2/rack_controller.mjs",
+      "source_path": "web/rack_controller.mjs",
+      "size_bytes": 2357,
+      "sha256": "5b442a19b1e6c369abfdb86c43471be411d19c1e791d7d1a8f85121f838eaeae"
+    }
+  ]
+}

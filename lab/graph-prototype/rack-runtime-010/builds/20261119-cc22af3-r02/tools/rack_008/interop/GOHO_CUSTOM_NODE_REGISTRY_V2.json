@@ -1,0 +1,214 @@
+{
+  "schema": "goho.custom-node-registry.v2",
+  "version": 2,
+  "sample_rate_hz": 48000,
+  "limits": {
+    "max_nodes": 32,
+    "max_connections": 64,
+    "feedback": "unsupported; direct and indirect cycles are rejected",
+    "input_fan_in": "one driver per typed input port",
+    "output_fan_out": "bounded by max_connections; source buffers are immutable to consumers"
+  },
+  "audio_buffer_semantics": {
+    "format": "mono float32 PCM at 48000 Hz",
+    "ownership": "each compiled node writes one scalar scratch slot per sample; edges read the source slot without mutation",
+    "mixer": "sums every connected input slot multiplied by the matching input_gains[index] parameter",
+    "realtime": "graph validation, topology compilation, and parameter parsing run before the block; processing uses fixed arrays and does not allocate"
+  },
+  "nodes": [
+    {
+      "type": "audio.input",
+      "runtime_type": 0,
+      "parameters": {},
+      "inputs": [],
+      "outputs": [
+        {
+          "id": "audio.out",
+          "data_type": "audio",
+          "channels": 1
+        }
+      ],
+      "role": "Custom module mono ingress"
+    },
+    {
+      "type": "filter.lowpass",
+      "runtime_type": 1,
+      "parameters": {
+        "cutoff_hz": {
+          "minimum": 20,
+          "maximum": 20000,
+          "unit": "Hz"
+        },
+        "resonance": {
+          "minimum": 0,
+          "maximum": 1,
+          "unit": "normalized"
+        }
+      },
+      "inputs": [
+        {
+          "id": "audio.in",
+          "data_type": "audio",
+          "channels": 1
+        }
+      ],
+      "outputs": [
+        {
+          "id": "audio.out",
+          "data_type": "audio",
+          "channels": 1
+        }
+      ],
+      "implementation": "GOHO goho_dsp Biquad low-pass; resonance maps to Q 0.5..20"
+    },
+    {
+      "type": "gain",
+      "runtime_type": 2,
+      "parameters": {
+        "gain": {
+          "minimum": 0,
+          "maximum": 4,
+          "unit": "linear"
+        }
+      },
+      "inputs": [
+        {
+          "id": "audio.in",
+          "data_type": "audio",
+          "channels": 1
+        }
+      ],
+      "outputs": [
+        {
+          "id": "audio.out",
+          "data_type": "audio",
+          "channels": 1
+        }
+      ]
+    },
+    {
+      "type": "audio.output",
+      "runtime_type": 3,
+      "parameters": {},
+      "inputs": [
+        {
+          "id": "audio.in",
+          "data_type": "audio",
+          "channels": 1
+        }
+      ],
+      "outputs": [],
+      "role": "Custom module mono egress"
+    },
+    {
+      "type": "oscillator.sine",
+      "runtime_type": 4,
+      "parameters": {
+        "frequency_hz": {
+          "minimum": 1,
+          "maximum": 20000,
+          "unit": "Hz"
+        },
+        "amplitude": {
+          "minimum": 0,
+          "maximum": 1,
+          "unit": "linear"
+        }
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "id": "audio.out",
+          "data_type": "audio",
+          "channels": 1
+        }
+      ],
+      "implementation": "GOHO goho_dsp SineOscillator"
+    },
+    {
+      "type": "mixer",
+      "runtime_type": 5,
+      "parameters": {
+        "input_gains": {
+          "minimum": 0,
+          "maximum": 4,
+          "count": 4,
+          "unit": "linear per input"
+        }
+      },
+      "inputs": [
+        {
+          "id": "in.0",
+          "data_type": "audio",
+          "channels": 1
+        },
+        {
+          "id": "in.1",
+          "data_type": "audio",
+          "channels": 1
+        },
+        {
+          "id": "in.2",
+          "data_type": "audio",
+          "channels": 1
+        },
+        {
+          "id": "in.3",
+          "data_type": "audio",
+          "channels": 1
+        }
+      ],
+      "outputs": [
+        {
+          "id": "audio.out",
+          "data_type": "audio",
+          "channels": 1
+        }
+      ],
+      "implementation": "sum(input[n] * input_gains[n]) for each connected input"
+    },
+    {
+      "type": "reverb",
+      "runtime_type": 6,
+      "max_instances_per_graph": 1,
+      "parameters": {
+        "mix": {
+          "minimum": 0,
+          "maximum": 1,
+          "unit": "normalized"
+        },
+        "time": {
+          "minimum": 0,
+          "maximum": 1,
+          "unit": "normalized"
+        },
+        "density": {
+          "minimum": 0,
+          "maximum": 0.8,
+          "unit": "native GOHO Reverb"
+        },
+        "diffusion": {
+          "minimum": 0,
+          "maximum": 0.8,
+          "unit": "native GOHO Reverb"
+        }
+      },
+      "inputs": [
+        {
+          "id": "audio.in",
+          "data_type": "audio",
+          "channels": 1
+        }
+      ],
+      "outputs": [
+        {
+          "id": "audio.out",
+          "data_type": "audio",
+          "channels": 1
+        }
+      ],
+      "implementation": "Existing GOHO alias for the Bennu stereo Reverb; mono input feeds both channels and the stereo result is averaged to the Custom mono output.",
+      "memory": "32768 uint16_t samples per plan; double-buffered per Rack context for block-boundary plan swaps"
+    }
+  ]
+}
