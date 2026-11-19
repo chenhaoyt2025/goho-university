@@ -125,7 +125,8 @@ export function mountCatClash(root, { onLeave } = {}) {
 
   const sphere = new THREE.SphereGeometry(1, 24, 16);
   function makeCat(player) {
-    const palette = playerPalettes[player.slot] || playerPalettes[0];
+    const slot = Number.isInteger(player.slot) && player.slot >= 0 && player.slot < playerPalettes.length ? player.slot : 0;
+    const palette = playerPalettes[slot];
     const group = new THREE.Group();
     const fur = new THREE.MeshStandardMaterial({ color: palette.fur, roughness: 0.85 });
     const accent = new THREE.MeshStandardMaterial({ color: palette.light, roughness: 0.9 });
@@ -180,14 +181,14 @@ export function mountCatClash(root, { onLeave } = {}) {
     shadow.rotation.x = -Math.PI / 2;
     shadow.position.y = -0.047;
     arena.add(shadow);
-    if (player.slot % 3 === 0) {
+    if (slot % 3 === 0) {
       for (const z of [-0.02, 0.2, 0.4]) {
         const stripe = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.025, 4, 20, Math.PI), dark);
         stripe.position.set(0, 0.55, z);
         stripe.rotation.y = Math.PI / 2;
         group.add(stripe);
       }
-    } else if (player.slot % 3 === 1) {
+    } else if (slot % 3 === 1) {
       const patch = new THREE.Mesh(sphere, dark);
       patch.position.set(-0.23, 0.67, 0.12);
       patch.scale.set(0.15, 0.17, 0.25);
@@ -200,7 +201,7 @@ export function mountCatClash(root, { onLeave } = {}) {
     const labelCanvas = document.createElement("canvas");
     labelCanvas.width = 128; labelCanvas.height = 128;
     const ctx = labelCanvas.getContext("2d");
-    const letter = String.fromCharCode(65 + player.slot);
+    const letter = String.fromCharCode(65 + slot);
     const color = `#${palette.fur.toString(16).padStart(6, "0")}`;
     ctx.font = "900 108px system-ui, sans-serif";
     ctx.textAlign = "center";
@@ -215,9 +216,11 @@ export function mountCatClash(root, { onLeave } = {}) {
     const label = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(labelCanvas), transparent: true, depthTest: false }));
     label.scale.set(0.88, 0.88, 1);
     label.position.set(0, 2.05, 0);
+    label.renderOrder = 20;
+    label.frustumCulled = false;
     group.add(label);
     arena.add(group);
-    return { group, shadow, target: new THREE.Vector3(), yaw: 0, player, receivedAt: performance.now() };
+    return { group, shadow, target: new THREE.Vector3(), yaw: 0, player, slot: player.slot, receivedAt: performance.now() };
   }
 
   function randomRange(a, b) { return a + Math.random() * (b - a); }
@@ -332,7 +335,22 @@ export function mountCatClash(root, { onLeave } = {}) {
     const activeIds = new Set(activePlayers.map((player) => player.id));
     for (const player of activePlayers) {
       let model = models.get(player.id);
-      if (!model) { model = makeCat(player); models.set(player.id, model); }
+      if (!model || model.slot !== player.slot) {
+        if (model) {
+          arena.remove(model.group, model.shadow);
+          model.group.traverse((item) => {
+            if (item instanceof THREE.Mesh || item instanceof THREE.Sprite) {
+              item.geometry?.dispose?.();
+              const materials = Array.isArray(item.material) ? item.material : [item.material];
+              materials.forEach((material) => { material.map?.dispose?.(); material.dispose?.(); });
+            }
+          });
+          model.shadow.geometry.dispose();
+          model.shadow.material.dispose();
+        }
+        model = makeCat(player);
+        models.set(player.id, model);
+      }
       model.player = player;
       model.target.set(player.x, Math.max(-2, player.y), player.z);
       model.receivedAt = performance.now();

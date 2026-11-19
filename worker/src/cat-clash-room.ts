@@ -106,6 +106,9 @@ export class CatClashRoom {
 
   async fetch(request: Request): Promise<Response> {
     await this.loaded;
+    // A Durable Object can keep in-memory player records across a Worker deploy.
+    // Migrate records created before player slots were introduced before reusing them.
+    this.assignRestoredSlots();
     const url = new URL(request.url);
     if (url.pathname !== "/api/games/cat-clash/ws") return new Response("Not found", { status: 404 });
     if (this.env.GOHO_ENV !== "TEST") return new Response("Not found", { status: 404 });
