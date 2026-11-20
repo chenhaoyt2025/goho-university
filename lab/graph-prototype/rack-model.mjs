@@ -1,9 +1,14 @@
 export const RACK_PATCH_FORMAT = "goho.rack-patch";
-export const RACK_PATCH_VERSION = 2;
-export const RACK_STORAGE_KEY = "goho.online-modular.rack-patch.v2";
-export const LEGACY_RACK_STORAGE_KEY = "goho.online-modular.rack-patch.v1";
+export const RACK_PATCH_VERSION = 3;
+export const RACK_STORAGE_KEY = "goho.online-modular.rack-patch.v3";
+export const LEGACY_RACK_STORAGE_KEYS = Object.freeze([
+  "goho.online-modular.rack-patch.v2",
+  "goho.online-modular.rack-patch.v1",
+]);
+export const LEGACY_RACK_STORAGE_KEY = LEGACY_RACK_STORAGE_KEYS[0];
 export const CUSTOM_DEFINITION_FORMAT = "goho.custom-module";
 export const CUSTOM_DEFINITION_VERSION = 2;
+export const RACK_PORT_TYPES = Object.freeze(["audio.mono", "cv", "gate"]);
 
 export const RACK_MODULES = Object.freeze({
   plaits: Object.freeze({
@@ -28,27 +33,59 @@ export const RACK_MODULES = Object.freeze({
 export const RACK_MODULE_SPECS = Object.freeze({
   [RACK_MODULES.plaits.type]: Object.freeze({
     key: "plaits", label: "Plaits", fullName: "Mutable Instruments Plaits", hp: 12, category: "OSCILLATOR", row: "3u",
-    runtime: "ready", maxInstances: 2, inputs: Object.freeze({}), outputs: Object.freeze({ out: "audio.mono", aux: "audio.mono" }),
+    runtime: "ready",
+    inputs: Object.freeze({
+      model: "cv", timbre_cv: "cv", fm: "cv", morph_cv: "cv", harmonics_cv: "cv",
+      trig: "gate", level: "cv", v_oct: "cv",
+    }),
+    outputs: Object.freeze({ out: "audio.mono", aux: "audio.mono" }),
   }),
   [RACK_MODULES.custom.type]: Object.freeze({
     key: "custom", label: "GOHO Custom", fullName: "GOHO Custom", hp: 16, category: "GOHO DSP", row: "3u",
-    runtime: "ready", maxInstances: 1, inputs: Object.freeze({ in: "audio.mono" }), outputs: Object.freeze({ out: "audio.mono" }),
+    runtime: "ready", inputs: Object.freeze({ in: "audio.mono" }), outputs: Object.freeze({ out: "audio.mono" }),
   }),
   "mutable.rings": Object.freeze({
     key: "rings", label: "Rings", fullName: "Mutable Instruments Rings", hp: 14, category: "RESONATOR", row: "3u",
-    runtime: "ready", maxInstances: 2, inputs: Object.freeze({ in: "audio.mono" }), outputs: Object.freeze({ odd: "audio.mono", even: "audio.mono" }),
+    runtime: "ready",
+    inputs: Object.freeze({
+      frequency_cv: "cv", structure_cv: "cv", brightness_cv: "cv", damping_cv: "cv",
+      position_cv: "cv", strum: "gate", v_oct: "cv", in: "audio.mono",
+    }),
+    outputs: Object.freeze({ odd: "audio.mono", even: "audio.mono" }),
   }),
   "mutable.clouds": Object.freeze({
     key: "clouds", label: "Clouds", fullName: "Mutable Instruments Clouds", hp: 18, category: "GRANULAR", row: "3u",
-    runtime: "ready", maxInstances: 2, inputs: Object.freeze({ in_l: "audio.mono", in_r: "audio.mono" }), outputs: Object.freeze({ out_l: "audio.mono", out_r: "audio.mono" }),
+    runtime: "ready",
+    inputs: Object.freeze({
+      freeze: "gate", trigger: "gate", position_cv: "cv", size_cv: "cv", v_oct: "cv",
+      blend_cv: "cv", in_l: "audio.mono", in_r: "audio.mono", density_cv: "cv", texture_cv: "cv",
+    }),
+    outputs: Object.freeze({ out_l: "audio.mono", out_r: "audio.mono" }),
   }),
   "mutable.warps": Object.freeze({
     key: "warps", label: "Warps", fullName: "Mutable Instruments Warps", hp: 10, category: "MODULATOR", row: "3u",
-    runtime: "ready", maxInstances: 2, inputs: Object.freeze({ carrier: "audio.mono", modulator: "audio.mono" }), outputs: Object.freeze({ out: "audio.mono", aux: "audio.mono" }),
+    runtime: "ready",
+    inputs: Object.freeze({
+      carrier_level_cv: "cv", modulator_level_cv: "cv", algorithm_cv: "cv", timbre_cv: "cv",
+      carrier: "audio.mono", modulator: "audio.mono",
+    }),
+    outputs: Object.freeze({ out: "audio.mono", aux: "audio.mono" }),
   }),
   "mutable.beads": Object.freeze({
     key: "gift", label: "GOHO GIFT", fullName: "GOHO GIFT · Beads DSP", hp: 18, category: "GRANULAR", row: "3u",
-    runtime: "ready", maxInstances: 1, inputs: Object.freeze({ in_l: "audio.mono", in_r: "audio.mono" }), outputs: Object.freeze({ out_l: "audio.mono", out_r: "audio.mono" }),
+    runtime: "ready",
+    inputs: Object.freeze({
+      position_cv: "cv", size_cv: "cv", v_oct: "cv", density_cv: "cv",
+      shape_cv: "cv", time_cv: "cv", dry_wet_cv: "cv", reverb_cv: "cv",
+      trigger: "gate", freeze: "gate", in_l: "audio.mono", in_r: "audio.mono",
+    }),
+    outputs: Object.freeze({ out_l: "audio.mono", out_r: "audio.mono" }),
+  }),
+  "mutable.marbles": Object.freeze({
+    key: "marbles", label: "Marbles", fullName: "GOHO Marbles", hp: 18, category: "RANDOM / CV", row: "3u",
+    runtime: "ready",
+    inputs: Object.freeze({ t_clock: "gate", x_clock: "gate" }),
+    outputs: Object.freeze({ t1: "gate", t2: "gate", t3: "gate", x1: "cv", x2: "cv", x3: "cv", y: "cv" }),
   }),
   [RACK_MODULES.master.type]: Object.freeze({
     key: "master", label: "Stereo Master", fullName: "Stereo Master OUT", hp: 16, category: "SYSTEM OUTPUT", row: "1u",
@@ -64,13 +101,28 @@ export const PLAITS_PARAMETERS = Object.freeze({
   harmonics: Object.freeze({ min: 0, max: 1, step: 0.001, default: 0.63 }),
   timbre: Object.freeze({ min: 0, max: 1, step: 0.001, default: 0.41 }),
   morph: Object.freeze({ min: 0, max: 1, step: 0.001, default: 0.72 }),
+  harmonics_cv_amount: Object.freeze({ min: -1, max: 1, step: 0.001, default: 1 }),
+  timbre_cv_amount: Object.freeze({ min: -1, max: 1, step: 0.001, default: 1 }),
+  morph_cv_amount: Object.freeze({ min: -1, max: 1, step: 0.001, default: 1 }),
 });
 
 export const RACK_MODULE_PARAMETERS = Object.freeze({
   [RACK_MODULES.plaits.type]: PLAITS_PARAMETERS,
-  "mutable.rings": Object.freeze({ model: [0, 5, 0], polyphony: [1, 4, 1], pitch: [0, 127, 57], structure: [0, 1, 0.54], brightness: [0, 1, 0.68], damping: [0, 1, 0.35], position: [0, 1, 0.47] }),
+  "mutable.rings": Object.freeze({
+    model: [0, 5, 0], polyphony: [1, 4, 1], pitch: [0, 127, 57], structure: [0, 1, 0.54],
+    brightness: [0, 1, 0.68], damping: [0, 1, 0.35], position: [0, 1, 0.47],
+    frequency_cv_amount: [-1, 1, 1], structure_cv_amount: [-1, 1, 1], brightness_cv_amount: [-1, 1, 1],
+    damping_cv_amount: [-1, 1, 1], position_cv_amount: [-1, 1, 1],
+  }),
   "mutable.clouds": Object.freeze({ mode: [0, 3, 0], position: [0, 1, 0.47], size: [0, 1, 0.28], pitch: [-48, 48, -5], density: [0, 1, 0.78], texture: [0, 1, 0.55], blend: [0, 1, 0.82], feedback: [0, 1, 0.12], reverb: [0, 1, 0.18], stereo_spread: [0, 1, 0.66] }),
   "mutable.warps": Object.freeze({ algorithm: [0, 1, 0.55], timbre: [0, 1, 0.61], carrier_level: [0, 1, 0.72], modulator_level: [0, 1, 0.84], carrier_shape: [0, 3, 0], note: [0, 120, 48] }),
+  "mutable.marbles": Object.freeze({
+    t_model: [0, 6, 0], t_range: [0, 2, 1], t_rate: [0, 1, 0.5], t_bias: [0, 1, 0.5],
+    t_jitter: [0, 1, 0], deja_vu: [0, 1, 0], t_pulse_width: [0, 1, 0.5], t_pulse_width_std: [0, 1, 0],
+    x_control_mode: [0, 2, 0], x_range: [0, 2, 2], x_spread: [0, 1, 0.5], x_bias: [0, 1, 0.5],
+    x_steps: [0, 1, 0], y_range: [0, 2, 2], y_spread: [0, 1, 0.5],
+    y_bias: [0, 1, 0.5], y_steps: [0, 1, 0], y_divider: [0, 1, 0.5], scale: [0, 5, 0],
+  }),
   "mutable.beads": Object.freeze({
     freq: [-48, 48, 0], tone: [-1, 1, 0.5], env: [0, 1, 0.24],
     position: [0, 1, 0.5], size: [0, 1, 0.43], density: [0, 1, 0.82],
@@ -85,7 +137,10 @@ export const RACK_BOOLEAN_PARAMETERS = Object.freeze({
   "mutable.clouds": Object.freeze(["freeze"]),
   "mutable.beads": Object.freeze(["freeze"]),
 });
-export const RACK_INTEGER_PARAMETERS = Object.freeze(["engine", "model", "polyphony", "mode", "carrier_shape", "media"]);
+export const RACK_INTEGER_PARAMETERS = Object.freeze([
+  "engine", "model", "polyphony", "mode", "carrier_shape", "media",
+  "t_model", "t_range", "x_control_mode", "x_range", "y_range", "scale",
+]);
 
 export function getRackParameterSpec(moduleType, parameterId) {
   const spec = moduleType === RACK_MODULES.plaits.type
@@ -190,8 +245,8 @@ export function migrateCustomDefinition(definition) {
 
 export function migrateRackPatch(patch) {
   const next = copy(patch);
-  if (next?.format_version === 1) {
-    next.format_version = RACK_PATCH_VERSION;
+  const sourceVersion = Number(next?.format_version || 0);
+  if (sourceVersion === 1) {
     next.case = { hp: RACK_CASE.hp, zoom: 1 };
     next.modules = (next.modules || []).map((module) => {
       const spec = RACK_MODULE_SPECS[module.type];
@@ -214,8 +269,14 @@ export function migrateRackPatch(patch) {
       return copyModule;
     });
   }
-  const custom = next?.modules?.find((module) => module.type === RACK_MODULES.custom.type);
-  if (custom?.custom_definition) custom.custom_definition = migrateCustomDefinition(custom.custom_definition);
+  next.format = RACK_PATCH_FORMAT;
+  next.format_version = RACK_PATCH_VERSION;
+  next.connections = (next.connections || []).map((edge) => ({ ...edge, type: edge?.type || "audio.mono" }));
+  for (const module of next.modules || []) {
+    if (module?.type === RACK_MODULES.custom.type && module.custom_definition) {
+      module.custom_definition = migrateCustomDefinition(module.custom_definition);
+    }
+  }
   for (const module of next?.modules || []) {
     const ranges = RACK_MODULE_PARAMETERS[module.type];
     if (!ranges) continue;
@@ -232,10 +293,10 @@ export function migrateRackPatch(patch) {
   return next;
 }
 
-function rackEdge(id, fromModule, fromPort, toModule, toPort) {
+function rackEdge(id, fromModule, fromPort, toModule, toPort, type = "audio.mono") {
   return {
     id,
-    type: "audio.mono",
+    type,
     from: { module_id: fromModule, port_id: fromPort },
     to: { module_id: toModule, port_id: toPort },
   };
@@ -288,9 +349,6 @@ export function addRackModule(patch, type, { row = "top", hpStart = null } = {})
   const next = copy(patch);
   const spec = RACK_MODULE_SPECS[type];
   if (!spec || type === RACK_MODULES.master.type) throw new Error(`Module '${type}' cannot be installed from the library.`);
-  if (spec.maxInstances && next.modules.filter((module) => module.type === type).length >= spec.maxInstances) {
-    throw new Error(`Only ${spec.maxInstances} ${spec.label} instance is supported by the current Rack Runtime.`);
-  }
   const targetRow = row === "bottom" ? "bottom" : "top";
   const width = spec.hp;
   const firstCandidate = Number.isFinite(Number(hpStart)) ? Math.round(Number(hpStart)) : 0;
@@ -451,8 +509,6 @@ export function validateRackPatch(patch) {
   const modules = new Map();
   const rowOccupancy = new Map([["top", []], ["bottom", []]]);
   let masterCount = 0;
-  let customCount = 0;
-  let plaitsCount = 0;
   for (const module of patch.modules) {
     if (!module || typeof module.id !== "string" || !module.id || modules.has(module.id)) { errors.push("Rack module IDs must be non-empty and unique."); continue; }
     modules.set(module.id, module);
@@ -466,8 +522,6 @@ export function validateRackPatch(patch) {
       continue;
     }
     if (module.row !== "top" && module.row !== "bottom") errors.push(`${module.id} must be installed in a 3U row.`);
-    if (module.type === RACK_MODULES.custom.type) customCount++;
-    if (module.type === RACK_MODULES.plaits.type) plaitsCount++;
     const occupants = rowOccupancy.get(module.row);
     if (occupants) {
       if (occupants.some((entry) => module.hp_start < entry.end && entry.start < module.hp_start + spec.hp)) errors.push(`${module.id} overlaps another module in the ${module.row} row.`);
@@ -495,9 +549,6 @@ export function validateRackPatch(patch) {
     }
   }
   if (masterCount !== 1) errors.push("Rack must contain exactly one fixed Stereo Master OUT.");
-  if (customCount > 1) errors.push("Only one GOHO Custom instance is supported in this Rack version.");
-  if (plaitsCount > 2) errors.push("The current Rack Runtime supports up to two Plaits instances.");
-  if (patch.modules.filter((module) => module.type === "mutable.beads").length > 1) errors.push("Only one GOHO GIFT Beads instance is supported in this Rack version.");
   if (patch.case?.hp !== RACK_CASE.hp || !Number.isFinite(patch.case?.zoom) || patch.case.zoom < 0.55 || patch.case.zoom > 1.5) errors.push("Rack case dimensions or zoom are invalid.");
 
   const edgeIds = new Set();
@@ -513,7 +564,12 @@ export function validateRackPatch(patch) {
     const toType = rackPortType(toModule.type, "inputs", edge.to.port_id);
     if (!fromType || !toType) errors.push(`Rack connection '${edge.id}' uses an invalid port.`);
     if (RACK_MODULE_SPECS[fromModule.type]?.runtime !== "ready" || RACK_MODULE_SPECS[toModule.type]?.runtime !== "ready") errors.push(`Rack connection '${edge.id}' uses a module whose DSP handoff is pending.`);
-    if (edge.type !== "audio.mono" || fromType !== toType) errors.push(`Rack connection '${edge.id}' has incompatible audio ports.`);
+    if (!RACK_PORT_TYPES.includes(edge.type) || edge.type !== fromType || edge.type !== toType) {
+      errors.push(`Rack connection '${edge.id}' has incompatible ${edge.type || "unknown"} ports.`);
+    }
+    if (toModule.type === RACK_MODULES.master.type && edge.type !== "audio.mono") {
+      errors.push(`Rack connection '${edge.id}' cannot carry control signals into Master.`);
+    }
     const inputKey = `${edge.to.module_id}:${edge.to.port_id}`;
     if (connectedInputs.has(inputKey)) errors.push(`Rack input '${inputKey}' already has a cable.`);
     connectedInputs.add(inputKey);
@@ -548,11 +604,14 @@ export function connectRackPorts(patch, from, to, { replaceInput = false } = {})
   const target = next.modules.find((module) => module.id === to.module_id);
   const sourceType = source && rackPortType(source.type, "outputs", from.port_id);
   const targetType = target && rackPortType(target.type, "inputs", to.port_id);
-  if (!sourceType || !targetType || sourceType !== targetType || sourceType !== "audio.mono") throw new Error("Connect a mono audio output to a matching mono audio input.");
+  if (!sourceType || !targetType || sourceType !== targetType || !RACK_PORT_TYPES.includes(sourceType)) {
+    throw new Error("Connect an audio, CV, or Gate output to the same type of input.");
+  }
+  if (target?.type === RACK_MODULES.master.type && sourceType !== "audio.mono") throw new Error("Master accepts audio only.");
   const occupied = next.connections.some((edge) => edge.to.module_id === to.module_id && edge.to.port_id === to.port_id);
   if (occupied && !replaceInput) throw new Error("That input already has a cable. Remove it before reconnecting.");
   if (occupied) next.connections = next.connections.filter((edge) => edge.to.module_id !== to.module_id || edge.to.port_id !== to.port_id);
-  next.connections.push(rackEdge(makeRackEdgeId(next), from.module_id, from.port_id, to.module_id, to.port_id));
+  next.connections.push(rackEdge(makeRackEdgeId(next), from.module_id, from.port_id, to.module_id, to.port_id, sourceType));
   const result = validateRackPatch(next);
   if (!result.valid) throw new Error(result.errors[0]);
   return next;
@@ -719,11 +778,13 @@ export function compileRackRuntimeBundle(patch) {
   };
 }
 
-export function updateCustomDefinition(patch, definition) {
+export function updateCustomDefinition(patch, definition, moduleId = null) {
   const next = copy(patch);
   const validation = validateCustomDefinition(definition);
   if (!validation.valid) throw new Error(validation.errors.join(" "));
-  const module = next.modules.find((entry) => entry.type === RACK_MODULES.custom.type);
+  const module = moduleId
+    ? next.modules.find((entry) => entry.id === moduleId && entry.type === RACK_MODULES.custom.type)
+    : next.modules.find((entry) => entry.type === RACK_MODULES.custom.type);
   if (!module) throw new Error("GOHO Custom is missing from this Rack Patch.");
   module.custom_definition = copy(definition);
   module.definitionRef = definition.module_id;

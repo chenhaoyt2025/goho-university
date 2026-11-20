@@ -101,7 +101,7 @@ test("Rack migration preserves installed modules and Custom edits without mutati
 test("audio jacks reject pending DSP modules and valid Plaits routes can be patched and unplugged", () => {
   let patch = monoDemo();
   const plaits = patch.modules.find((module) => module.type === RACK_MODULES.plaits.type);
-  assert.throws(() => connectRackPorts(patch, { module_id: plaits.id, port_id: "out" }, { module_id: "rings-1", port_id: "in" }), /matching mono audio/);
+  assert.throws(() => connectRackPorts(patch, { module_id: plaits.id, port_id: "out" }, { module_id: "rings-1", port_id: "in" }), /same type of input/);
   patch = connectRackPorts(patch, { module_id: plaits.id, port_id: "aux" }, { module_id: RACK_MODULES.master.id, port_id: "right" });
   assert.equal(validateRackPatch(patch).valid, true);
   assert.equal(resolveMasterRouting(patch).state, "stereo");
@@ -141,10 +141,14 @@ test("Rack parameters clamp to their ranges, modules snap to HP, and overlaps ar
   assert.equal(validateRackPatch(patch).valid, true);
 });
 
-test("modules and attached audio cables can be removed together; Mutable instance limits match Rack 010", () => {
-  let patch = monoDemo();
-  patch = addRackModule(patch, RACK_MODULES.plaits.type);
-  assert.throws(() => addRackModule(patch, RACK_MODULES.plaits.type), /Only 2 Plaits instance/);
+test("same module types have no artificial instance cap; rack HP remains the capacity limit", () => {
+  let patch = createDefaultRackPatch();
+  for (let index = 0; index < 8; index += 1) {
+    patch = addRackModule(patch, RACK_MODULES.plaits.type, { row: "top", hpStart: index * 12 });
+  }
+  assert.equal(patch.modules.filter((module) => module.type === RACK_MODULES.plaits.type).length, 8);
+  assert.equal(validateRackPatch(patch).valid, true);
+  assert.throws(() => addRackModule(patch, RACK_MODULES.plaits.type, { row: "top" }), /No free HP space/);
   const plaitsId = patch.modules.find((module) => module.type === RACK_MODULES.plaits.type).id;
   patch = removeRackModule(patch, plaitsId);
   assert.equal(patch.modules.some((module) => module.id === plaitsId), false);

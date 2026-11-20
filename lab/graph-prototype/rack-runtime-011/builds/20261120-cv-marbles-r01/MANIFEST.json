@@ -1,0 +1,52 @@
+{
+  "handoff": "GOHO Rack 011",
+  "status": "EXPERIMENTAL",
+  "build_id": "20261120-cv-marbles-r01",
+  "source_head": "37fbede4d7bdb8fe359b218b0bd04086949cb198",
+  "abi": "GOHO Rack C ABI v2",
+  "patch_schema": "goho.rack-patch.v3",
+  "sample_rate_hz": 48000,
+  "real_chrome_audio_worklet": "NOT_RUN",
+  "sources": {
+    "mutable_instruments": "cc22af34662eb8558d10101cfdec3cebbb1add18",
+    "beads": "f4cfa7697095a28d292bff758beb51deb49b5a86",
+    "stmlib_source_folder": "stmlib-e3bd7c9"
+  },
+  "files": [
+    {
+      "path": "tools/rack_008/web/patch_adapter.mjs",
+      "size_bytes": 37296,
+      "sha256": "7c49795abbdb1595803e29bc3dc9f4b5e939a35f5277f302e816451cc2129a6d"
+    },
+    {
+      "path": "tools/rack_011/web/goho_rack_011.mjs",
+      "size_bytes": 59057,
+      "sha256": "dbca177dce80ec9da1f5c40e005fa11c4272a4b5951bab4da7a6ecc1d86e7e1b"
+    },
+    {
+      "path": "tools/rack_011/web/goho_rack_011.wasm",
+      "size_bytes": 953290,
+      "sha256": "154a62d500d1cf43e934f4fbecd3998652f0764a211116d1089b7fbfb180cb38"
+    },
+    {
+      "path": "tools/rack_011/web/goho_rack_011_worklet_processor_v3.mjs",
+      "size_bytes": 5321,
+      "sha256": "0386afd24c3c7bdaaaa0bdaffdd718ee62e9d0dc8fcc0a211836abcd6696d8ae"
+    },
+    {
+      "path": "tools/rack_011/web/patch_adapter_v2.mjs",
+      "size_bytes": 20319,
+      "sha256": "51c27375ba2536c0c3d50f718ab13bf557b83ae888b6c69d83c23a5da5fd474d"
+    },
+    {
+      "path": "tools/rack_011/web/patch_adapter_v3.mjs",
+      "size_bytes": 14527,
+      "sha256": "786496ed5875748f992df72a2c2da579b9d4104f9930ec494e5aa0016b80366e"
+    },
+    {
+      "path": "tools/rack_011/web/rack_controller_v3.mjs",
+      "size_bytes": 3695,
+      "sha256": "f252b6ce784570122fdc808ad5a7866f3f86956e4ddd3d9910f6ddfd1d9fad7a"
+    }
+  ]
+}

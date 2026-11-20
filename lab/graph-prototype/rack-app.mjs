@@ -3,7 +3,7 @@ import {
   RACK_MODULE_SPECS,
   RACK_CASE,
   RACK_STORAGE_KEY,
-  LEGACY_RACK_STORAGE_KEY,
+  LEGACY_RACK_STORAGE_KEYS,
   CUSTOM_UNIT_DEFINITIONS,
   RACK_BOOLEAN_PARAMETERS,
   getRackParameterSpec,
@@ -28,15 +28,15 @@ import {
   updateCustomDefinition,
   validateCustomDefinition,
   validateRackPatch,
-} from "./rack-model.mjs?v=goho-web-online-011-beads-r03";
+} from "./rack-model.mjs?v=goho-web-online-011-cv-marbles-r03";
 import { migrateDraft } from "./graph-model.mjs?v=goho-web-online-007-hardware-acceptance";
 import { NODE_DEFINITIONS } from "./module-catalog.mjs?v=goho-web-online-007-hardware-acceptance";
 import { parseWebPatch, restoreDraftFromWebPatch } from "./web-patch.mjs?v=goho-web-online-007-hardware-acceptance";
 import { customDefinitionFromLegacyDesigner } from "./custom-graph-migration.mjs?v=goho-web-online-009-unified-graph";
 import { layoutCustomGraph } from "./custom-graph-layout.mjs?v=goho-web-online-009-unified-graph";
-import { compileRack011Bundle } from "./rack-runtime-011-bridge.mjs?v=20261120-beads-r01";
-import { GohoRackAudioHost011 } from "./rack-audio-host-011.mjs?v=20261120-beads-r01";
-import { modulePanelControlLayout, modulePanelSvg } from "./module-panels.mjs?v=goho-web-online-011-gift-knobs-r01";
+import { compileRack011Bundle } from "./rack-runtime-011-bridge.mjs?v=20261121-cv-marbles-r02";
+import { GohoRackAudioHost011 } from "./rack-audio-host-011.mjs?v=20261121-cv-marbles-r02";
+import { modulePanelControlLayout, modulePanelSvg } from "./module-panels.mjs?v=goho-web-online-011-cv-marbles-r03";
 
 const CUSTOM_STORAGE_KEY = "goho.online-modular.custom-definition.v1";
 const CUSTOM_LIBRARY_KEY = "goho.online-modular.custom-definition-library.v1";
@@ -46,24 +46,71 @@ const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 const clone = (value) => structuredClone(value);
 const esc = (value) => String(value).replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
 
+let rackControlTooltipTarget = null;
+let rackControlTooltipPinned = false;
+let rackControlTooltipTimer = 0;
+
+function rackControlTooltipText(target) {
+  const label = target?.dataset?.controlLabel;
+  if (!label) return "";
+  const value = target.matches?.("[data-rack-knob]")
+    ? target.querySelector("output")?.textContent
+    : target.matches?.("[data-rack-param]")
+      ? target.parentElement?.querySelector("output")?.textContent
+      : "";
+  return value ? `${label} · ${value}` : label;
+}
+
+function showRackControlTooltip(target, event) {
+  if (!target?.dataset?.controlLabel) return;
+  const tooltip = $("#rackControlTooltip");
+  if (!tooltip) return;
+  rackControlTooltipTarget = target;
+  tooltip.textContent = rackControlTooltipText(target);
+  tooltip.classList.add("is-visible");
+  const rect = tooltip.getBoundingClientRect();
+  const left = Math.max(8, Math.min(event.clientX + 12, window.innerWidth - rect.width - 8));
+  const top = Math.max(8, Math.min(event.clientY + 14, window.innerHeight - rect.height - 8));
+  tooltip.style.left = `${left}px`;
+  tooltip.style.top = `${top}px`;
+  clearTimeout(rackControlTooltipTimer);
+}
+
+function hideRackControlTooltip(delay = 120) {
+  if (rackControlTooltipPinned) return;
+  clearTimeout(rackControlTooltipTimer);
+  rackControlTooltipTimer = setTimeout(() => {
+    $("#rackControlTooltip")?.classList.remove("is-visible");
+    rackControlTooltipTarget = null;
+  }, delay);
+}
+
+function releaseRackControlTooltip(event) {
+  if (!rackControlTooltipPinned) return;
+  rackControlTooltipPinned = false;
+  const target = document.elementFromPoint(event.clientX, event.clientY)?.closest?.("[data-control-label]");
+  if (target) showRackControlTooltip(target, event);
+  else hideRackControlTooltip();
+}
+
 function loadRackPatch() {
   try {
     let stored = localStorage.getItem(RACK_STORAGE_KEY);
-    let isLegacy = false;
+    let legacyKey = null;
     if (!stored) {
-      stored = localStorage.getItem(LEGACY_RACK_STORAGE_KEY);
-      isLegacy = Boolean(stored);
+      legacyKey = LEGACY_RACK_STORAGE_KEYS.find((key) => localStorage.getItem(key));
+      stored = legacyKey ? localStorage.getItem(legacyKey) : null;
     }
     if (stored) {
       const value = migrateRackPatch(JSON.parse(stored));
       const validation = validateRackPatch(value);
       if (validation.valid) {
-        if (isLegacy) {
-          const backupKey = `${LEGACY_RACK_STORAGE_KEY}.pre-online010`;
+        if (legacyKey) {
+          const backupKey = `${legacyKey}.pre-cv-marbles`;
           if (!localStorage.getItem(backupKey)) localStorage.setItem(backupKey, stored);
           localStorage.setItem(RACK_STORAGE_KEY, JSON.stringify(value));
         }
-        return { patch: value, note: isLegacy ? "Previous Rack Patch migrated to the 104 HP case. Original storage preserved." : "Saved Rack Patch restored." };
+        return { patch: value, note: legacyKey ? "Previous Rack Patch migrated to typed CV/Gate routing. Original storage preserved." : "Saved Rack Patch restored." };
       }
       return { patch: createDefaultRackPatch(), note: `Saved Rack Patch was not loaded: ${validation.errors[0]}. Original storage preserved.` };
     }
@@ -103,6 +150,11 @@ let moduleGesture = null;
 let moduleInstallGesture = null;
 let suppressLibraryClick = false;
 let rackKnobGesture = null;
+let rackKnobApplyTimer = 0;
+let rackKnobLatestUpdate = null;
+let rackKnobLastApplyAt = 0;
+let rackKnobApplyInFlight = false;
+const marblesAuxOpenModules = new Set();
 let activeCustomModuleId = RACK_MODULES.custom.id;
 let rackZoom = 1;
 let customNodeGesture = null;
@@ -234,8 +286,9 @@ function commitRack(next, { persist = false } = {}) {
   applyRackIfRunning();
 }
 
-function modulePort(moduleId, portId, direction, label, { x = 50, y = 50, enabled = true, title = "" } = {}) {
-  return `<button class="rack-port ${direction}${enabled ? "" : " is-pending"}" type="button" data-kind="rack" data-module-id="${esc(moduleId)}" data-port-id="${esc(portId)}" data-direction="${direction}" style="left:${x}%;top:${y}%" aria-label="${direction} ${esc(label)}" title="${esc(title)}" ${enabled ? "" : "disabled"}><span class="port-jack"></span><span class="port-label">${esc(label)}</span></button>`;
+function modulePort(moduleId, portId, direction, label, { x = 50, y = 50, enabled = true, title = "", kind = "audio.mono" } = {}) {
+  const controlLabel = title || `${label} · ${direction} · ${kind}`;
+  return `<button class="rack-port ${direction} kind-${esc(kind.replace(".", "-"))}${enabled ? "" : " is-pending"}" type="button" data-kind="rack" data-module-id="${esc(moduleId)}" data-port-id="${esc(portId)}" data-direction="${direction}" data-port-type="${esc(kind)}" data-control-label="${esc(controlLabel)}" style="left:${x}%;top:${y}%" aria-label="${direction} ${esc(label)}" title="${esc(controlLabel)}" ${enabled ? "" : "disabled"}><span class="port-jack"></span><span class="port-label">${esc(label)}</span></button>`;
 }
 
 function parameterControl(moduleId, key, label, min, max, step, value, format = (number) => Number(number).toFixed(2)) {
@@ -244,7 +297,7 @@ function parameterControl(moduleId, key, label, min, max, step, value, format = 
 
 function renderRackModules() {
   const finishedModules = patch.modules.filter((module) => ![RACK_MODULES.custom.type, RACK_MODULES.master.type].includes(module.type));
-  const custom = patch.modules.find((module) => module.type === RACK_MODULES.custom.type);
+  const customModules = patch.modules.filter((module) => module.type === RACK_MODULES.custom.type);
   const master = patch.modules.find((module) => module.type === RACK_MODULES.master.type);
   const viewValue = (module, key) => {
     if (key === "pitch") return Number(module.params[key]).toFixed(1);
@@ -272,16 +325,16 @@ function renderRackModules() {
         ? `width:${(knob.diameter * .82 / design.assetWidth * 100).toFixed(3)}%;`
         : "";
       const giftClass = module.type === "mutable.beads" ? " gift-rack-knob" : "";
-      return `<button class="panel-knob ${knob.size}${giftClass}" type="button" data-rack-knob="${esc(module.id)}:${esc(knob.key)}" data-rack-module="${esc(module.id)}" data-rack-param="${esc(knob.key)}" data-min="${min}" data-max="${max}" data-step="${step}" style="left:${knob.x}%;top:${knob.y}%;${diameterStyle}--knob-angle:${angle}deg" role="slider" aria-valuemin="${min}" aria-valuemax="${max}" aria-valuenow="${value}" aria-valuetext="${esc(valueLabel)}" aria-label="${esc(knob.label)}" title="${pending ? `${spec.label} DSP handoff pending` : knob.label}" ${pending ? "disabled" : ""}><output>${esc(valueLabel)}</output></button>`;
+      return `<button class="panel-knob ${knob.size}${giftClass}" type="button" data-rack-knob="${esc(module.id)}:${esc(knob.key)}" data-rack-module="${esc(module.id)}" data-rack-param="${esc(knob.key)}" data-control-label="${esc(knob.label)}" data-min="${min}" data-max="${max}" data-step="${step}" style="left:${knob.x}%;top:${knob.y}%;${diameterStyle}--knob-angle:${angle}deg" role="slider" aria-valuemin="${min}" aria-valuemax="${max}" aria-valuenow="${value}" aria-valuetext="${esc(valueLabel)}" aria-label="${esc(knob.label)}" title="${pending ? `${spec.label} DSP handoff pending` : knob.label}" ${pending ? "disabled" : ""}><output>${esc(valueLabel)}</output></button>`;
     }).join("");
     const giftReadout = module.type === "mutable.beads"
       ? `<output class="gift-panel-readout" data-gift-readout="${esc(module.id)}" aria-live="polite">${esc(giftRackReadoutMarkup(module))}</output>`
       : "";
     const panelScrews = design.screws.map((screw) => `<span class="panel-screw-cover" style="left:${screw.x}%;top:${screw.y}%" aria-hidden="true"></span>`).join("");
-    const staticKnobs = design.staticKnobs.map((knob) => `<span class="panel-static-knob ${knob.size}" style="left:${knob.x}%;top:${knob.y}%" title="${esc(knob.label)} · not mapped in this browser runtime" aria-hidden="true"></span>`).join("");
+    const staticKnobs = design.staticKnobs.map((knob) => `<span class="panel-static-knob ${knob.size}" style="left:${knob.x}%;top:${knob.y}%" data-control-label="${esc(knob.label)}" title="${esc(knob.label)}"></span>`).join("");
     const panelButtons = design.buttons.map((button) => {
       const action = button.action;
-      if (pending || !action) return `<span class="panel-static-button ${button.size}" style="left:${button.x}%;top:${button.y}%" title="${esc(button.label)} · not exposed by this Rack runtime" aria-hidden="true"></span>`;
+      if (pending || !action) return `<span class="panel-static-button ${button.size}" style="left:${button.x}%;top:${button.y}%" data-control-label="${esc(button.label)} · not exposed by this Rack runtime" title="${esc(button.label)} · not exposed by this Rack runtime"></span>`;
       const actionAttributes = action.type === "toggle"
         ? `data-rack-toggle="${esc(module.id)}:${esc(action.parameter)}"`
         : action.type === "cycle"
@@ -291,56 +344,72 @@ function renderRackModules() {
           : `data-rack-set="${esc(module.id)}:${esc(action.parameter)}:${action.value}"`;
       const active = action.type === "toggle" ? Boolean(module.params[action.parameter])
         : action.type === "set" ? Number(module.params[action.parameter]) === Number(action.value) : false;
-      return `<button class="panel-static-button panel-control-button ${button.size}${active ? " is-active" : ""}" type="button" style="left:${button.x}%;top:${button.y}%" ${actionAttributes} aria-label="${esc(button.label)}" title="${esc(button.label)}"></button>`;
+      const colorClass = button.color ? ` tone-${button.color}` : "";
+      return `<button class="panel-static-button panel-control-button ${button.size}${colorClass}${active ? " is-active" : ""}" type="button" style="left:${button.x}%;top:${button.y}%" ${actionAttributes} data-control-label="${esc(button.label)}" aria-label="${esc(button.label)}" title="${esc(button.label)}"></button>`;
     }).join("");
     const indicators = design.indicators.map((indicator, index) => {
-      const active = module.type === "mutable.plaits" && indicator.size === "model-led"
-        ? index === Number(module.params.engine) % design.indicators.length
-        : module.type === "mutable.clouds" && index >= 1 && index <= 4
-          ? Number(module.params.mode) === index - 1
-          : module.type === "mutable.rings" && index < 3
-            ? Number(module.params.model) % 3 === index
-            : module.type === "mutable.warps" && index === 0
-              ? Number(module.params.carrier_shape) > 0 : false;
-      return `<span class="panel-static-led ${indicator.size}${active ? " is-active" : ""}" style="left:${indicator.x}%;top:${indicator.y}%" aria-hidden="true"></span>`;
+      const active = indicator.parameter && module.type === "mutable.plaits" && indicator.parameter === "engine"
+        ? Number(module.params.engine) % 16 === indicator.value
+        : indicator.parameter && module.type === "mutable.marbles"
+          ? Number(module.params[indicator.parameter]) === indicator.value
+          : module.type === "mutable.clouds" && index >= 1 && index <= 4
+            ? Number(module.params.mode) === index - 1
+            : module.type === "mutable.rings" && index < 3
+              ? Number(module.params.model) % 3 === index
+              : module.type === "mutable.warps" && index === 0
+                ? Number(module.params.carrier_shape) > 0 : false;
+      const bankClass = module.type === "mutable.plaits" ? ` bank-${Math.floor(Number(module.params.engine) / 8) % 3}` : "";
+      const controlLabel = indicator.label || `Status LED ${index + 1}`;
+      const tag = indicator.selectable && indicator.parameter ? "button" : "span";
+      const selectableAttributes = tag === "button"
+        ? `type="button" data-rack-set="${esc(module.id)}:${esc(indicator.parameter)}:${indicator.value}" aria-pressed="${active}" aria-label="${esc(controlLabel)}" title="${esc(controlLabel)}"`
+        : `role="img" aria-label="${esc(controlLabel)}"`;
+      return `<${tag} class="panel-static-led ${indicator.size}${indicator.color ? ` tone-${indicator.color}` : ""}${bankClass}${active ? " is-active" : ""}" style="left:${indicator.x}%;top:${indicator.y}%" data-control-label="${esc(controlLabel)}" ${selectableAttributes}></${tag}>`;
     }).join("");
     const jacks = design.jacks.map((jack) => {
-      const active = !pending && jack.kind === "audio";
+      const active = !pending;
       return modulePort(module.id, jack.id, jack.direction, jack.label, {
-        x: jack.x, y: jack.y, enabled: active,
-        title: active ? `${jack.direction.toUpperCase()} · ${module.type === "mutable.beads" ? "stereo channel" : "mono audio"}` : jack.kind === "cv" ? "CV / Gate is not supported by this browser Rack route." : `${spec.label} DSP handoff pending`,
+        x: jack.x, y: jack.y, enabled: active, kind: `${jack.kind === "audio" ? "audio.mono" : jack.kind}`,
+        title: active ? `${jack.label} · ${jack.direction} · ${jack.kind === "audio" ? (module.type === "mutable.beads" ? "stereo channel" : "mono audio") : jack.kind.toUpperCase()}` : `${spec.label} DSP handoff pending`,
       });
     }).join("");
-    const engine = module.type === RACK_MODULES.plaits.type ? `<div class="module-model-controls" aria-label="Plaits model selection"><button type="button" style="left:42.7%;top:13.3%" data-rack-step="${esc(module.id)}:engine:-1" aria-label="Previous Plaits model">−</button><button type="button" style="left:57.3%;top:13.3%" data-rack-step="${esc(module.id)}:engine:1" aria-label="Next Plaits model">+</button><output data-rack-value="${esc(module.id)}:engine">${Math.round(module.params.engine)}</output></div>` : "";
+    const engine = module.type === RACK_MODULES.plaits.type ? `<div class="module-model-controls" aria-label="Plaits model selection"><button type="button" style="left:42.6%;top:13.7%" data-rack-step="${esc(module.id)}:engine:-1" data-control-label="Previous Plaits engine" aria-label="Previous Plaits engine" title="Previous Plaits engine">−</button><button type="button" style="left:57.4%;top:13.7%" data-rack-step="${esc(module.id)}:engine:1" data-control-label="Next Plaits engine" aria-label="Next Plaits engine" title="Next Plaits engine">+</button></div>` : "";
+    const auxiliaryMarkup = design.auxiliaryKnobs?.length ? (() => {
+      const controls = design.auxiliaryKnobs.map((control) => {
+        const parameter = getRackParameterSpec(module.type, control.key);
+        if (!parameter) return "";
+        const { min, max, step } = parameter;
+        const value = Number(module.params[control.key] ?? parameter.defaultValue);
+        const valueLabel = viewValue(module, control.key);
+        return `<label class="marbles-aux-control" data-control-label="${esc(control.label)}"><span>${esc(control.label)}<output>${esc(valueLabel)}</output></span><input type="range" min="${min}" max="${max}" step="${step}" value="${value}" data-rack-module="${esc(module.id)}" data-rack-param="${esc(control.key)}" aria-label="${esc(control.label)}" /></label>`;
+      }).join("");
+      const open = marblesAuxOpenModules.has(module.id);
+      return `<button class="rack-module-aux-toggle${open ? " is-open" : ""}" type="button" data-toggle-marbles-aux="${esc(module.id)}" data-control-label="Additional Marbles parameters" aria-expanded="${open}" aria-label="Additional Marbles parameters" title="Additional Marbles parameters">ALT</button>${open ? `<section class="marbles-aux-panel" aria-label="Additional Marbles parameters">${controls}</section>` : ""}`;
+    })() : "";
     const remove = `<button class="rack-module-remove" type="button" data-remove-rack-module="${esc(module.id)}" aria-label="Remove ${esc(spec.label)}">×</button>`;
     const drag = `<div class="rack-module-drag-handle" data-module-drag="${esc(module.id)}" aria-label="Move ${esc(spec.label)}" title="Drag to move"></div>`;
     const state = pending ? `<div class="rack-runtime-pending">DSP HANDOFF PENDING</div>` : "";
     return `<article class="rack-module ${spec.key}-module${pending ? " is-pending" : ""}" data-module-id="${esc(module.id)}" data-module-type="${esc(module.type)}" data-module-row="${esc(module.row)}" style="--module-hp-start:${module.hp_start};--module-hp:${spec.hp}" aria-label="${esc(spec.fullName)} ${spec.hp} HP">
-      <div class="rack-module-panel">${modulePanelSvg(module.type, module.id)}${panelScrews}${staticKnobs}${panelButtons}${indicators}${engine}${knobs}${giftReadout}${jacks}</div>${drag}${remove}${state}
+      <div class="rack-module-panel">${modulePanelSvg(module.type, module.id)}${panelScrews}${staticKnobs}${panelButtons}${indicators}${engine}${knobs}${giftReadout}${jacks}</div>${drag}${remove}${auxiliaryMarkup}${state}
     </article>`;
   };
-  const customMarkup = custom ? (() => {
+  const customMarkup = customModules.map((custom) => {
     const count = custom.custom_definition.nodes.filter((node) => !["audio.input", "audio.output"].includes(node.type)).length;
     return `<article class="rack-module custom-module" data-module-id="${esc(custom.id)}" data-module-type="${esc(custom.type)}" data-module-row="${esc(custom.row)}" style="--module-hp-start:${custom.hp_start};--module-hp:${RACK_MODULE_SPECS[custom.type].hp}" aria-label="GOHO Custom 16 HP">
       <div class="rack-module-panel rack-module-custom"><div class="custom-faceplate-title">GOHO</div><div class="custom-faceplate-sub">CUSTOM · ${count} DSP</div><button class="rack-module-edit" type="button" data-edit-custom-module="${esc(custom.id)}">EDIT</button>${modulePort(custom.id, "in", "input", "IN", { x: 26, y: 86 })}${modulePort(custom.id, "out", "output", "OUT", { x: 74, y: 86 })}<div class="custom-faceplate-foot">STEREO MASTER PATH</div></div>
       <div class="rack-module-drag-handle" data-module-drag="${esc(custom.id)}" aria-label="Move GOHO Custom" title="Drag to move"></div><button class="rack-module-remove" type="button" data-remove-rack-module="${esc(custom.id)}" aria-label="Remove GOHO Custom">×</button>
     </article>`;
-  })() : "";
+  }).join("");
   const routing = resolveMasterRouting(patch);
   const masterMarkup = master ? `<article class="rack-module master-module" data-module-id="${esc(master.id)}" data-module-type="${esc(master.type)}" data-module-row="1u" style="--module-hp-start:${RACK_CASE.masterHpStart};--module-hp:${RACK_MODULE_SPECS[master.type].hp}" aria-label="Fixed Stereo Master output">
     <div class="rack-module-panel"><div class="master-faceplate"><b>MASTER</b><small id="masterOutputText">${routing.state === "silent" ? "SILENT" : routing.state === "stereo" ? "STEREO" : "MONO · L/R"}</small><div class="master-inputs">${modulePort(master.id, "left", "input", "L", { x: 58, y: 51 })}${modulePort(master.id, "right", "input", "R", { x: 84, y: 51 })}</div><input class="master-volume" type="range" min="0" max="2" step="0.01" value="${master.params.volume}" data-rack-module="${master.id}" data-rack-param="volume" aria-label="Master Volume" /><output class="master-volume-value" id="masterVolumeValue">${Math.round(master.params.volume * 100)}%</output></div></div>
   </article>` : "";
   $("#rackModules").innerHTML = [...finishedModules.map(panelModuleMarkup), customMarkup, masterMarkup].filter(Boolean).join("");
-  const installedCounts = new Map();
-  for (const module of patch.modules) installedCounts.set(module.type, (installedCounts.get(module.type) || 0) + 1);
   for (const button of $$("[data-add-rack-module]")) {
     const type = button.dataset.addRackModule;
     const spec = RACK_MODULE_SPECS[type];
-    const disabled = Boolean(spec?.maxInstances && (installedCounts.get(type) || 0) >= spec.maxInstances);
-    button.disabled = disabled;
-    button.title = disabled
-      ? `The current Rack Runtime supports up to ${spec.maxInstances} ${spec.label} instances.`
-      : "Click to install, or drag into either 3U row";
+    button.disabled = !spec || spec.runtime !== "ready";
+    button.title = button.disabled ? `${spec?.label || type} is unavailable.` : "Click to install, or drag into either 3U row";
   }
   rackZoom = Number(patch.case?.zoom || 1);
   const rackBoard = $("#rackBoard");
@@ -748,6 +817,7 @@ function editRackKnob(moduleId, parameter, value) {
     setVisibleRackKnob(moduleId, parameter, normalized);
     saveStatus("UNSAVED CHANGES", "dirty");
     renderConnections();
+    queueLiveRackKnobApply(moduleId, parameter, normalized);
   } catch (error) { toast(error.message); }
 }
 
@@ -1163,7 +1233,7 @@ function renderCustomEditor() {
   if (!result.valid) showCustomValidation(result.errors[0], false);
   else {
     try {
-      compileRack011Bundle(updateCustomDefinition(patch, customDraft));
+      compileRack011Bundle(updateCustomDefinition(patch, customDraft, activeCustomModuleId));
       showCustomValidation("Graph valid · RACK-011 DSP preview available.", true);
     } catch (error) {
       showCustomValidation(`Graph valid · editable; live DSP awaits the unified Runtime: ${error.message}`, false);
@@ -1286,12 +1356,13 @@ function updateRackControl(input) {
   try {
     const next = setRackParameter(patch, input.dataset.rackModule, input.dataset.rackParam, Number(input.value));
     patch = next;
-    const out = $(`[data-rack-value="${CSS.escape(input.dataset.rackParam)}"]`);
+    const out = input.parentElement?.querySelector("output") || $(`[data-rack-value="${CSS.escape(input.dataset.rackParam)}"]`);
     if (out) out.textContent = input.dataset.rackParam === "pitch" ? Number(input.value).toFixed(1) : Number(input.value).toFixed(2);
     if (input.dataset.rackParam === "volume") $("#masterVolumeValue").textContent = `${Math.round(Number(input.value) * 100)}%`;
     saveStatus("UNSAVED CHANGES", "dirty");
     renderConnections();
-    applyRackIfRunning();
+    if (input.closest(".marbles-aux-panel")) queueLiveRackKnobApply(input.dataset.rackModule, input.dataset.rackParam, next.modules.find((module) => module.id === input.dataset.rackModule).params[input.dataset.rackParam]);
+    else applyRackIfRunning(next);
   } catch (error) { toast(error.message); }
 }
 
@@ -1359,10 +1430,46 @@ function applyRackIfRunning(candidatePatch = patch) {
   rackAudioHost.applyPatch(candidatePatch).catch((error) => toast(`Rack DSP update failed: ${error.message}`));
 }
 
+function flushLiveRackKnobApply() {
+  clearTimeout(rackKnobApplyTimer);
+  rackKnobApplyTimer = 0;
+  if (!rackKnobLatestUpdate || !rackAudioHost?.started || !rackAudioHost.controller) return;
+  if (rackKnobApplyInFlight) return;
+  const update = rackKnobLatestUpdate;
+  rackKnobLatestUpdate = null;
+  rackKnobApplyInFlight = true;
+  rackKnobLastApplyAt = performance.now();
+  rackAudioHost.controller.setParameter(update.moduleId, update.parameter, update.value)
+    .catch((error) => {
+      if (/BUSY/i.test(error.message || "")) {
+        if (!rackKnobLatestUpdate) rackKnobLatestUpdate = update;
+      } else {
+        toast(`Rack DSP parameter update failed: ${error.message}`);
+      }
+    })
+    .finally(() => {
+      rackKnobApplyInFlight = false;
+      if (rackKnobLatestUpdate && rackAudioHost?.started) {
+        rackKnobApplyTimer = setTimeout(flushLiveRackKnobApply, 12);
+      }
+    });
+}
+
+function queueLiveRackKnobApply(moduleId, parameter, value) {
+  if (!rackAudioHost?.started) return;
+  rackKnobLatestUpdate = { moduleId, parameter, value };
+  const remaining = Math.max(0, 16 - (performance.now() - rackKnobLastApplyAt));
+  if (remaining === 0) {
+    flushLiveRackKnobApply();
+  } else if (!rackKnobApplyTimer) {
+    rackKnobApplyTimer = setTimeout(flushLiveRackKnobApply, remaining);
+  }
+}
+
 function previewCustomDraft() {
   if (!customDraft || !validateCustomDefinition(customDraft).valid) return;
   try {
-    const candidate = updateCustomDefinition(patch, customDraft);
+    const candidate = updateCustomDefinition(patch, customDraft, activeCustomModuleId);
     compileRack011Bundle(candidate);
     if (rackAudioHost?.started) {
       showCustomValidation("Valid Graph · applying to the running Rack Runtime…", true);
@@ -1471,6 +1578,14 @@ $("#rackView").addEventListener("click", (event) => {
   installRackModule(item.dataset.addRackModule, "top", 0);
 });
 $("#rackModules").addEventListener("click", (event) => {
+  const auxiliaryToggle = event.target.closest("[data-toggle-marbles-aux]");
+  if (auxiliaryToggle) {
+    const moduleId = auxiliaryToggle.dataset.toggleMarblesAux;
+    if (marblesAuxOpenModules.has(moduleId)) marblesAuxOpenModules.delete(moduleId);
+    else marblesAuxOpenModules.add(moduleId);
+    renderRack();
+    return;
+  }
   const toggle = event.target.closest("[data-rack-toggle]");
   if (toggle) {
     const [moduleId, parameter] = toggle.dataset.rackToggle.split(":");
@@ -1513,7 +1628,12 @@ $("#rackModules").addEventListener("click", (event) => {
     const [moduleId, parameter, rawDelta] = step.dataset.rackStep.split(":");
     const module = patch.modules.find((entry) => entry.id === moduleId);
     if (module) {
-      commitRack(setRackParameter(patch, moduleId, parameter, module.params[parameter] + Number(rawDelta)));
+      const range = getRackParameterSpec(module.type, parameter);
+      const delta = Number(rawDelta);
+      const nextValue = range
+        ? range.min + ((Number(module.params[parameter]) - range.min + delta % (range.max - range.min + 1) + (range.max - range.min + 1)) % (range.max - range.min + 1))
+        : module.params[parameter] + delta;
+      commitRack(setRackParameter(patch, moduleId, parameter, nextValue));
       return;
     }
   }
@@ -1530,6 +1650,7 @@ $("#rackModules").addEventListener("click", (event) => {
 $("#rackModules").addEventListener("change", (event) => {
   if (!event.target.matches("[data-rack-param]")) return;
   updateRackControl(event.target);
+  if (event.target.closest(".marbles-aux-panel")) flushLiveRackKnobApply();
   renderRack();
 });
 
@@ -1583,6 +1704,36 @@ $("#rackConnectionList").addEventListener("click", (event) => {
   const button = event.target.closest("[data-remove-rack-cable]");
   if (button) commitRack(disconnectRackConnection(patch, button.dataset.removeRackCable));
 });
+
+$("#rackBoard").addEventListener("pointerover", (event) => {
+  const target = event.target.closest?.("[data-control-label]");
+  if (target && !rackControlTooltipPinned) showRackControlTooltip(target, event);
+});
+$("#rackBoard").addEventListener("pointerout", (event) => {
+  const from = event.target.closest?.("[data-control-label]");
+  const to = event.relatedTarget?.closest?.("[data-control-label]");
+  if (from && from !== to) hideRackControlTooltip();
+});
+$("#rackBoard").addEventListener("pointermove", (event) => {
+  if (rackControlTooltipPinned && rackControlTooltipTarget) {
+    showRackControlTooltip(rackControlTooltipTarget, event);
+    return;
+  }
+  const target = event.target.closest?.("[data-control-label]");
+  if (target) showRackControlTooltip(target, event);
+  else hideRackControlTooltip();
+});
+$("#rackBoard").addEventListener("pointerdown", (event) => {
+  const target = event.target.closest?.("[data-control-label]");
+  if (!target) return;
+  rackControlTooltipPinned = true;
+  showRackControlTooltip(target, event);
+}, true);
+document.addEventListener("pointerup", releaseRackControlTooltip, true);
+document.addEventListener("pointercancel", () => {
+  rackControlTooltipPinned = false;
+  hideRackControlTooltip(0);
+}, true);
 
 $("#rackBoard").addEventListener("pointerdown", (event) => {
   if (event.button !== 0) return;
@@ -1748,13 +1899,14 @@ $("#rackBoard").addEventListener("pointerup", (event) => {
   if (rackKnobGesture?.pointerId === event.pointerId) {
     rackKnobGesture = null;
     saveStatus("UNSAVED CHANGES", "dirty");
-    applyRackIfRunning();
+    flushLiveRackKnobApply();
     renderRack();
   }
 });
 $("#rackBoard").addEventListener("pointercancel", () => {
   cableGesture = null;
   rackKnobGesture = null;
+  flushLiveRackKnobApply();
   moduleGesture?.card.classList.remove("is-dragging", "is-invalid-drop");
   moduleGesture = null;
   hoveredCableTarget = null;
@@ -2106,7 +2258,7 @@ $("#saveCustomAs").addEventListener("click", () => {
     const definition = clone(customDraft);
     definition.module_id = id;
     definition.label = name;
-    const next = updateCustomDefinition(patch, definition);
+    const next = updateCustomDefinition(patch, definition, activeCustomModuleId);
     saveDefinitionToLibrary(definition);
     localStorage.setItem(CUSTOM_STORAGE_KEY, JSON.stringify(definition));
     localStorage.setItem(RACK_STORAGE_KEY, JSON.stringify(next));
@@ -2134,7 +2286,7 @@ $("#saveCustomModule").addEventListener("click", async () => {
   const validation = validateCustomDefinition(customDraft);
   if (!validation.valid) { showCustomValidation(validation.errors[0], false); toast("Connect a valid source route to Audio OUT before saving."); return; }
   try {
-    const next = updateCustomDefinition(patch, customDraft);
+    const next = updateCustomDefinition(patch, customDraft, activeCustomModuleId);
     localStorage.setItem(CUSTOM_STORAGE_KEY, JSON.stringify(customDraft));
     localStorage.setItem(RACK_STORAGE_KEY, JSON.stringify(next));
     saveDefinitionToLibrary(customDraft);

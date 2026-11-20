@@ -1,7 +1,7 @@
 const plaitsJacks = [
   ["model", "MODEL", "input", 12.2, 75.1, "cv"], ["timbre_cv", "TIMBRE", "input", 31.2, 75.1, "cv"],
   ["fm", "FM", "input", 50, 75.1, "cv"], ["morph_cv", "MORPH", "input", 68.9, 75.1, "cv"],
-  ["harmonics_cv", "HARMONICS", "input", 87.9, 75.1, "cv"], ["trig", "TRIG", "input", 12.2, 86.4, "cv"],
+  ["harmonics_cv", "HARMONICS", "input", 87.9, 75.1, "cv"], ["trig", "TRIG", "input", 12.2, 86.4, "gate"],
   ["level", "LEVEL", "input", 31.2, 86.4, "cv"], ["v_oct", "V/OCT", "input", 50, 86.4, "cv"],
   ["out", "OUT", "output", 68.9, 86.4, "audio"], ["aux", "AUX", "output", 87.9, 86.4, "audio"],
 ].map(([id, label, direction, x, y, kind]) => ({ id, label, direction, x, y, kind }));
@@ -9,13 +9,13 @@ const plaitsJacks = [
 const ringsJacks = [
   ["frequency_cv", "FREQUENCY", "input", 13.3, 75.1, "cv"], ["structure_cv", "STRUCTURE", "input", 31.6, 75.1, "cv"],
   ["brightness_cv", "BRIGHTNESS", "input", 50, 75.1, "cv"], ["damping_cv", "DAMPING", "input", 68.5, 75.1, "cv"],
-  ["position_cv", "POSITION", "input", 86.6, 75.1, "cv"], ["strum", "STRUM", "input", 13.3, 86.4, "cv"],
+  ["position_cv", "POSITION", "input", 86.6, 75.1, "cv"], ["strum", "STRUM", "input", 13.3, 86.4, "gate"],
   ["v_oct", "V/OCT", "input", 31.6, 86.4, "cv"], ["in", "IN", "input", 50, 86.4, "audio"],
   ["odd", "ODD", "output", 68.5, 86.4, "audio"], ["even", "EVEN", "output", 86.6, 86.4, "audio"],
 ].map(([id, label, direction, x, y, kind]) => ({ id, label, direction, x, y, kind }));
 
 const cloudsJacks = [
-  ["freeze", "FREEZE", "input", 9.95, 75.1, "cv"], ["trigger", "TRIG", "input", 25.97, 75.1, "cv"],
+  ["freeze", "FREEZE", "input", 9.95, 75.1, "gate"], ["trigger", "TRIG", "input", 25.97, 75.1, "gate"],
   ["position_cv", "POS", "input", 42, 75.1, "cv"], ["size_cv", "SIZE", "input", 57.95, 75.1, "cv"],
   ["v_oct", "V/OCT", "input", 73.9, 75.1, "cv"], ["blend_cv", "BLEND", "input", 89.9, 75.1, "cv"],
   ["in_l", "IN L", "input", 9.95, 86.4, "audio"], ["in_r", "IN R", "input", 25.97, 86.4, "audio"],
@@ -31,9 +31,26 @@ const warpsJacks = [
 ].map(([id, label, direction, x, y, kind]) => ({ id, label, direction, x, y, kind }));
 
 const giftJacks = [
-  ["in_l", "IN L", "input", 18.9, 86.1], ["in_r", "IN R", "input", 31.1, 86.1],
-  ["out_l", "OUT L", "output", 69.2, 86.1], ["out_r", "OUT R", "output", 81.2, 86.1],
-].map(([id, label, direction, x, y]) => ({ id, label, direction, x, y, kind: "audio" }));
+  ["position_cv", "POS", "input", 8, 80.4, "cv"], ["size_cv", "SIZE", "input", 19, 80.4, "cv"],
+  ["v_oct", "V/OCT", "input", 30, 80.4, "cv"], ["density_cv", "DENS", "input", 41, 80.4, "cv"],
+  ["shape_cv", "SHAPE", "input", 52, 80.4, "cv"], ["time_cv", "TIME", "input", 63, 80.4, "cv"],
+  ["dry_wet_cv", "WET", "input", 74, 80.4, "cv"], ["reverb_cv", "REV", "input", 85, 80.4, "cv"],
+  ["trigger", "TRIG", "input", 28, 83.2, "gate"], ["freeze", "FREEZE", "input", 72, 83.2, "gate"],
+  ["in_l", "IN L", "input", 18.9, 86.1, "audio"], ["in_r", "IN R", "input", 31.1, 86.1, "audio"],
+  ["out_l", "OUT L", "output", 69.2, 86.1, "audio"], ["out_r", "OUT R", "output", 81.2, 86.1, "audio"],
+].map(([id, label, direction, x, y, kind]) => ({ id, label, direction, x, y, kind }));
+
+const marblesJacks = [
+  ["t_clock", "T CLOCK", "input", 9.8, 70.2, "gate"],
+  ["x_clock", "X CLOCK", "input", 90.2, 70.2, "gate"],
+  ["t1", "T1", "output", 11, 82.1, "gate"],
+  ["t2", "T2", "output", 24, 82.1, "gate"],
+  ["t3", "T3", "output", 37, 82.1, "gate"],
+  ["y", "Y", "output", 51, 82.1, "cv"],
+  ["x1", "X1", "output", 64, 82.1, "cv"],
+  ["x2", "X2", "output", 77, 82.1, "cv"],
+  ["x3", "X3", "output", 90, 82.1, "cv"],
+].map(([id, label, direction, x, y, kind]) => ({ id, label, direction, x, y, kind }));
 
 const screwPair = (x) => [
   { x, y: 2.3 },
@@ -49,23 +66,36 @@ const definitions = {
       { key: "harmonics", label: "Harmonics", x: 79.8, y: 22.7, size: "large" },
       { key: "timbre", label: "Timbre", x: 18, y: 43.9, size: "small" },
       { key: "morph", label: "Morph", x: 82, y: 43.9, size: "small" },
+      { key: "harmonics_cv_amount", label: "Harmonics CV", x: 18, y: 62.7, size: "small" },
+      { key: "timbre_cv_amount", label: "Timbre CV", x: 50, y: 62.7, size: "small" },
+      { key: "morph_cv_amount", label: "Morph CV", x: 82, y: 62.7, size: "small" },
     ],
-    staticKnobs: [18, 50, 82].map((x) => ({ x, y: 62.7, size: "small", label: "CV attenuverter" })),
+    staticKnobs: [],
     buttons: [],
-    indicators: Array.from({ length: 8 }, (_, index) => ({ x: 50, y: 19.2 + index * 4.2, size: "model-led" })),
+    indicators: Array.from({ length: 16 }, (_, index) => ({
+      x: index < 8 ? 42.6 : 57.4,
+      y: 19.3 + (index % 8) * 3.3,
+      size: "model-led", parameter: "engine", value: index,
+      label: `Engine ${index + 1} LED`,
+    })),
     jacks: plaitsJacks,
   },
   "mutable.rings": {
     hp: 14, title: "Rings", descriptor: "Resonator", asset: "rings.png", assetWidth: 1394,
     screws: [...screwPair(10.6), ...screwPair(89.5)],
+    staticKnobs: [],
     knobs: [
       { key: "pitch", label: "Frequency", x: 26.7, y: 26, size: "large" },
       { key: "structure", label: "Structure", x: 73.5, y: 26, size: "large" },
       { key: "brightness", label: "Brightness", x: 16.4, y: 47.2, size: "small" },
       { key: "damping", label: "Damping", x: 50, y: 47.2, size: "small" },
       { key: "position", label: "Position", x: 83.6, y: 47.2, size: "small" },
+      { key: "frequency_cv_amount", label: "Frequency CV", x: 13.3, y: 62.7, size: "small" },
+      { key: "structure_cv_amount", label: "Structure CV", x: 31.6, y: 62.7, size: "small" },
+      { key: "brightness_cv_amount", label: "Brightness CV", x: 50, y: 62.7, size: "small" },
+      { key: "damping_cv_amount", label: "Damping CV", x: 68.5, y: 62.7, size: "small" },
+      { key: "position_cv_amount", label: "Position CV", x: 86.6, y: 62.7, size: "small" },
     ],
-    staticKnobs: [13.3, 31.6, 50, 68.5, 86.6].map((x) => ({ x, y: 62.7, size: "small", label: "CV attenuverter" })),
     buttons: [
       { x: 10.5, y: 12.5, size: "button-large", label: "Polyphony selector", action: { type: "cycle", parameter: "polyphony" } },
       { x: 19.5, y: 12.5, size: "button-small", label: "Resonator model selector", action: { type: "cycle", parameter: "model" } },
@@ -151,6 +181,56 @@ const definitions = {
     indicators: [],
     jacks: giftJacks,
   },
+  "mutable.marbles": {
+    hp: 18, title: "GOHO Marbles", descriptor: "Random sampler", asset: "marbles.png", assetWidth: 8627, assetHeight: 12142,
+    assetClipHeight: 0.92,
+    screws: [],
+    knobs: [
+      { key: "deja_vu", label: "Deja Vu amount", x: 50, y: 17.2, size: "large" },
+      { key: "t_rate", label: "T clock rate", x: 25.9, y: 27.2, size: "large" },
+      { key: "x_spread", label: "X voltage spread", x: 74.5, y: 27.2, size: "large" },
+      { key: "t_bias", label: "T gate bias", x: 10.3, y: 45.3, size: "small" },
+      { key: "x_bias", label: "X voltage bias", x: 88.8, y: 45.3, size: "small" },
+      { key: "t_jitter", label: "T clock jitter", x: 34.6, y: 57.2, size: "small" },
+      { key: "x_steps", label: "X voltage steps", x: 65.4, y: 57.2, size: "small" },
+    ],
+    staticKnobs: [{ x: 50, y: 39.2, size: "large", label: "Loop length · fixed at 8 by the current Rack DSP" }],
+    buttons: [
+      { x: 7.7, y: 30.2, size: "button-small", label: "T gate distribution", action: { type: "cycle", parameter: "t_model" } },
+      { x: 18, y: 13.8, size: "button-large", label: "T section Deja Vu enable" },
+      { x: 82, y: 13.8, size: "button-large", label: "X section Deja Vu enable" },
+      { x: 92.3, y: 30.2, size: "button-small", label: "X channel diversity", action: { type: "cycle", parameter: "x_control_mode" } },
+      { x: 70.6, y: 46.8, size: "button-small", label: "X voltage range", action: { type: "cycle", parameter: "x_range" }, color: "amber" },
+      { x: 50, y: 52.5, size: "button-small", label: "External CV processing mode" },
+    ],
+    indicators: [
+      ...[
+        { label: "T clock range · ÷4", color: "teal" },
+        { label: "T clock range · ×1", color: "amber" },
+        { label: "T clock range · ×4", color: "rose" },
+      ].map((option, value) => ({
+        x: 29.2, y: 25.6 + value * 2.8, size: "marbles-led", parameter: "t_range", value,
+        label: option.label, color: option.color, selectable: true,
+      })),
+      ...[
+        { label: "X voltage range · +2 V", color: "teal" },
+        { label: "X voltage range · +5 V", color: "amber" },
+        { label: "X voltage range · ±5 V", color: "rose" },
+      ].map((option, value) => ({
+        x: 70.6, y: 25.6 + value * 2.8, size: "marbles-led", parameter: "x_range", value,
+        label: option.label, color: option.color, selectable: true,
+      })),
+    ],
+    auxiliaryKnobs: [
+      { key: "t_pulse_width", label: "T gate width" },
+      { key: "t_pulse_width_std", label: "T gate width variation" },
+      { key: "y_divider", label: "Y clock division" },
+      { key: "y_spread", label: "Y voltage spread" },
+      { key: "y_bias", label: "Y voltage bias" },
+      { key: "y_steps", label: "Y voltage steps" },
+    ],
+    jacks: marblesJacks,
+  },
 };
 
 export const PANEL_DESIGNS = Object.freeze(Object.fromEntries(Object.entries(definitions).map(([type, design]) => [
@@ -162,6 +242,7 @@ export const PANEL_DESIGNS = Object.freeze(Object.fromEntries(Object.entries(def
     staticKnobs: Object.freeze(design.staticKnobs.map(Object.freeze)),
     buttons: Object.freeze(design.buttons.map(Object.freeze)),
     indicators: Object.freeze(design.indicators.map(Object.freeze)),
+    auxiliaryKnobs: Object.freeze((design.auxiliaryKnobs || []).map(Object.freeze)),
     jacks: Object.freeze(design.jacks.map(Object.freeze)),
   }),
 ])));
@@ -172,9 +253,11 @@ export function modulePanelSvg(type, instanceId = "panel") {
   const uid = String(instanceId).replace(/[^a-z0-9_-]/gi, "-");
   const assetHeight = design.assetHeight ?? 2530;
   const assetHref = design.assetPath ?? `./assets/mutable-panels/${design.asset}?v=goho-web-online-011`;
+  const clip = Number.isFinite(design.assetClipHeight) ? `<defs><clipPath id="panel-art-clip-${uid}"><rect x="0" y="0" width="${design.assetWidth}" height="${Math.round(assetHeight * design.assetClipHeight)}" /></clipPath></defs>` : "";
+  const clipAttribute = clip ? ` clip-path="url(#panel-art-clip-${uid})"` : "";
   return `<svg class="mutable-panel-art" viewBox="0 0 ${design.assetWidth} ${assetHeight}" preserveAspectRatio="none" role="img" aria-labelledby="panel-title-${uid}" focusable="false">
     <title id="panel-title-${uid}">${design.title} original panel artwork</title>
-    <image href="${assetHref}" x="0" y="0" width="${design.assetWidth}" height="${assetHeight}" preserveAspectRatio="none" />
+    ${clip}<image href="${assetHref}" x="0" y="0" width="${design.assetWidth}" height="${assetHeight}" preserveAspectRatio="none"${clipAttribute} />
   </svg>`;
 }
 

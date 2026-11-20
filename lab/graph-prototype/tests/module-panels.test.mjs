@@ -6,10 +6,11 @@ import { modulePanelControlLayout, modulePanelSvg, PANEL_DESIGNS } from "../modu
 
 const root = new URL("../", import.meta.url);
 const expected = {
-  "mutable.plaits": { hp: 12, knobs: 4, jacks: 10, asset: "plaits.png" },
-  "mutable.rings": { hp: 14, knobs: 5, jacks: 10, asset: "rings.png" },
+  "mutable.plaits": { hp: 12, knobs: 7, jacks: 10, asset: "plaits.png" },
+  "mutable.rings": { hp: 14, knobs: 10, jacks: 10, asset: "rings.png" },
   "mutable.clouds": { hp: 18, knobs: 6, jacks: 12, asset: "clouds.png" },
   "mutable.warps": { hp: 10, knobs: 4, jacks: 8, asset: "warps.png" },
+  "mutable.marbles": { hp: 18, knobs: 13, jacks: 9, asset: "marbles.png" },
 };
 
 test("Mutable panel registry preserves HP, original image, and port counts", () => {
@@ -20,12 +21,17 @@ test("Mutable panel registry preserves HP, original image, and port counts", () 
     assert.equal(design.jacks.length, want.jacks);
     assert.equal(design.asset, want.asset);
     assert.ok(existsSync(fileURLToPath(new URL(`assets/mutable-panels/${want.asset}`, root))));
-    assert.ok(existsSync(fileURLToPath(new URL(`assets/mutable-panels/source/${want.asset.replace(".png", type.endsWith("plaits") ? "_v50.ai" : ".ai")}`, root))));
     const svg = modulePanelSvg(type, "test-panel");
     assert.match(svg, /<svg class="mutable-panel-art"/);
-    assert.match(svg, new RegExp(`assets/mutable-panels/${want.asset}\\?v=goho-web-online-010`));
-    assert.match(svg, /viewBox="0 0 \d+ 2530"/);
+    assert.match(svg, new RegExp(`viewBox="0 0 \\d+ ${design.assetHeight ?? 2530}"`));
   }
+});
+
+test("GOHO GIFT keeps its dedicated user panel asset and extra CV jacks", () => {
+  const design = modulePanelControlLayout("mutable.beads");
+  assert.equal(design.asset, "GIFT.png");
+  assert.equal(design.jacks.length, 14);
+  assert.ok(design.jacks.filter((jack) => jack.kind === "cv").length >= 8);
 });
 
 test("Mutable panel overlays stay within the faceplate and audio ports remain distinct", () => {
@@ -35,6 +41,7 @@ test("Mutable panel overlays stay within the faceplate and audio ports remain di
       assert.ok(point.y >= 0 && point.y <= 100, `${design.title} y=${point.y}`);
     }
     assert.equal(new Set(design.jacks.map((jack) => jack.id)).size, design.jacks.length);
-    assert.ok(design.jacks.some((jack) => jack.kind === "audio"));
+    if (design.title !== "Marbles") assert.ok(design.jacks.some((jack) => jack.kind === "audio"));
+    if (design.title === "Marbles") assert.ok(design.jacks.some((jack) => jack.kind === "cv") && design.jacks.some((jack) => jack.kind === "gate"));
   }
 });

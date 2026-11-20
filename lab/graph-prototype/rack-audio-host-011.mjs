@@ -1,15 +1,16 @@
 import { compileRack011Bundle } from "./rack-runtime-011-bridge.mjs";
 
-const BUILD_ID = "20261120-beads-r01";
-const SOURCE_HEAD = "fc063af6ab91b478dd295a2e1d753d530df459d2";
-const MANIFEST_SHA256 = "8d5a11aa3f939d3eed3814acc9a265551fdbc39f4cfacc0402a572a680f8c079";
+const BUILD_ID = "20261121-cv-marbles-r02";
+const SOURCE_HEAD = "37fbede4d7bdb8fe359b218b0bd04086949cb198";
+const MANIFEST_SHA256 = "604ba45059f3b514cdb9b83c4f8055a8637a67154b828d47f7a236c090be7684";
 const REQUIRED_ASSETS = [
   "tools/rack_008/web/patch_adapter.mjs",
   "tools/rack_011/web/goho_rack_011.mjs",
   "tools/rack_011/web/goho_rack_011.wasm",
-  "tools/rack_011/web/goho_rack_011_worklet_processor.mjs",
+  "tools/rack_011/web/goho_rack_011_worklet_processor_v3.mjs",
   "tools/rack_011/web/patch_adapter_v2.mjs",
-  "tools/rack_011/web/rack_controller_v2.mjs",
+  "tools/rack_011/web/patch_adapter_v3.mjs",
+  "tools/rack_011/web/rack_controller_v3.mjs",
 ];
 
 async function sha256(bytes) {
@@ -59,7 +60,7 @@ export class GohoRackAudioHost011 {
       const manifest = JSON.parse(new TextDecoder().decode(bytes));
       if (manifest?.handoff !== "GOHO Rack 011" || manifest?.status !== "EXPERIMENTAL"
         || manifest?.build_id !== BUILD_ID || manifest?.source_head !== SOURCE_HEAD
-        || manifest?.abi !== "GOHO Rack C ABI v1" || manifest?.patch_schema !== "goho.rack-patch.v2"
+        || manifest?.abi !== "GOHO Rack C ABI v2" || manifest?.patch_schema !== "goho.rack-patch.v3"
         || manifest?.sample_rate_hz !== 48000 || manifest?.real_chrome_audio_worklet !== "NOT_RUN") {
         throw new Error("RACK-011 manifest does not match the pinned experimental handoff.");
       }
@@ -115,9 +116,9 @@ export class GohoRackAudioHost011 {
       this.publish("starting", "Verifying RACK-011 runtime files and initializing AudioWorklet…", { contextState: this.context.state });
       await this.verifyRuntimeAssets();
       const base = new URL(`./rack-runtime-011/builds/${BUILD_ID}/tools/rack_011/web/`, import.meta.url);
-      const controllerUrl = versioned(new URL("rack_controller_v2.mjs", base));
+      const controllerUrl = versioned(new URL("rack_controller_v3.mjs", base));
       const wasmUrl = versioned(new URL("goho_rack_011.wasm", base));
-      const workletUrl = versioned(new URL("goho_rack_011_worklet_processor.mjs", base));
+      const workletUrl = versioned(new URL("goho_rack_011_worklet_processor_v3.mjs", base));
       const { createGohoRack011Node, GohoRack011Controller } = await import(controllerUrl.href);
       this.controller = await createGohoRack011Node(this.context, { wasmUrl, workletUrl });
       if (!(this.controller instanceof GohoRack011Controller) || typeof this.controller.applyPatch !== "function"

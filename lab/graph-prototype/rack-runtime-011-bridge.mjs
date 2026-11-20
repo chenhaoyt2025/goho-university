@@ -9,6 +9,7 @@ const RACK011_MODULE_TYPES = Object.freeze({
   "mutable.clouds": "mutable.clouds.original.v1",
   "mutable.warps": "mutable.warps.original.v1",
   "mutable.beads": "mutable.beads.original.v1",
+  "mutable.marbles": "mutable.marbles.original.v1",
   [RACK_MODULES.custom.type]: "goho.custom.v1",
 });
 
@@ -82,12 +83,12 @@ function customPortId(nodeType, direction, portId, mixerIndex = null) {
   throw new Error(`Unsupported Custom port '${nodeType}.${portId}'.`);
 }
 
-function buildCustomDefinition(module) {
+function buildCustomDefinition(module, overrideDefinitionId = null) {
   const source = module.custom_definition;
   if (!source || !Array.isArray(source.nodes) || !Array.isArray(source.connections)) {
     throw new Error("GOHO Custom has no saved internal graph.");
   }
-  const definitionId = String(source.module_id || module.definitionRef || "goho.custom.user");
+  const definitionId = String(overrideDefinitionId || source.module_id || module.definitionRef || "goho.custom.user");
   const idByNode = new Map(source.nodes.map((node) => [node.id, node]));
   const mixerEdges = new Map();
   for (const node of source.nodes) {
@@ -178,7 +179,7 @@ function customModuleParameters(module) {
   const params = module.params || {};
   switch (module.type) {
     case RACK_MODULES.plaits.type:
-      return { engine: params.engine, pitchSemitones: params.pitch, harmonics: params.harmonics, timbre: params.timbre, morph: params.morph };
+      return { engine: params.engine, pitchSemitones: params.pitch, harmonics: params.harmonics, timbre: params.timbre, morph: params.morph, harmonicsCvAmount: params.harmonics_cv_amount ?? 1, timbreCvAmount: params.timbre_cv_amount ?? 1, morphCvAmount: params.morph_cv_amount ?? 1 };
     case "mutable.rings":
       return {
         model: params.model ?? 0,
@@ -189,6 +190,11 @@ function customModuleParameters(module) {
         damping: params.damping ?? 0.35,
         position: params.position ?? 0.47,
         internalExciter: params.internal_exciter !== false,
+        frequencyCvAmount: params.frequency_cv_amount ?? 1,
+        structureCvAmount: params.structure_cv_amount ?? 1,
+        brightnessCvAmount: params.brightness_cv_amount ?? 1,
+        dampingCvAmount: params.damping_cv_amount ?? 1,
+        positionCvAmount: params.position_cv_amount ?? 1,
       };
     case "mutable.clouds":
       return {
@@ -230,6 +236,28 @@ function customModuleParameters(module) {
         media: params.media,
         freeze: Boolean(params.freeze),
       };
+    case "mutable.marbles":
+      return {
+        tModel: params.t_model ?? 0,
+        tRange: params.t_range ?? 1,
+        tRate: params.t_rate ?? 0.5,
+        tBias: params.t_bias ?? 0.5,
+        tJitter: params.t_jitter ?? 0,
+        dejaVu: params.deja_vu ?? 0,
+        tPulseWidth: params.t_pulse_width ?? 0.5,
+        tPulseWidthStd: params.t_pulse_width_std ?? 0,
+        xControlMode: params.x_control_mode ?? 0,
+        xRange: params.x_range ?? 2,
+        xSpread: params.x_spread ?? 0.5,
+        xBias: params.x_bias ?? 0.5,
+        xSteps: params.x_steps ?? 0,
+        yRange: params.y_range ?? 2,
+        ySpread: params.y_spread ?? 0.5,
+        yBias: params.y_bias ?? 0.5,
+        ySteps: params.y_steps ?? 0,
+        yDivider: params.y_divider ?? 0.5,
+        scale: params.scale ?? 0,
+      };
     case RACK_MODULES.custom.type: return {};
     default: throw new Error(`RACK-011 module type is not mapped: ${module.type}`);
   }
@@ -238,19 +266,25 @@ function customModuleParameters(module) {
 function runtimePort(module, portId, direction) {
   if (module.type === RACK_MODULES.custom.type) return direction === "input" ? "audio.in" : "audio.out";
   if (module.type === RACK_MODULES.master.type) return portId === "left" ? "L" : portId === "right" ? "R" : portId;
-  if (module.type === "mutable.clouds") return ({ in_l: "in.l", in_r: "in.r", out_l: "out.l", out_r: "out.r" })[portId] || portId;
-  if (module.type === "mutable.beads") return ({ in_l: "in.l", in_r: "in.r", out_l: "out.l", out_r: "out.r" })[portId] || portId;
-  if (module.type === "mutable.warps") return ({ carrier: "carrier.in", modulator: "modulator.in" })[portId] || portId;
   return portId;
 }
 
-/** Translate the browser Rack model into the verified GOHO Rack Patch v2 contract. */
+/** Translate the browser Rack model into the GOHO Rack Patch v3 typed-signal contract. */
 export function compileRack011Bundle(browserPatch) {
   const validation = validateRackPatch(browserPatch);
   if (!validation.valid) throw new Error(validation.errors.join(" "));
-  const customModule = browserPatch.modules.find((module) => module.type === RACK_MODULES.custom.type);
-  const customDefinition = customModule ? buildCustomDefinition(customModule) : null;
-  const customDefinitions = customDefinition ? { [customDefinition.definition_id]: customDefinition } : {};
+  const customModules = browserPatch.modules.filter((module) => module.type === RACK_MODULES.custom.type);
+  const customDefinitions = {};
+  const customDefinitionByModule = new Map();
+  for (const module of customModules) {
+    const baseId = String(module.custom_definition?.module_id || module.definitionRef || "goho.custom.user");
+    const definitionId = customModules.filter((item) =>
+      String(item.custom_definition?.module_id || item.definitionRef || "goho.custom.user") === baseId).length > 1
+      ? `${baseId}.${module.id}` : baseId;
+    const definition = buildCustomDefinition(module, definitionId);
+    customDefinitions[definition.definition_id] = definition;
+    customDefinitionByModule.set(module.id, definition);
+  }
   const runtimeModules = browserPatch.modules
     .filter((module) => module.type !== RACK_MODULES.master.type)
     .map((module) => {
@@ -261,15 +295,15 @@ export function compileRack011Bundle(browserPatch) {
         type,
         version: 1,
         ...(module.type === RACK_MODULES.custom.type
-          ? { definitionRef: customDefinition.definition_id, parameters: {} }
+          ? { definitionRef: customDefinitionByModule.get(module.id).definition_id, parameters: {} }
           : { parameters: customModuleParameters(module) }),
       };
     });
   const moduleById = new Map(browserPatch.modules.map((module) => [module.id, module]));
   const master = browserPatch.modules.find((module) => module.type === RACK_MODULES.master.type);
   const rackPatch = {
-    schema: "goho.rack-patch.v2",
-    version: 2,
+    schema: "goho.rack-patch.v3",
+    version: 3,
     patchId: String(browserPatch.title || "goho-rack-user").slice(0, 96),
     sampleRate: 48000,
     modules: runtimeModules,
@@ -277,8 +311,9 @@ export function compileRack011Bundle(browserPatch) {
       const fromModule = moduleById.get(edge.from.module_id);
       const toModule = moduleById.get(edge.to.module_id);
       if (!fromModule || !toModule) throw new Error(`Rack cable '${edge.id}' references a missing module.`);
+      const kind = edge.type === "audio.mono" ? "audio" : edge.type;
       return {
-        kind: "audio",
+        kind,
         from: { module: fromModule.id, port: runtimePort(fromModule, edge.from.port_id, "output") },
         to: { module: toModule.id, port: runtimePort(toModule, edge.to.port_id, "input") },
       };
@@ -290,9 +325,9 @@ export function compileRack011Bundle(browserPatch) {
       parameters: { gain: clamp(master.params.volume, 0, 2) },
     },
   };
-  if (customModule) {
-    const customSpec = runtimeModules.find((module) => module.type === "goho.custom.v1");
-    if (!customSpec) throw new Error("GOHO Custom runtime module could not be created.");
+  for (const customModule of customModules) {
+    const customSpec = runtimeModules.find((module) => module.id === customModule.id && module.type === "goho.custom.v1");
+    if (!customSpec) throw new Error(`GOHO Custom runtime module '${customModule.id}' could not be created.`);
   }
   return { patch: rackPatch, customDefinitions };
 }
