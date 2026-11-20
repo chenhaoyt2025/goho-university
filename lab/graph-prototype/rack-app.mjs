@@ -28,15 +28,15 @@ import {
   updateCustomDefinition,
   validateCustomDefinition,
   validateRackPatch,
-} from "./rack-model.mjs?v=goho-web-online-010-rack010-cc22af3-r03";
+} from "./rack-model.mjs?v=goho-web-online-011-beads-r03";
 import { migrateDraft } from "./graph-model.mjs?v=goho-web-online-007-hardware-acceptance";
 import { NODE_DEFINITIONS } from "./module-catalog.mjs?v=goho-web-online-007-hardware-acceptance";
 import { parseWebPatch, restoreDraftFromWebPatch } from "./web-patch.mjs?v=goho-web-online-007-hardware-acceptance";
 import { customDefinitionFromLegacyDesigner } from "./custom-graph-migration.mjs?v=goho-web-online-009-unified-graph";
 import { layoutCustomGraph } from "./custom-graph-layout.mjs?v=goho-web-online-009-unified-graph";
-import { compileRack010Bundle } from "./rack-runtime-010-bridge.mjs?v=20261119-cc22af3-r02";
-import { GohoRackAudioHost010 } from "./rack-audio-host-010.mjs?v=20261119-cc22af3-r03";
-import { modulePanelControlLayout, modulePanelSvg } from "./module-panels.mjs?v=goho-web-online-010-rack010-cc22af3-r02";
+import { compileRack011Bundle } from "./rack-runtime-011-bridge.mjs?v=20261120-beads-r01";
+import { GohoRackAudioHost011 } from "./rack-audio-host-011.mjs?v=20261120-beads-r01";
+import { modulePanelControlLayout, modulePanelSvg } from "./module-panels.mjs?v=goho-web-online-011-beads-r01";
 
 const CUSTOM_STORAGE_KEY = "goho.online-modular.custom-definition.v1";
 const CUSTOM_LIBRARY_KEY = "goho.online-modular.custom-definition-library.v1";
@@ -213,9 +213,9 @@ function toast(message) {
   const node = $("#toast");
   if (!node) return;
   node.textContent = message;
-  node.classList.add("visible");
+  node.classList.add("is-visible");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => node.classList.remove("visible"), 2400);
+  toastTimer = setTimeout(() => node.classList.remove("is-visible"), 2400);
 }
 
 function saveStatus(message, state = "saved") {
@@ -248,7 +248,13 @@ function renderRackModules() {
   const master = patch.modules.find((module) => module.type === RACK_MODULES.master.type);
   const viewValue = (module, key) => {
     if (key === "pitch") return Number(module.params[key]).toFixed(1);
+    if (key === "freq") return `${Number(module.params[key]).toFixed(1)} st`;
     if (key === "engine") return String(Math.round(module.params[key]));
+    if (key === "media") return ["TAPE", "CLEAN", "VINTAGE", "DIGITAL"][Math.round(module.params[key])];
+    if (["tone", "t1", "t2", "width"].includes(key)) {
+      const value = Number(module.params[key]);
+      return `${value > 0 ? "+" : ""}${Math.round(value * 100)}%`;
+    }
     return `${Math.round(Number(module.params[key]) * 100)}%`;
   };
   const panelModuleMarkup = (module) => {
@@ -272,6 +278,8 @@ function renderRackModules() {
         ? `data-rack-toggle="${esc(module.id)}:${esc(action.parameter)}"`
         : action.type === "cycle"
           ? `data-rack-cycle="${esc(module.id)}:${esc(action.parameter)}"`
+          : action.type === "trigger"
+            ? `data-rack-trigger="${esc(module.id)}"`
           : `data-rack-set="${esc(module.id)}:${esc(action.parameter)}:${action.value}"`;
       const active = action.type === "toggle" ? Boolean(module.params[action.parameter])
         : action.type === "set" ? Number(module.params[action.parameter]) === Number(action.value) : false;
@@ -292,7 +300,7 @@ function renderRackModules() {
       const active = !pending && jack.kind === "audio";
       return modulePort(module.id, jack.id, jack.direction, jack.label, {
         x: jack.x, y: jack.y, enabled: active,
-        title: active ? `${jack.direction.toUpperCase()} · mono audio` : jack.kind === "cv" ? "CV / Gate is not supported by this browser Rack route." : `${spec.label} DSP handoff pending`,
+        title: active ? `${jack.direction.toUpperCase()} · ${module.type === "mutable.beads" ? "stereo channel" : "mono audio"}` : jack.kind === "cv" ? "CV / Gate is not supported by this browser Rack route." : `${spec.label} DSP handoff pending`,
       });
     }).join("");
     const engine = module.type === RACK_MODULES.plaits.type ? `<div class="module-model-controls" aria-label="Plaits model selection"><button type="button" style="left:42.7%;top:13.3%" data-rack-step="${esc(module.id)}:engine:-1" aria-label="Previous Plaits model">−</button><button type="button" style="left:57.3%;top:13.3%" data-rack-step="${esc(module.id)}:engine:1" aria-label="Next Plaits model">+</button><output data-rack-value="${esc(module.id)}:engine">${Math.round(module.params.engine)}</output></div>` : "";
@@ -598,7 +606,29 @@ function renderRack() {
   const playable = patch.modules.some((module) => module.type !== RACK_MODULES.master.type)
     && routing.state !== "silent";
   $("#rackStartAudio").disabled = status?.dataset.ready !== "true" || status?.dataset.started === "true" || !playable;
+  updateRackAudioDetails();
   requestAnimationFrame(() => drawCables());
+}
+
+function updateRackAudioDetails() {
+  const status = $("#rackAudioState");
+  const details = $("#rackAudioDetails");
+  const routing = resolveMasterRouting(patch);
+  const playable = patch.modules.some((module) => module.type !== RACK_MODULES.master.type)
+    && routing.state !== "silent";
+  if (!playable) {
+    details.textContent = "Empty or unpatched System · install a module and connect audio to Master.";
+    return;
+  }
+  if (status.dataset.started === "true") {
+    details.textContent = status.dataset.contextState
+      ? `${status.dataset.details} · AudioContext ${status.dataset.contextState}`
+      : status.dataset.details;
+    return;
+  }
+  details.textContent = status.dataset.ready === "true"
+    ? "Patch connected · click Start Audio."
+    : `Patch connected · ${status.dataset.details || "Checking Rack DSP…"}`;
 }
 
 function rackRowAt(clientY) {
@@ -1081,8 +1111,8 @@ function renderCustomEditor() {
   if (!result.valid) showCustomValidation(result.errors[0], false);
   else {
     try {
-      compileRack010Bundle(updateCustomDefinition(patch, customDraft));
-      showCustomValidation("Graph valid · RACK-010 DSP preview available.", true);
+      compileRack011Bundle(updateCustomDefinition(patch, customDraft));
+      showCustomValidation("Graph valid · RACK-011 DSP preview available.", true);
     } catch (error) {
       showCustomValidation(`Graph valid · editable; live DSP awaits the unified Runtime: ${error.message}`, false);
     }
@@ -1242,6 +1272,8 @@ function renderRackAudioStatus({ state, details, ready, started, contextState })
   status.dataset.state = state;
   status.dataset.ready = String(Boolean(ready));
   status.dataset.started = String(Boolean(started));
+  status.dataset.details = details;
+  status.dataset.contextState = contextState || "";
   $(".runtime-indicator").dataset.state = state;
   status.textContent = ({
     checking: "CHECKING RACK DSP",
@@ -1251,16 +1283,15 @@ function renderRackAudioStatus({ state, details, ready, started, contextState })
     running: "RACK AUDIO RUNNING",
     error: "RACK AUDIO ERROR",
   })[state] || "RACK AUDIO";
+  updateRackAudioDetails();
   const routing = resolveMasterRouting(patch);
   const hasPlayablePath = patch.modules.some((module) => module.type !== RACK_MODULES.master.type)
     && routing.state !== "silent";
-  const runtimeDetails = hasPlayablePath ? details : "Empty or unpatched System · install a module and connect audio to Master.";
-  $("#rackAudioDetails").textContent = contextState ? `${runtimeDetails} · AudioContext ${contextState}` : runtimeDetails;
   $("#rackStartAudio").disabled = !ready || started || state === "starting" || !hasPlayablePath;
   $("#rackStopAudio").disabled = !started;
 }
 
-const rackAudioHost = new GohoRackAudioHost010({ onStatus: renderRackAudioStatus });
+const rackAudioHost = new GohoRackAudioHost011({ onStatus: renderRackAudioStatus });
 
 function applyRackIfRunning(candidatePatch = patch) {
   if (!rackAudioHost?.started) return;
@@ -1268,7 +1299,7 @@ function applyRackIfRunning(candidatePatch = patch) {
     rackAudioHost.stop().then(() => toast("The Rack is empty. Audio stopped."));
     return;
   }
-  try { compileRack010Bundle(candidatePatch); }
+  try { compileRack011Bundle(candidatePatch); }
   catch (error) {
     showCustomValidation("Graph saved · current Rack Runtime cannot run this topology: " + error.message, false);
     return;
@@ -1280,7 +1311,7 @@ function previewCustomDraft() {
   if (!customDraft || !validateCustomDefinition(customDraft).valid) return;
   try {
     const candidate = updateCustomDefinition(patch, customDraft);
-    compileRack010Bundle(candidate);
+    compileRack011Bundle(candidate);
     if (rackAudioHost?.started) {
       showCustomValidation("Valid Graph · applying to the running Rack Runtime…", true);
       rackAudioHost.applyPatch(candidate).then(() => showCustomValidation("Valid Graph · DSP update acknowledged.", true))
@@ -1301,7 +1332,7 @@ $("#rackStopAudio").addEventListener("click", async () => {
   await rackAudioHost.stop();
 });
 
-renderRackAudioStatus({ state: "checking", details: "Verifying GOHO Rack 010 handoff assets…", ready: false, started: false });
+renderRackAudioStatus({ state: "checking", details: "Verifying GOHO Rack 011 runtime assets…", ready: false, started: false });
 void rackAudioHost.inspect();
 
 $("#saveRack").addEventListener("click", () => {
@@ -1394,6 +1425,16 @@ $("#rackModules").addEventListener("click", (event) => {
     const module = patch.modules.find((entry) => entry.id === moduleId);
     if (module && (RACK_BOOLEAN_PARAMETERS[module.type] || []).includes(parameter)) {
       commitRack(setRackParameter(patch, moduleId, parameter, !module.params[parameter]));
+    }
+    return;
+  }
+  const trigger = event.target.closest("[data-rack-trigger]");
+  if (trigger) {
+    const moduleId = trigger.dataset.rackTrigger;
+    if (!rackAudioHost.started || !rackAudioHost.controller) {
+      toast("Start Rack Audio before triggering GIFT.");
+    } else {
+      rackAudioHost.controller.triggerModule(moduleId).catch((error) => toast(error.message));
     }
     return;
   }
@@ -2024,9 +2065,9 @@ $("#saveCustomAs").addEventListener("click", () => {
     renderCustomEditor();
     saveStatus("SAVED LOCALLY", "saved");
     try {
-      compileRack010Bundle(patch);
+      compileRack011Bundle(patch);
       applyRackIfRunning(patch);
-      showCustomValidation("New Custom copy saved. RACK-010 serializer supports this topology.", true);
+      showCustomValidation("New Custom copy saved. RACK-011 serializer supports this topology.", true);
     } catch (error) {
       showCustomValidation("New Custom copy saved locally. Live DSP awaits Runtime support: " + error.message, false);
     }
@@ -2048,9 +2089,9 @@ $("#saveCustomModule").addEventListener("click", async () => {
     customSavedSnapshot = JSON.stringify(customDraft);
     saveStatus("SAVED LOCALLY", "saved");
     try {
-      compileRack010Bundle(patch);
+      compileRack011Bundle(patch);
       if (rackAudioHost?.started) await rackAudioHost.applyPatch(patch);
-      showCustomValidation("Custom Graph saved. RACK-010 serializer supports this topology.", true);
+      showCustomValidation("Custom Graph saved. RACK-011 serializer supports this topology.", true);
     } catch (error) {
       showCustomValidation("Custom Graph saved locally; current Runtime cannot play it yet. " + error.message, false);
     }

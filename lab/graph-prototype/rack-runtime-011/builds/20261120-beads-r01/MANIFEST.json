@@ -1,0 +1,47 @@
+{
+  "handoff": "GOHO Rack 011",
+  "status": "EXPERIMENTAL",
+  "build_id": "20261120-beads-r01",
+  "source_head": "fc063af6ab91b478dd295a2e1d753d530df459d2",
+  "abi": "GOHO Rack C ABI v1",
+  "patch_schema": "goho.rack-patch.v2",
+  "sample_rate_hz": 48000,
+  "real_chrome_audio_worklet": "NOT_RUN",
+  "sources": {
+    "mutable_instruments": "cc22af34662eb8558d10101cfdec3cebbb1add18",
+    "beads": "f4cfa7697095a28d292bff758beb51deb49b5a86",
+    "stmlib_source_folder": "stmlib-e3bd7c9"
+  },
+  "files": [
+    {
+      "path": "tools/rack_008/web/patch_adapter.mjs",
+      "size_bytes": 37296,
+      "sha256": "7c49795abbdb1595803e29bc3dc9f4b5e939a35f5277f302e816451cc2129a6d"
+    },
+    {
+      "path": "tools/rack_011/web/goho_rack_011.mjs",
+      "size_bytes": 55248,
+      "sha256": "05a91bcd6bec4f629de237307f927000d98db3ff4635f74411945f39c937f49e"
+    },
+    {
+      "path": "tools/rack_011/web/goho_rack_011.wasm",
+      "size_bytes": 838010,
+      "sha256": "7ee393423759aaf1acc7f4ae892e329a203acc375dfc5adce65f83181ade530a"
+    },
+    {
+      "path": "tools/rack_011/web/goho_rack_011_worklet_processor.mjs",
+      "size_bytes": 5318,
+      "sha256": "6d832a6c8f1212e5ad956ec4ad40b912aff31a1fcc65be0d62a0ee2af23b8776"
+    },
+    {
+      "path": "tools/rack_011/web/patch_adapter_v2.mjs",
+      "size_bytes": 20319,
+      "sha256": "51c27375ba2536c0c3d50f718ab13bf557b83ae888b6c69d83c23a5da5fd474d"
+    },
+    {
+      "path": "tools/rack_011/web/rack_controller_v2.mjs",
+      "size_bytes": 3721,
+      "sha256": "2a755c189952dd1e4918a5883124982c40b108b150886a95a4e294a70f764f68"
+    }
+  ]
+}

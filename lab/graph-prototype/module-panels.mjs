@@ -30,6 +30,11 @@ const warpsJacks = [
   ["out", "OUT", "output", 62, 86.4, "audio"], ["aux", "AUX", "output", 86, 86.4, "audio"],
 ].map(([id, label, direction, x, y, kind]) => ({ id, label, direction, x, y, kind }));
 
+const giftJacks = [
+  ["in_l", "IN L", "input", 18.9, 86.1], ["in_r", "IN R", "input", 31.1, 86.1],
+  ["out_l", "OUT L", "output", 69.2, 86.1], ["out_r", "OUT R", "output", 81.2, 86.1],
+].map(([id, label, direction, x, y]) => ({ id, label, direction, x, y, kind: "audio" }));
+
 const screwPair = (x) => [
   { x, y: 2.3 },
   { x, y: 97.6 },
@@ -118,6 +123,34 @@ const definitions = {
     indicators: [{ x: 49.9, y: 18.5, size: "led-large" }, { x: 14, y: 45, size: "led-medium" }],
     jacks: warpsJacks,
   },
+  "mutable.beads": {
+    hp: 18, title: "GOHO GIFT · Beads", descriptor: "Granular processor",
+    asset: "GIFT.png", assetPath: "../../assets/images/GIFT.png", assetWidth: 1086, assetHeight: 1448,
+    screws: [],
+    knobs: [
+      { key: "freq", label: "Frequency", x: 19, y: 15.2, size: "large" },
+      { key: "tone", label: "Tone / Shape amount", x: 27.2, y: 28.7, size: "large" },
+      { key: "env", label: "Envelope / Grain shape", x: 49.4, y: 32.5, size: "large" },
+      { key: "position", label: "Position / Time", x: 33.4, y: 45.1, size: "large" },
+      { key: "size", label: "Size", x: 54.9, y: 48.7, size: "large" },
+      { key: "density", label: "Density", x: 49.7, y: 65, size: "large" },
+      { key: "t1", label: "Time attenuverter", x: 64.8, y: 26.2, size: "small" },
+      { key: "wet_dry", label: "Dry / Wet", x: 70.9, y: 41.3, size: "small" },
+      { key: "width", label: "Pitch attenuverter", x: 18.4, y: 48.1, size: "small" },
+      { key: "t2", label: "Size attenuverter", x: 81.2, y: 54, size: "small" },
+      { key: "feedback", label: "Feedback", x: 81.3, y: 64.3, size: "small" },
+      { key: "reverb", label: "Reverb", x: 81.2, y: 74.6, size: "small" },
+    ],
+    staticKnobs: [],
+    buttons: [
+      { x: 43.7, y: 86.1, size: "button-large", label: "Freeze", action: { type: "toggle", parameter: "freeze" } },
+      { x: 56.2, y: 86.1, size: "button-large", label: "Seed / trigger", action: { type: "trigger" } },
+      { x: 35, y: 63.9, size: "button-small", label: "Media quality", action: { type: "cycle", parameter: "media" } },
+      { x: 64.9, y: 63.9, size: "button-small", label: "Assign", action: null },
+    ],
+    indicators: [],
+    jacks: giftJacks,
+  },
 };
 
 export const PANEL_DESIGNS = Object.freeze(Object.fromEntries(Object.entries(definitions).map(([type, design]) => [
@@ -137,9 +170,11 @@ export function modulePanelSvg(type, instanceId = "panel") {
   const design = PANEL_DESIGNS[type];
   if (!design) return "";
   const uid = String(instanceId).replace(/[^a-z0-9_-]/gi, "-");
-  return `<svg class="mutable-panel-art" viewBox="0 0 ${design.assetWidth} 2530" preserveAspectRatio="none" role="img" aria-labelledby="panel-title-${uid}" focusable="false">
+  const assetHeight = design.assetHeight ?? 2530;
+  const assetHref = design.assetPath ?? `./assets/mutable-panels/${design.asset}?v=goho-web-online-011`;
+  return `<svg class="mutable-panel-art" viewBox="0 0 ${design.assetWidth} ${assetHeight}" preserveAspectRatio="none" role="img" aria-labelledby="panel-title-${uid}" focusable="false">
     <title id="panel-title-${uid}">${design.title} original panel artwork</title>
-    <image href="./assets/mutable-panels/${design.asset}?v=goho-web-online-010" x="0" y="0" width="${design.assetWidth}" height="2530" preserveAspectRatio="none" />
+    <image href="${assetHref}" x="0" y="0" width="${design.assetWidth}" height="${assetHeight}" preserveAspectRatio="none" />
   </svg>`;
 }
 

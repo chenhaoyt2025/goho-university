@@ -10,6 +10,11 @@ export const RACK_MODULES = Object.freeze({
     id: "plaits-1", type: "mutable.plaits", label: "Mutable Instruments Plaits",
     outputs: Object.freeze({ out: "audio.mono", aux: "audio.mono" }),
   }),
+  gift: Object.freeze({
+    id: "gift-1", type: "mutable.beads", label: "GOHO GIFT · Beads",
+    inputs: Object.freeze({ in_l: "audio.mono", in_r: "audio.mono" }),
+    outputs: Object.freeze({ out_l: "audio.mono", out_r: "audio.mono" }),
+  }),
   custom: Object.freeze({
     id: "custom-1", type: "goho.custom", label: "GOHO Custom",
     inputs: Object.freeze({ in: "audio.mono" }), outputs: Object.freeze({ out: "audio.mono" }),
@@ -41,6 +46,10 @@ export const RACK_MODULE_SPECS = Object.freeze({
     key: "warps", label: "Warps", fullName: "Mutable Instruments Warps", hp: 10, category: "MODULATOR", row: "3u",
     runtime: "ready", maxInstances: 2, inputs: Object.freeze({ carrier: "audio.mono", modulator: "audio.mono" }), outputs: Object.freeze({ out: "audio.mono", aux: "audio.mono" }),
   }),
+  "mutable.beads": Object.freeze({
+    key: "gift", label: "GOHO GIFT", fullName: "GOHO GIFT · Beads DSP", hp: 18, category: "GRANULAR", row: "3u",
+    runtime: "ready", maxInstances: 1, inputs: Object.freeze({ in_l: "audio.mono", in_r: "audio.mono" }), outputs: Object.freeze({ out_l: "audio.mono", out_r: "audio.mono" }),
+  }),
   [RACK_MODULES.master.type]: Object.freeze({
     key: "master", label: "Stereo Master", fullName: "Stereo Master OUT", hp: 16, category: "SYSTEM OUTPUT", row: "1u",
     runtime: "ready", inputs: Object.freeze({ left: "audio.mono", right: "audio.mono" }), outputs: Object.freeze({}),
@@ -62,13 +71,21 @@ export const RACK_MODULE_PARAMETERS = Object.freeze({
   "mutable.rings": Object.freeze({ model: [0, 5, 0], polyphony: [1, 4, 1], pitch: [0, 127, 57], structure: [0, 1, 0.54], brightness: [0, 1, 0.68], damping: [0, 1, 0.35], position: [0, 1, 0.47] }),
   "mutable.clouds": Object.freeze({ mode: [0, 3, 0], position: [0, 1, 0.47], size: [0, 1, 0.28], pitch: [-48, 48, -5], density: [0, 1, 0.78], texture: [0, 1, 0.55], blend: [0, 1, 0.82], feedback: [0, 1, 0.12], reverb: [0, 1, 0.18], stereo_spread: [0, 1, 0.66] }),
   "mutable.warps": Object.freeze({ algorithm: [0, 1, 0.55], timbre: [0, 1, 0.61], carrier_level: [0, 1, 0.72], modulator_level: [0, 1, 0.84], carrier_shape: [0, 3, 0], note: [0, 120, 48] }),
+  "mutable.beads": Object.freeze({
+    freq: [-48, 48, 0], tone: [-1, 1, 0.5], env: [0, 1, 0.24],
+    position: [0, 1, 0.5], size: [0, 1, 0.43], density: [0, 1, 0.82],
+    t1: [-1, 1, 0.58], wet_dry: [0, 1, 0.4], width: [-1, 1, 0.55],
+    t2: [-1, 1, 0.55], feedback: [0, 1, 0.18], reverb: [0, 1, 0.28],
+    media: [0, 3, 3],
+  }),
 });
 
 export const RACK_BOOLEAN_PARAMETERS = Object.freeze({
   "mutable.rings": Object.freeze(["internal_exciter"]),
   "mutable.clouds": Object.freeze(["freeze"]),
+  "mutable.beads": Object.freeze(["freeze"]),
 });
-export const RACK_INTEGER_PARAMETERS = Object.freeze(["engine", "model", "polyphony", "mode", "carrier_shape"]);
+export const RACK_INTEGER_PARAMETERS = Object.freeze(["engine", "model", "polyphony", "mode", "carrier_shape", "media"]);
 
 export function getRackParameterSpec(moduleType, parameterId) {
   const spec = moduleType === RACK_MODULES.plaits.type
@@ -245,6 +262,7 @@ function moduleDefaultParameters(type) {
   const params = Object.fromEntries(Object.entries(ranges).map(([key, range]) => [key, range[2]]));
   if (type === "mutable.rings") params.internal_exciter = true;
   if (type === "mutable.clouds") params.freeze = false;
+  if (type === "mutable.beads") params.freeze = false;
   return params;
 }
 
@@ -479,6 +497,7 @@ export function validateRackPatch(patch) {
   if (masterCount !== 1) errors.push("Rack must contain exactly one fixed Stereo Master OUT.");
   if (customCount > 1) errors.push("Only one GOHO Custom instance is supported in this Rack version.");
   if (plaitsCount > 2) errors.push("The current Rack Runtime supports up to two Plaits instances.");
+  if (patch.modules.filter((module) => module.type === "mutable.beads").length > 1) errors.push("Only one GOHO GIFT Beads instance is supported in this Rack version.");
   if (patch.case?.hp !== RACK_CASE.hp || !Number.isFinite(patch.case?.zoom) || patch.case.zoom < 0.55 || patch.case.zoom > 1.5) errors.push("Rack case dimensions or zoom are invalid.");
 
   const edgeIds = new Set();

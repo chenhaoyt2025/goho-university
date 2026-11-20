@@ -4,6 +4,26 @@
 
 ## 浏览器前端
 
+### Mutable Instruments DSP (Plaits, Rings, Clouds, Warps)
+
+- 上游：[Mutable Instruments eurorack source](https://github.com/pichenettes/eurorack)，版权作者 Emilie Gillet，MIT。
+- 构建版本：`cc22af34662eb8558d10101cfdec3cebbb1add18`。
+- `rack-runtime-011/builds/20261120-beads-r01/tools/rack_011/CMakeLists.txt` 从只读上游目录编译这些 DSP 源码到 Rack WASM；网页项目没有修改上游源文件。
+- 再分发 WASM 时保留上游文件中的版权与 MIT 许可声明。
+
+### Mutable Instruments Beads DSP (GOHO GIFT)
+
+- 上游：[Mutable Instruments Beads source](https://github.com/pichenettes/eurorack/tree/master/beads)，版权作者 Emilie Gillet，MIT。
+- 固定源码版本：`f4cfa7697095a28d292bff758beb51deb49b5a86`。
+- 只读 Beads DSP 编译进 `goho_rack_011.wasm`，实现 GIFT 的双声道音频处理；不包含 `synth.cc`，没有修改上游源码。
+- 随构建包保留 `rack-runtime-011/builds/20261120-beads-r01/tools/rack_011/LICENSE_BEADS.txt`。分发该 WASM 时继续附带版权及 MIT 许可声明。
+
+### stmlib DSP support
+
+- 上游：[stmlib](https://github.com/pichenettes/stmlib)，版权作者 Emilie Gillet，MIT。
+- 构建使用只读的 `stmlib-e3bd7c9` 源码目录；实际编译仅链接 Rack 所需的 `dsp/atan.cc`、`dsp/units.cc` 和 `utils/random.cc`。
+- `LICENSE_STMLIB.txt` 随构建包保留。原始许可证文件还提及本仓库未编译的其他第三方目录；那些内容不属于本次 WASM 依赖。
+
 ### Three.js
 
 - 使用版本：0.187.0，来自 jsDelivr CDN。
