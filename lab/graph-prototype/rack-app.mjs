@@ -36,7 +36,7 @@ import { customDefinitionFromLegacyDesigner } from "./custom-graph-migration.mjs
 import { layoutCustomGraph } from "./custom-graph-layout.mjs?v=goho-web-online-009-unified-graph";
 import { compileRack011Bundle } from "./rack-runtime-011-bridge.mjs?v=20261120-beads-r01";
 import { GohoRackAudioHost011 } from "./rack-audio-host-011.mjs?v=20261120-beads-r01";
-import { modulePanelControlLayout, modulePanelSvg } from "./module-panels.mjs?v=goho-web-online-011-beads-r01";
+import { modulePanelControlLayout, modulePanelSvg } from "./module-panels.mjs?v=goho-web-online-011-gift-knobs-r01";
 
 const CUSTOM_STORAGE_KEY = "goho.online-modular.custom-definition.v1";
 const CUSTOM_LIBRARY_KEY = "goho.online-modular.custom-definition-library.v1";
@@ -267,8 +267,16 @@ function renderRackModules() {
       const { min, max, defaultValue: fallback, step } = parameter;
       const value = Number(module.params[knob.key] ?? fallback);
       const angle = -135 + (value - min) / (max - min) * 270;
-      return `<button class="panel-knob ${knob.size}" type="button" data-rack-knob="${esc(module.id)}:${esc(knob.key)}" data-rack-module="${esc(module.id)}" data-rack-param="${esc(knob.key)}" data-min="${min}" data-max="${max}" data-step="${step}" style="left:${knob.x}%;top:${knob.y}%;--knob-angle:${angle}deg" role="slider" aria-valuemin="${min}" aria-valuemax="${max}" aria-valuenow="${value}" aria-label="${esc(knob.label)}" title="${pending ? `${spec.label} DSP handoff pending` : knob.label}" ${pending ? "disabled" : ""}><output>${esc(viewValue(module, knob.key))}</output></button>`;
+      const valueLabel = module.type === "mutable.beads" ? giftKnobValueLabel(knob.key, value) : viewValue(module, knob.key);
+      const diameterStyle = Number.isFinite(knob.diameter) && Number.isFinite(design.assetWidth)
+        ? `width:${(knob.diameter * .82 / design.assetWidth * 100).toFixed(3)}%;`
+        : "";
+      const giftClass = module.type === "mutable.beads" ? " gift-rack-knob" : "";
+      return `<button class="panel-knob ${knob.size}${giftClass}" type="button" data-rack-knob="${esc(module.id)}:${esc(knob.key)}" data-rack-module="${esc(module.id)}" data-rack-param="${esc(knob.key)}" data-min="${min}" data-max="${max}" data-step="${step}" style="left:${knob.x}%;top:${knob.y}%;${diameterStyle}--knob-angle:${angle}deg" role="slider" aria-valuemin="${min}" aria-valuemax="${max}" aria-valuenow="${value}" aria-valuetext="${esc(valueLabel)}" aria-label="${esc(knob.label)}" title="${pending ? `${spec.label} DSP handoff pending` : knob.label}" ${pending ? "disabled" : ""}><output>${esc(valueLabel)}</output></button>`;
     }).join("");
+    const giftReadout = module.type === "mutable.beads"
+      ? `<output class="gift-panel-readout" data-gift-readout="${esc(module.id)}" aria-live="polite">${esc(giftRackReadoutMarkup(module))}</output>`
+      : "";
     const panelScrews = design.screws.map((screw) => `<span class="panel-screw-cover" style="left:${screw.x}%;top:${screw.y}%" aria-hidden="true"></span>`).join("");
     const staticKnobs = design.staticKnobs.map((knob) => `<span class="panel-static-knob ${knob.size}" style="left:${knob.x}%;top:${knob.y}%" title="${esc(knob.label)} · not mapped in this browser runtime" aria-hidden="true"></span>`).join("");
     const panelButtons = design.buttons.map((button) => {
@@ -308,7 +316,7 @@ function renderRackModules() {
     const drag = `<div class="rack-module-drag-handle" data-module-drag="${esc(module.id)}" aria-label="Move ${esc(spec.label)}" title="Drag to move"></div>`;
     const state = pending ? `<div class="rack-runtime-pending">DSP HANDOFF PENDING</div>` : "";
     return `<article class="rack-module ${spec.key}-module${pending ? " is-pending" : ""}" data-module-id="${esc(module.id)}" data-module-type="${esc(module.type)}" data-module-row="${esc(module.row)}" style="--module-hp-start:${module.hp_start};--module-hp:${spec.hp}" aria-label="${esc(spec.fullName)} ${spec.hp} HP">
-      <div class="rack-module-panel">${modulePanelSvg(module.type, module.id)}${panelScrews}${staticKnobs}${panelButtons}${indicators}${engine}${knobs}${jacks}</div>${drag}${remove}${state}
+      <div class="rack-module-panel">${modulePanelSvg(module.type, module.id)}${panelScrews}${staticKnobs}${panelButtons}${indicators}${engine}${knobs}${giftReadout}${jacks}</div>${drag}${remove}${state}
     </article>`;
   };
   const customMarkup = custom ? (() => {
@@ -679,6 +687,46 @@ function knobValueLabel(parameter, value) {
   return parameter === "pitch" ? Number(value).toFixed(1) : parameter === "engine" ? String(Math.round(value)) : `${Math.round(Number(value) * 100)}%`;
 }
 
+const GIFT_KNOB_LABELS = Object.freeze({
+  freq: "FREQ",
+  tone: "TONE",
+  env: "ENV",
+  position: "POS",
+  size: "SIZE",
+  density: "DENS",
+  t1: "T1",
+  wet_dry: "W/D",
+  width: "WIDTH",
+  t2: "T2",
+  feedback: "FB",
+  reverb: "REVB",
+});
+
+let giftRackReadoutState = null;
+
+function giftKnobValueLabel(parameter, value) {
+  const number = Number(value);
+  if (parameter === "freq") return `${number >= 0 ? "+" : ""}${number.toFixed(1)} ST`;
+  if (["tone", "t1", "width", "t2"].includes(parameter)) return `${number >= 0 ? "+" : ""}${Math.round(number * 100)}%`;
+  return `${Math.round(number * 100)}%`;
+}
+
+function giftKnobReadoutText(parameter, value) {
+  return `${GIFT_KNOB_LABELS[parameter] || parameter.toUpperCase()}  ${giftKnobValueLabel(parameter, value)}`;
+}
+
+function giftRackReadoutMarkup(module) {
+  return giftRackReadoutState?.moduleId === module.id
+    ? giftKnobReadoutText(giftRackReadoutState.parameter, giftRackReadoutState.value)
+    : "GIFT · READY";
+}
+
+function setGiftRackReadout(moduleId, parameter, value) {
+  giftRackReadoutState = { moduleId, parameter, value };
+  const readout = $(`[data-gift-readout="${CSS.escape(moduleId)}"]`);
+  if (readout) readout.textContent = giftKnobReadoutText(parameter, value);
+}
+
 function setVisibleRackKnob(moduleId, parameter, value) {
   const knob = $(`[data-rack-knob="${CSS.escape(moduleId)}:${CSS.escape(parameter)}"]`);
   if (!knob) return;
@@ -686,7 +734,11 @@ function setVisibleRackKnob(moduleId, parameter, value) {
   const max = Number(knob.dataset.max);
   knob.style.setProperty("--knob-angle", `${-135 + (value - min) / (max - min) * 270}deg`);
   knob.setAttribute("aria-valuenow", String(value));
-  knob.querySelector("output").textContent = knobValueLabel(parameter, value);
+  const isGift = Boolean(knob.closest(".gift-module"));
+  const valueLabel = isGift ? giftKnobValueLabel(parameter, value) : knobValueLabel(parameter, value);
+  knob.setAttribute("aria-valuetext", valueLabel);
+  knob.querySelector("output").textContent = valueLabel;
+  if (isGift) setGiftRackReadout(moduleId, parameter, value);
 }
 
 function editRackKnob(moduleId, parameter, value) {
@@ -1601,6 +1653,7 @@ $("#rackBoard").addEventListener("pointerdown", (event) => {
     const [moduleId, parameter] = knob.dataset.rackKnob.split(":");
     const module = patch.modules.find((entry) => entry.id === moduleId);
     if (!module) return;
+    if (module.type === "mutable.beads") setGiftRackReadout(moduleId, parameter, module.params[parameter]);
     board.setPointerCapture(event.pointerId);
     rackKnobGesture = { pointerId: event.pointerId, moduleId, parameter, startY: event.clientY, startValue: Number(module.params[parameter]), min: Number(knob.dataset.min), max: Number(knob.dataset.max), step: Number(knob.dataset.step) };
     event.preventDefault();
