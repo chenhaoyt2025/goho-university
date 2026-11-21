@@ -115,6 +115,9 @@ export class GohoRackAudioHost011 {
 
       this.publish("starting", "Verifying RACK-011 runtime files and initializing AudioWorklet…", { contextState: this.context.state });
       await this.verifyRuntimeAssets();
+      const cloneCompatUrl = new URL("./structured-clone-compat.mjs", import.meta.url);
+      cloneCompatUrl.searchParams.set("v", "goho-rack-worklet-clone-compat-r01");
+      await this.context.audioWorklet.addModule(cloneCompatUrl.href);
       const base = new URL(`./rack-runtime-011/builds/${BUILD_ID}/tools/rack_011/web/`, import.meta.url);
       const controllerUrl = versioned(new URL("rack_controller_v3.mjs", base));
       const wasmUrl = versioned(new URL("goho_rack_011.wasm", base));

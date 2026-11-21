@@ -1,3 +1,4 @@
+import "./structured-clone-compat.mjs?v=goho-web-online-011-cv-marbles-r04";
 import {
   RACK_MODULES,
   RACK_MODULE_SPECS,
@@ -35,7 +36,7 @@ import { parseWebPatch, restoreDraftFromWebPatch } from "./web-patch.mjs?v=goho-
 import { customDefinitionFromLegacyDesigner } from "./custom-graph-migration.mjs?v=goho-web-online-009-unified-graph";
 import { layoutCustomGraph } from "./custom-graph-layout.mjs?v=goho-web-online-009-unified-graph";
 import { compileRack011Bundle } from "./rack-runtime-011-bridge.mjs?v=20261121-cv-marbles-r02";
-import { GohoRackAudioHost011 } from "./rack-audio-host-011.mjs?v=20261121-cv-marbles-r02";
+import { GohoRackAudioHost011 } from "./rack-audio-host-011.mjs?v=20261121-cv-marbles-r03";
 import { modulePanelControlLayout, modulePanelSvg } from "./module-panels.mjs?v=goho-web-online-011-cv-marbles-r03";
 
 const CUSTOM_STORAGE_KEY = "goho.online-modular.custom-definition.v1";
