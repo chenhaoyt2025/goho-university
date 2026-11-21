@@ -13,6 +13,64 @@ const RACK011_MODULE_TYPES = Object.freeze({
   [RACK_MODULES.custom.type]: "goho.custom.v1",
 });
 
+const RACK_RUNTIME_PARAMETER_IDS = Object.freeze({
+  [RACK_MODULES.plaits.type]: Object.freeze({
+    pitch: "pitchSemitones",
+    harmonics_cv_amount: "harmonicsCvAmount",
+    timbre_cv_amount: "timbreCvAmount",
+    morph_cv_amount: "morphCvAmount",
+  }),
+  "mutable.rings": Object.freeze({
+    pitch: "note",
+    internal_exciter: "internalExciter",
+    frequency_cv_amount: "frequencyCvAmount",
+    structure_cv_amount: "structureCvAmount",
+    brightness_cv_amount: "brightnessCvAmount",
+    damping_cv_amount: "dampingCvAmount",
+    position_cv_amount: "positionCvAmount",
+  }),
+  "mutable.clouds": Object.freeze({ stereo_spread: "stereoSpread" }),
+  "mutable.warps": Object.freeze({
+    carrier_level: "carrierLevel",
+    modulator_level: "modulatorLevel",
+    carrier_shape: "carrierShape",
+  }),
+  [RACK_MODULES.gift.type]: Object.freeze({
+    freq: "pitch",
+    position: "time",
+    env: "shape",
+    wet_dry: "dryWet",
+    t1: "timeAmount",
+    t2: "sizeAmount",
+    width: "pitchAmount",
+    tone: "shapeAmount",
+  }),
+  "mutable.marbles": Object.freeze({
+    t_model: "tModel",
+    t_range: "tRange",
+    t_rate: "tRate",
+    t_bias: "tBias",
+    t_jitter: "tJitter",
+    deja_vu: "dejaVu",
+    t_pulse_width: "tPulseWidth",
+    t_pulse_width_std: "tPulseWidthStd",
+    x_control_mode: "xControlMode",
+    x_range: "xRange",
+    x_spread: "xSpread",
+    x_bias: "xBias",
+    x_steps: "xSteps",
+    y_range: "yRange",
+    y_spread: "ySpread",
+    y_bias: "yBias",
+    y_steps: "ySteps",
+    y_divider: "yDivider",
+  }),
+});
+
+export function rackRuntimeParameterId(moduleType, parameterId) {
+  return RACK_RUNTIME_PARAMETER_IDS[moduleType]?.[parameterId] || parameterId;
+}
+
 const CUSTOM_TYPES = Object.freeze({
   "audio.input": "audio.input",
   "audio.output": "audio.output",

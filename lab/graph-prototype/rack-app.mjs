@@ -35,7 +35,7 @@ import { NODE_DEFINITIONS } from "./module-catalog.mjs?v=goho-web-online-007-har
 import { parseWebPatch, restoreDraftFromWebPatch } from "./web-patch.mjs?v=goho-web-online-007-hardware-acceptance";
 import { customDefinitionFromLegacyDesigner } from "./custom-graph-migration.mjs?v=goho-web-online-009-unified-graph";
 import { layoutCustomGraph } from "./custom-graph-layout.mjs?v=goho-web-online-009-unified-graph";
-import { compileRack011Bundle } from "./rack-runtime-011-bridge.mjs?v=20261121-cv-marbles-r02";
+import { compileRack011Bundle, rackRuntimeParameterId } from "./rack-runtime-011-bridge.mjs?v=20261121-cv-marbles-r03";
 import { GohoRackAudioHost011 } from "./rack-audio-host-011.mjs?v=20261121-cv-marbles-r03";
 import { modulePanelControlLayout, modulePanelSvg } from "./module-panels.mjs?v=goho-web-online-011-cv-marbles-r03";
 
@@ -1440,7 +1440,8 @@ function flushLiveRackKnobApply() {
   rackKnobLatestUpdate = null;
   rackKnobApplyInFlight = true;
   rackKnobLastApplyAt = performance.now();
-  rackAudioHost.controller.setParameter(update.moduleId, update.parameter, update.value)
+  rackAudioHost.controller.setParameter(update.moduleId,
+    rackRuntimeParameterId(update.moduleType, update.parameter), update.value)
     .catch((error) => {
       if (/BUSY/i.test(error.message || "")) {
         if (!rackKnobLatestUpdate) rackKnobLatestUpdate = update;
@@ -1458,7 +1459,8 @@ function flushLiveRackKnobApply() {
 
 function queueLiveRackKnobApply(moduleId, parameter, value) {
   if (!rackAudioHost?.started) return;
-  rackKnobLatestUpdate = { moduleId, parameter, value };
+  const moduleType = patch.modules.find((module) => module.id === moduleId)?.type;
+  rackKnobLatestUpdate = { moduleId, moduleType, parameter, value };
   const remaining = Math.max(0, 16 - (performance.now() - rackKnobLastApplyAt));
   if (remaining === 0) {
     flushLiveRackKnobApply();
