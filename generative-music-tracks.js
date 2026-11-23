@@ -271,3 +271,123 @@ export const tracks = [
     },
   },
 ];
+
+// Each song carries a deterministic XY score. It is visual-only: the curves never enter the audible mix.
+const xyPatterns = {
+  'iron-relay': {
+    name: 'FERROUS SPIROGRAPH', formula: 'Seven/six harmonic spirograph with metallic high-order interference.', hue: 18,
+    sample(angle, motion, beat, strand = 0) {
+      const t = angle + motion * 0.17 + strand * 0.021;
+      const twist = 0.12 * Math.sin(motion * 0.31) + beat * 0.08;
+      return {
+        x: 0.68 * Math.sin(7 * t + twist) + 0.22 * Math.sin(19 * t - motion * 0.12) + 0.08 * Math.sin(31 * t),
+        y: 0.70 * Math.sin(6 * t - twist) + 0.20 * Math.sin(17 * t + motion * 0.1) + 0.07 * Math.cos(29 * t),
+      };
+    },
+  },
+  'tidal-glass': {
+    name: 'TIDAL ROSE / INTERFERENCE', formula: 'Five-petal rose curve with slowly drifting harmonic radius.', hue: 166,
+    sample(angle, motion, beat, strand = 0) {
+      const t = angle + strand * 0.014;
+      const petals = 5 + Math.sin(motion * 0.09) * 0.45;
+      const radius = 0.66 + 0.19 * Math.cos(petals * t + motion * 0.13) + 0.07 * Math.sin(13 * t - motion * 0.08);
+      return { x: radius * Math.cos(t + motion * 0.04), y: radius * Math.sin(t) + beat * 0.035 * Math.sin(3 * t) };
+    },
+  },
+  'small-hours': {
+    name: 'SOFT SUPERELLIPSE', formula: 'Rounded superellipse whose exponent breathes with the phrase.', hue: 42,
+    sample(angle, motion, beat, strand = 0) {
+      const t = angle + motion * 0.08 + strand * 0.012;
+      const power = 0.72 + 0.13 * Math.sin(motion * 0.12) + beat * 0.05;
+      return { x: Math.sign(Math.cos(t)) * Math.pow(Math.abs(Math.cos(t)), power), y: Math.sign(Math.sin(t * 1.5 + 0.08)) * Math.pow(Math.abs(Math.sin(t * 1.5 + 0.08)), power) * 0.86 };
+    },
+  },
+  'afterimage': {
+    name: 'AFTERIMAGE HEART ORBIT', formula: 'Parametric heart contour woven with a second orbit.', hue: 255,
+    sample(angle, motion, beat, strand = 0) {
+      const t = angle + motion * 0.1 + strand * 0.018;
+      const pulse = 1 + beat * 0.12 + 0.04 * Math.sin(motion * 0.2);
+      const heartX = 16 * Math.pow(Math.sin(t), 3) / 18;
+      const heartY = (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) / 18;
+      return { x: heartX * pulse * 0.76 + 0.12 * Math.sin(9 * t + motion * 0.3), y: heartY * pulse * 0.76 + 0.13 * Math.cos(8 * t - motion * 0.22) };
+    },
+  },
+  'packet-loss': {
+    name: 'PACKET FRACTAL / FOLDED LATTICE', formula: 'Nested 3×/9×/27×/81× sine folds form a bounded fractal-like lattice.', hue: 285,
+    sample(angle, motion, beat, strand = 0) {
+      const t = angle + strand * 0.01;
+      const fold = Math.sin(3 * t + motion * 0.2) + 0.48 * Math.sin(9 * t - motion * 0.37) + 0.22 * Math.sin(27 * t + motion * 0.61) + 0.1 * Math.sin(81 * t - motion * 0.17);
+      const cross = Math.cos(4 * t - motion * 0.14) + 0.4 * Math.cos(12 * t + motion * 0.29) + 0.18 * Math.sin(36 * t + motion * 0.53);
+      return { x: Math.tanh(fold * (1.05 + beat * 0.13)) * 0.88, y: Math.tanh(cross * 0.92) * 0.88 };
+    },
+  },
+  'night-courier': {
+    name: 'NOCTURNAL BUTTERFLY', formula: 'Butterfly curve with phrase-shifted satellite wings.', hue: 205,
+    sample(angle, motion, beat, strand = 0) {
+      const t = angle * 2 + motion * 0.06 + strand * 0.013;
+      const wing = Math.exp(Math.cos(t)) - 2 * Math.cos(4 * t) - Math.pow(Math.sin(t / 12), 5);
+      const scale = 0.18 + beat * 0.018;
+      return { x: Math.sin(t) * wing * scale + 0.09 * Math.sin(13 * t + motion * 0.2), y: Math.cos(t) * wing * scale + 0.08 * Math.cos(11 * t - motion * 0.14) };
+    },
+  },
+  'voltage-club': {
+    name: 'VOLTAGE SUPERSHAPE', formula: 'Gielis-style superformula morphing between 7- and 9-fold stars.', hue: 322,
+    sample(angle, motion, beat, strand = 0) {
+      const t = angle + strand * 0.008;
+      const m = 7 + Math.round(2 * (0.5 + 0.5 * Math.sin(motion * 0.11)));
+      const n1 = 0.55 + beat * 0.2;
+      const n2 = 1.7 + 0.35 * Math.sin(motion * 0.17);
+      const n3 = 1.2 + 0.3 * Math.cos(motion * 0.13);
+      const sum = Math.pow(Math.abs(Math.cos(m * t / 4)), n2) + Math.pow(Math.abs(Math.sin(m * t / 4)), n3);
+      const r = Math.min(1.25, Math.pow(Math.max(0.001, sum), -1 / n1));
+      return { x: r * Math.cos(t) * 0.72, y: r * Math.sin(t) * 0.72 };
+    },
+  },
+  'concrete-loop': {
+    name: 'CONCRETE HYPOTROCHOID', formula: 'Slow hypotrochoid over a breathing circular orbit.', hue: 12,
+    sample(angle, motion, beat, strand = 0) {
+      const t = angle + strand * 0.016;
+      const ratio = 3.7 + 0.26 * Math.sin(motion * 0.08);
+      const r = 0.68 + 0.11 * Math.cos(5 * t + motion * 0.15) + beat * 0.07;
+      return { x: r * Math.cos(t) + 0.18 * Math.cos(ratio * t - motion * 0.19), y: r * Math.sin(t) - 0.18 * Math.sin(ratio * t + motion * 0.13) };
+    },
+  },
+  'soft-landing': {
+    name: 'SOFT LANDING / BREATHING HEART', formula: 'Low-order heart harmonics with a breath envelope.', hue: 190,
+    sample(angle, motion, beat, strand = 0) {
+      const t = angle + motion * 0.055 + strand * 0.017;
+      const swell = 0.84 + 0.1 * Math.sin(motion * 0.17) + beat * 0.13;
+      const heart = 0.72 * Math.sin(t) + 0.22 * Math.sin(2 * t) + 0.1 * Math.sin(5 * t + motion * 0.12);
+      return { x: swell * heart, y: swell * (0.68 * Math.cos(t) - 0.28 * Math.cos(2 * t) + 0.12 * Math.sin(4 * t - motion * 0.1)) };
+    },
+  },
+  'paper-constellations': {
+    name: 'CONSTELLATION LEMNISCATE', formula: 'Two-lobed lemniscate with high-order constellation filaments.', hue: 52,
+    sample(angle, motion, beat, strand = 0) {
+      const t = angle + strand * 0.012;
+      const orbit = 0.78 / (1 + 0.36 * Math.pow(Math.sin(2 * t), 2));
+      const dust = 0.055 * Math.sin(17 * t + motion * 0.12) + 0.025 * Math.sin(43 * t - motion * 0.07);
+      return { x: orbit * Math.cos(t) + dust + beat * 0.035 * Math.cos(7 * t), y: orbit * Math.sin(2 * t) * 0.58 + 0.8 * dust * Math.sin(3 * t) };
+    },
+  },
+};
+
+for (const track of tracks) track.visual = xyPatterns[track.id];
+
+
+
+let sourceTextPromise;
+export async function getTrackSourceInfo(track) {
+  if (!sourceTextPromise) {
+    sourceTextPromise = fetch(import.meta.url).then((response) => {
+      if (!response.ok) throw new Error(`Cannot read music source: HTTP ${response.status}`);
+      return response.text();
+    });
+  }
+  const sourceText = await sourceTextPromise;
+  const source = track.arrange.toString();
+  const offset = sourceText.indexOf(source);
+  const trackStartLine = sourceText.indexOf(`id: '${track.id}'`);
+  const firstLine = offset < 0 ? 0 : sourceText.slice(0, offset).split('\n').length;
+  return { source, sourceText, lines: source.split('\n'), firstLine, trackStartLine: trackStartLine < 0 ? 0 : sourceText.slice(0, trackStartLine).split('\n').length - 1 };
+}

@@ -10,7 +10,7 @@
     <title>All about noise</title>
     <link rel="icon" type="image/svg+xml" href="./assets/images/goho-cat-red.svg?v=2" />
     <link rel="apple-touch-icon" href="./assets/images/goho-cat.png" />
-    <link rel="stylesheet" href="./styles.css?v=0.17.43" />
+    <link rel="stylesheet" href="./styles.css?v=0.17.44" />
     <link rel="stylesheet" href="./panel-layout.css?v=4" />
     <link rel="stylesheet" href="./community/cat-clash.css?v=4" />
     <script type="importmap">
@@ -167,6 +167,24 @@
           <div class="gift-knob-layer" id="giftKnobLayer"></div>
           <div class="gift-port-layer" id="giftPortLayer"></div>
         </div>
+        <section class="generative-code-surface" id="generativeCodeSurface" hidden aria-label="Generated music code">
+          <header class="generative-code-header">
+            <div class="generative-code-heading">
+              <span class="generative-code-kicker">LIVE CODE</span>
+              <strong id="generativeCodeTrackLabel">TRACK</strong>
+              <span id="generativeCodeTransportState">STOPPED</span>
+            </div>
+            <div class="generative-code-actions" role="group" aria-label="Generated music transport controls">
+              <button class="generative-code-button" id="generativeCodeEdit" type="button" aria-pressed="false">EDIT</button>
+              <button class="generative-code-button" id="generativeCodeStop" type="button">STOP</button>
+              <button class="generative-code-button is-primary" id="generativeCodePlay" type="button">PLAY</button>
+            </div>
+          </header>
+          <div class="generative-code-meta" id="generativeCodeMeta">BAR 1 · STEP 1 · 0 BPM</div>
+          <pre class="generative-code-view" id="generativeCodeView" aria-label="Generated music source code"></pre>
+          <textarea class="generative-code-editor" id="generativeCodeEditor" hidden spellcheck="false" aria-label="Edit generated music source code"></textarea>
+          <output class="generative-code-hint" id="generativeCodeHint" aria-live="polite">PLAYING CODE · EDIT pauses auto-scroll</output>
+        </section>
         <output class="gift-param-readout" id="giftParamReadout" aria-live="polite">GIFT · READY</output>
       </aside>
 
@@ -620,7 +638,7 @@
           referrerpolicy="strict-origin-when-cross-origin"></iframe>
       </div>
     </section>
-    <script src="./app.js?v=0.18.85" type="module"></script>
+    <script src="./app.js?v=0.18.86" type="module"></script>
     <script src="./chat.js?v=3" type="module"></script>
     <script src="./panel-layout.js?v=3" type="module"></script>
     <script src="./games-overlay.js?v=3" type="module"></script>

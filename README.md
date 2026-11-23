@@ -42,3 +42,7 @@ Add fixed bootloaders under `bootloaders/`, firmware images under `firmware/`, a
 ## Image assets
 
 Shared PNG artwork is stored in `assets/images/`: `GIFT.png`, `goho-cat.png`, and `bigsystem.png` (System Big System background).
+
+## Generated music live-coding direction
+
+The 10 generated tracks now expose their arrangement and XY-art functions in the background-audio code view. The first Edit pass safely applies per-track BPM (40–220) and semitone transpose (−24…+24) changes while preserving the current bar/step; values are stored in browser local storage. The longer-term goal is to let users edit the musical code itself (notes, rhythm, timbre and visual formulas) and apply changes at a musical boundary without restarting playback. Keep that as a separate extension of this editor; do not evaluate arbitrary pasted JavaScript or change the existing GIFT/USB-priority routing.

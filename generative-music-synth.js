@@ -20,7 +20,7 @@ function makeNoise(context, seed) {
   return buffer;
 }
 
-function makePlayer(context, output, track) {
+function makePlayer(context, output, track, onCue) {
   const music = context.createGain();
   const limiter = context.createDynamicsCompressor();
   limiter.threshold.value = -10;
@@ -61,6 +61,7 @@ function makePlayer(context, output, track) {
 
   function tone(when, note, length, voice, settings = {}) {
     if (closed) return;
+    note += Number(track.transpose) || 0;
     const duration = stepTime(track) * length;
     const settingsForVoice = {
       sub: ['sine', 0.2, 0],
@@ -82,7 +83,7 @@ function makePlayer(context, output, track) {
       keys: ['sine', 0.14, 0.55],
     }[voice] ?? ['triangle', 0.1, 0.1];
     const amp = context.createGain();
-    const peak = settings.gain ?? settingsForVoice[1];
+    const peak = (settings.gain ?? settingsForVoice[1]) * (settings.visualGain ?? 1);
     const attack = settings.attack ?? 0.008;
     const release = settings.release ?? settingsForVoice[2];
     const stop = when + duration + release + 0.02;
@@ -123,7 +124,7 @@ function makePlayer(context, output, track) {
     startStop(oscillator, when, stop);
   }
 
-  function drum(when, kind, amount, note, random) {
+  function drum(when, kind, amount, note, random, pan = 0, visualGain = 1) {
     if (closed) return;
     if (kind === 'kick' || kind === 'deepKick' || kind === 'shortKick' || kind === 'softKick' || kind === 'tom') {
       const osc = context.createOscillator();
@@ -134,9 +135,13 @@ function makePlayer(context, output, track) {
       osc.type = kind === 'tom' ? 'triangle' : 'sine';
       osc.frequency.setValueAtTime(startHz, when);
       osc.frequency.exponentialRampToValueAtTime(endHz, when + time);
-      amp.gain.setValueAtTime(amount * (kind === 'softKick' ? 0.48 : 0.72), when);
+      amp.gain.setValueAtTime(amount * (kind === 'softKick' ? 0.48 : 0.72) * visualGain, when);
       amp.gain.exponentialRampToValueAtTime(0.0001, when + (kind === 'deepKick' ? 0.38 : 0.24));
-      osc.connect(amp).connect(music);
+      if (context.createStereoPanner) {
+        const panner = context.createStereoPanner();
+        panner.pan.value = pan;
+        osc.connect(amp).connect(panner).connect(music);
+      } else osc.connect(amp).connect(music);
       startStop(osc, when, when + 0.42);
       return;
     }
@@ -150,30 +155,73 @@ function makePlayer(context, output, track) {
     filter.type = kind === 'snare' || kind === 'rim' ? 'bandpass' : 'highpass';
     filter.frequency.value = kind === 'hat' || kind === 'metal' ? 7600 : kind === 'snare' ? 2100 : kind === 'bit' ? 1800 + (note ?? 0) * 75 : 1400;
     const amp = context.createGain();
-    amp.gain.setValueAtTime(amount * (kind === 'hat' ? 0.19 : kind === 'metal' ? 0.25 : 0.44), when);
+    amp.gain.setValueAtTime(amount * (kind === 'hat' ? 0.19 : kind === 'metal' ? 0.25 : 0.44) * visualGain, when);
     amp.gain.exponentialRampToValueAtTime(0.0001, when + duration);
-    source.connect(filter).connect(amp).connect(music);
+    if (context.createStereoPanner) {
+      const panner = context.createStereoPanner();
+      panner.pan.value = pan;
+      source.connect(filter).connect(amp).connect(panner).connect(music);
+    } else source.connect(filter).connect(amp).connect(music);
     if (kind === 'clap' || kind === 'rim' || kind === 'snare') amp.connect(context.createGain()).connect(room);
     startStop(source, when, when + duration + 0.02);
   }
 
   return {
-    schedule(bar, time) {
+    schedule(bar, time, notBefore = -Infinity) {
       if (closed) return;
       const random = randomFor(track.seed ^ Math.imul(bar + 1, 0x85ebca6b));
       const at = (step) => time + stepTime(track) * (step + (Math.floor(step) % 2 ? track.swing ?? 0 : 0));
+      const isDue = (step) => at(step) >= notBefore - 0.003;
+      const visualSettings = (step, note, settings = {}) => {
+        const visual = track.visual;
+        if (typeof visual?.sample !== 'function') return settings;
+        const beat = Math.exp(-((Math.max(0, step) % 4) / 4) * 4.2);
+        const phrase = (bar % 4 + step / 16) / 4;
+        const angle = Math.PI * 2 * ((step / 16) * 5 + (Number(note) || 0) / 127);
+        const point = visual.sample(angle, Math.PI * 2 * phrase, beat, 0);
+        const panShape = Math.max(-0.88, Math.min(0.88, (point.x - point.y) * 0.62));
+        const basePan = Number(settings.pan) || 0;
+        return {
+          ...settings,
+          pan: Math.max(-0.98, Math.min(0.98, basePan * 0.72 + panShape * 0.46)),
+          visualGain: 0.88 + Math.min(0.12, (Math.abs(point.x) + Math.abs(point.y)) * 0.06),
+        };
+      };
+      const panForDrum = (step) => {
+        const shaped = visualSettings(step, 48);
+        return { pan: shaped.pan || 0, gain: shaped.visualGain || 1 };
+      };
+      const sourceLine = () => {
+        const match = new Error().stack?.match(/generative-music-tracks\.js(?:\?[^:\n)]*)?:(\d+):\d+/);
+        return match ? Number(match[1]) : null;
+      };
+      const cue = (kind, step, note) => onCue?.({
+        kind, step, note, when: at(step), contextTime: context.currentTime, sourceLine: sourceLine(),
+      });
       const draw = {
         random,
-        tone: (step, note, length, voice, settings) => tone(at(step), note, length, voice, settings),
-        drum: (kind, step, amount, note) => drum(at(step), kind, amount, note, random),
-        hits: (kind, steps, amount) => steps.forEach((step) => drum(at(step), kind, amount, undefined, random)),
-        chord: (step, notes, length, voice, settings = {}) => notes.forEach((note, index) => tone(at(step), note, length, voice, {
-          ...settings,
-          pan: (settings.pan ?? 0) + (settings.width ?? 0.5) * (2 * index / Math.max(1, notes.length - 1) - 1),
-        })),
-        sweep: (step, length, cutoff, finish, level) => tone(at(step), 74, length, 'haze', {
-          gain: level, cutoff, endCutoff: finish, echo: 0.4,
+        tone: (step, note, length, voice, settings) => {
+          if (isDue(step)) { cue('tone', step, note); tone(at(step), note, length, voice, visualSettings(step, note, settings)); }
+        },
+        drum: (kind, step, amount, note) => {
+          if (isDue(step)) { const visual = panForDrum(step); cue(kind, step, note); drum(at(step), kind, amount, note, random, visual.pan, visual.gain); }
+        },
+        hits: (kind, steps, amount) => steps.forEach((step) => {
+          if (isDue(step)) { const visual = panForDrum(step); cue(kind, step); drum(at(step), kind, amount, undefined, random, visual.pan, visual.gain); }
         }),
+        chord: (step, notes, length, voice, settings = {}) => {
+          if (!isDue(step)) return;
+          cue('chord', step, notes[0]);
+          notes.forEach((note, index) => tone(at(step), note, length, voice, visualSettings(step, note, {
+            ...settings,
+            pan: (settings.pan ?? 0) + (settings.width ?? 0.5) * (2 * index / Math.max(1, notes.length - 1) - 1),
+          })));
+        },
+        sweep: (step, length, cutoff, finish, level) => {
+          if (isDue(step)) { cue('sweep', step); tone(at(step), 74, length, 'haze', visualSettings(step, 74, {
+            gain: level, cutoff, endCutoff: finish, echo: 0.4,
+          })); }
+        },
       };
       track.arrange(draw, bar);
     },
@@ -189,24 +237,160 @@ function makePlayer(context, output, track) {
   };
 }
 
-export function startTrack(context, output, track) {
-  const player = makePlayer(context, output, track);
-  const duration = barTime(track);
-  const origin = context.currentTime + 0.04;
+
+export function startTrack(context, output, track, { onProgress, onCue } = {}) {
+  let duration = barTime(track);
+  let loopDuration = duration * track.bars;
+  let player;
+  let timer;
+  let origin = 0;
   let nextBar = 0;
+  let offset = 0;
+  let status = 'stopped';
+  let activeCodeLine = null;
+  const pendingCodeCues = [];
+  let disposed = false;
+
+  const position = () => {
+    if (status === 'playing') {
+      const elapsed = Math.max(0, context.currentTime - origin);
+      return ((elapsed % loopDuration) + loopDuration) % loopDuration;
+    }
+    return ((offset % loopDuration) + loopDuration) % loopDuration;
+  };
+
+  const notify = () => {
+    const now = context.currentTime;
+    while (pendingCodeCues.length && pendingCodeCues[0].when <= now + 0.002) {
+      const cue = pendingCodeCues.shift();
+      if (Number.isInteger(cue.sourceLine)) activeCodeLine = cue.sourceLine;
+    }
+    const current = position();
+    const bar = Math.floor(current / duration) % track.bars;
+    const withinBar = current - bar * duration;
+    onProgress?.({
+      status,
+      position: current,
+      duration: loopDuration,
+      bar,
+      step: Math.max(0, Math.min(15.999, withinBar / stepTime(track))),
+      bpm: track.bpm,
+      contextTime: now,
+      codeLine: activeCodeLine,
+    });
+  };
+
+  const clearPlayer = () => {
+    if (timer) clearInterval(timer);
+    timer = undefined;
+    player?.stop();
+    player = undefined;
+    pendingCodeCues.length = 0;
+  };
+
+  const setParameters = ({ bpm, transpose } = {}) => {
+    const wasPlaying = status === 'playing';
+    const oldStep = stepTime(track);
+    const stepPosition = position() / oldStep;
+    if (wasPlaying) offset = position();
+    clearPlayer();
+    if (Number.isFinite(Number(bpm))) track.bpm = Math.max(40, Math.min(220, Number(bpm)));
+    if (Number.isFinite(Number(transpose))) track.transpose = Math.max(-24, Math.min(24, Math.round(Number(transpose))));
+    duration = barTime(track);
+    loopDuration = duration * track.bars;
+    offset = Math.min(loopDuration - 0.001, Math.max(0, stepPosition * stepTime(track)));
+    if (wasPlaying) {
+      origin = context.currentTime + 0.04 - offset;
+      nextBar = Math.max(0, Math.floor(offset / duration));
+      player = makePlayer(context, output, track, collectCue);
+      schedule();
+      timer = setInterval(schedule, 40);
+    }
+    notify();
+  };
+
   const schedule = () => {
-    if (context.state !== 'running') return;
-    const currentBar = Math.max(0, Math.floor((context.currentTime - origin) / duration));
+    if (disposed || status !== 'playing' || context.state !== 'running' || !player) {
+      notify();
+      return;
+    }
+    const now = context.currentTime;
+    const currentBar = Math.max(0, Math.floor(Math.max(0, now - origin) / duration));
     nextBar = Math.max(nextBar, currentBar);
-    while (origin + nextBar * duration < context.currentTime + 0.95) {
-      player.schedule(nextBar % track.bars, origin + nextBar * duration);
+    while (origin + nextBar * duration < now + 0.95) {
+      player.schedule(nextBar % track.bars, origin + nextBar * duration, now);
+      pendingCodeCues.sort((a, b) => a.when - b.when);
       nextBar++;
     }
+    notify();
   };
-  schedule();
-  const timer = setInterval(schedule, 40);
-  return () => {
-    clearInterval(timer);
-    player.stop();
+
+  const collectCue = (cue) => {
+    if (cue && Number.isFinite(cue.when)) pendingCodeCues.push(cue);
+    onCue?.(cue);
+  };
+
+  const play = () => {
+    if (disposed || status === 'playing') return;
+    origin = context.currentTime + 0.04 - offset;
+    nextBar = Math.max(0, Math.floor(offset / duration));
+    player = makePlayer(context, output, track, collectCue);
+    status = 'playing';
+    schedule();
+    timer = setInterval(schedule, 40);
+    notify();
+  };
+
+  const pause = () => {
+    if (disposed || status !== 'playing') return;
+    offset = position();
+    clearPlayer();
+    status = 'paused';
+    notify();
+  };
+
+  const stop = () => {
+    if (disposed) return;
+    if (status === 'playing') offset = position();
+    clearPlayer();
+    offset = 0;
+    activeCodeLine = null;
+    status = 'stopped';
+    notify();
+  };
+
+  play();
+
+
+
+  return {
+    play,
+    pause,
+    stop,
+    setParameters,
+    toggle() {
+      if (status === 'playing') pause();
+      else play();
+    },
+    getPosition: position,
+    getState: () => {
+      const current = position();
+      const bar = Math.floor(current / duration) % track.bars;
+      const withinBar = current - bar * duration;
+      return {
+        status,
+        position: current,
+        duration: loopDuration,
+        bar,
+        step: Math.max(0, Math.min(15.999, withinBar / stepTime(track))),
+        bpm: track.bpm,
+        codeLine: activeCodeLine,
+      };
+    },
+    dispose() {
+      if (disposed) return;
+      stop();
+      disposed = true;
+    },
   };
 }

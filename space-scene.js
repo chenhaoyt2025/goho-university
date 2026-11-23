@@ -4,8 +4,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { tracks as generativeTracks } from './generative-music-tracks.js?v=0.1.1';
-import { startTrack as startGenerativeTrack } from './generative-music-synth.js?v=0.1.1';
+import { tracks as generativeTracks, getTrackSourceInfo } from './generative-music-tracks.js?v=0.1.2';
+import { startTrack as startGenerativeTrack } from './generative-music-synth.js?v=0.1.2';
 
 const TAU = Math.PI * 2;
 const focusTabByKey = Object.freeze({
@@ -1431,7 +1431,7 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
   let backgroundBus;
   let giftSourceGain;
   let generativeSourceGain;
-  let generativeTrackStop;
+  let generativeTrackController;
   let ambientNodes = [];
   let ambientAudioGraph;
   let ambientScopeSource;
@@ -1463,6 +1463,24 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
   const giftPortLayer = document.querySelector('#giftPortLayer');
   const giftCableLayer = document.querySelector('#giftCableLayer');
   const giftParamReadout = document.querySelector('#giftParamReadout');
+  const generativeCodeSurface = document.querySelector('#generativeCodeSurface');
+  const generativeCodeView = document.querySelector('#generativeCodeView');
+  const generativeCodeEditor = document.querySelector('#generativeCodeEditor');
+  const generativeCodeEdit = document.querySelector('#generativeCodeEdit');
+  const generativeCodeStop = document.querySelector('#generativeCodeStop');
+  const generativeCodePlay = document.querySelector('#generativeCodePlay');
+  const generativeCodeTrackLabel = document.querySelector('#generativeCodeTrackLabel');
+  const generativeCodeTransportState = document.querySelector('#generativeCodeTransportState');
+  const generativeCodeMeta = document.querySelector('#generativeCodeMeta');
+  const generativeCodeHint = document.querySelector('#generativeCodeHint');
+  let generativeCodeEditMode = false;
+  let generativeCodeLineSpans = [];
+  let generativeCodeActiveLine = -1;
+  let generativeCodeError = '';
+  let generativeCodeTrackId = '';
+  let generativeCodeRenderedSource = '';
+  const generativeTrackSettings = new Map();
+  let generativeCodeEditTrackId = '';
   let soundLevel = Number(soundVolumeSlider?.value ?? 50) / 100;
   const ambientGainBoost = 8;
   const giftParameters = [
@@ -1494,6 +1512,180 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
   const giftCableColors = ['#60d9d3', '#e2b864', '#a995ff', '#ef8baf'];
   const giftSvgNamespace = 'http://www.w3.org/2000/svg';
   const selectedGenerativeTrack = () => generativeTracks.find((track) => track.id === selectedGenerativeTrackId) || generativeTracks[0];
+
+  function settingsForTrack(track) {
+    if (!track) return { bpm: 120, transpose: 0 };
+    if (generativeTrackSettings.has(track.id)) return generativeTrackSettings.get(track.id);
+    try {
+      const saved = JSON.parse(localStorage.getItem(`goho-generative-settings-${track.id}`) || 'null');
+      if (saved && Number.isInteger(saved.bpm) && saved.bpm >= 40 && saved.bpm <= 220
+        && Number.isInteger(saved.transpose) && saved.transpose >= -24 && saved.transpose <= 24) {
+        generativeTrackSettings.set(track.id, saved);
+        return saved;
+      }
+    } catch { /* Invalid settings fall back to the source defaults. */ }
+    const defaults = { bpm: track.bpm, transpose: 0 };
+    generativeTrackSettings.set(track.id, defaults);
+    return defaults;
+  }
+
+  function trackSource(track, settings = settingsForTrack(track)) {
+    if (!track) return '';
+    const arrangement = String(track.arrange.toString())
+      .replace(/^arrange\s*\(/, 'function arrange(');
+    const visual = track.visual;
+    const visualFunction = typeof visual?.sample === 'function'
+      ? visual.sample.toString().replace(/^sample\s*\(/, 'function sample(')
+      : 'function sample(angle) { return { x: Math.sin(angle), y: Math.sin(angle) }; }';
+    return [
+      `// GOHO LIVE SCORE · ${track.title}`,
+      `const bpm = ${settings.bpm};`,
+      `const transpose = ${settings.transpose}; // semitones`,
+      `// XY ART · ${visual?.name || 'LISSAJOUS'}`,
+      `// ${visual?.formula || 'Stereo panning is shaped by the music phrase.'}`,
+      visualFunction,
+      arrangement,
+    ].join('\n');
+  }
+
+  function saveTrackSource(track, source) {
+    if (!track) return false;
+    const bpmMatch = source.match(/^const bpm = (\d+);$/m);
+    const transposeMatch = source.match(/^const transpose = (-?\d+); \/\/ semitones$/m);
+    if (!bpmMatch || !transposeMatch) {
+      generativeCodeError = 'Edit only the bpm and transpose values in this first safe live-edit mode.';
+      return false;
+    }
+    const bpm = Number(bpmMatch[1]);
+    const transpose = Number(transposeMatch[1]);
+    if (!Number.isInteger(bpm) || bpm < 40 || bpm > 220 || !Number.isInteger(transpose) || transpose < -24 || transpose > 24) {
+      generativeCodeError = 'BPM must be 40–220 and transpose must be −24 to +24 semitones.';
+      return false;
+    }
+    const next = { bpm, transpose };
+    if (source.trim() !== trackSource(track, next)) {
+      generativeCodeError = 'This first edit mode accepts BPM and transpose changes only; keep the generated source lines unchanged.';
+      return false;
+    }
+    generativeTrackSettings.set(track.id, next);
+    try { localStorage.setItem(`goho-generative-settings-${track.id}`, JSON.stringify(next)); } catch { /* Session changes still apply if storage is unavailable. */ }
+    generativeCodeError = '';
+    if (generativeTrackController && track.id === selectedGenerativeTrackId) {
+      generativeTrackController.setParameters(next);
+    }
+    return true;
+  }
+
+  async function loadTrackSourceInfo(track) {
+    if (!track || track.__gohoSourceInfo) return track?.__gohoSourceInfo;
+    try {
+      track.__gohoSourceInfo = await getTrackSourceInfo(track);
+      track.__gohoSourceInfo = { ...track.__gohoSourceInfo, source: track.arrange.toString() };
+      if (track.id === selectedGenerativeTrackId && backgroundSource === 'generative') renderGenerativeCode(track);
+    } catch (error) {
+      generativeCodeError = `SOURCE MAP UNAVAILABLE · ${error?.message || error}`;
+    }
+    return track.__gohoSourceInfo;
+  }
+
+  function renderGenerativeCode(track = selectedGenerativeTrack()) {
+    if (!track || !generativeCodeView || !generativeCodeEditor) return;
+    const source = trackSource(track);
+    const lines = source.split('\n');
+    if (generativeCodeTrackId === track.id && generativeCodeRenderedSource === source) return;
+    if (generativeCodeTrackId !== track.id) {
+      generativeCodeEditMode = false;
+      if (generativeCodeEditor) generativeCodeEditor.hidden = true;
+      if (generativeCodeView) generativeCodeView.hidden = false;
+      if (generativeCodeEdit) {
+        generativeCodeEdit.textContent = 'EDIT';
+        generativeCodeEdit.setAttribute('aria-pressed', 'false');
+      }
+      generativeCodeTrackId = track.id;
+    }
+    generativeCodeRenderedSource = source;
+    generativeCodeLineSpans = [];
+    generativeCodeView.replaceChildren();
+    lines.forEach((line, index) => {
+      const span = document.createElement('span');
+      span.className = 'generative-code-line';
+      span.dataset.line = String(index);
+      span.textContent = `${String(index + 1).padStart(3, ' ')}  ${line || ' '}`;
+      generativeCodeView.append(span);
+      generativeCodeLineSpans.push(span);
+    });
+    generativeCodeEditor.value = source;
+    generativeCodeEditor.readOnly = !generativeCodeEditMode;
+    if (generativeCodeTrackLabel) generativeCodeTrackLabel.textContent = track.title.toUpperCase();
+    const settings = settingsForTrack(track);
+    if (generativeCodeMeta) generativeCodeMeta.textContent = `${track.key} · ${track.genre} · ${settings.bpm} BPM · ${settings.transpose >= 0 ? '+' : ''}${settings.transpose} ST · ${track.visual?.name || 'XY ART'}`;
+    if (!generativeCodeEditMode) generativeCodeError = '';
+    void loadTrackSourceInfo(track);
+    generativeCodeHint.textContent = generativeCodeError || (generativeCodeEditMode
+      ? 'EDIT MODE · AUTO-SCROLL PAUSED · APPLY TEMPO / TRANSPOSE'
+      : 'PLAYING CODE · EDIT PAUSES AUTO-SCROLL');
+    generativeCodeActiveLine = -1;
+  }
+
+  function codeActionLines(track) {
+    const lines = trackSource(track).split('\n');
+    const actions = lines.map((line, index) => /\bs\.(?:tone|drum|hits|chord|sweep)\s*\(/.test(line) ? index : -1).filter((index) => index >= 0);
+    return actions.length ? actions : lines.map((_, index) => index).slice(1, -1);
+  }
+
+  function updateGenerativeCodeProgress(track, progress) {
+    if (!track || !generativeCodeSurface || generativeCodeSurface.hidden) return;
+    const state = progress?.status === 'playing' ? 'PLAYING' : progress?.status === 'paused' ? 'PAUSED' : 'STOPPED';
+    if (generativeCodeTransportState) generativeCodeTransportState.textContent = state;
+    if (generativeCodePlay) {
+      generativeCodePlay.textContent = state === 'PLAYING' ? 'PAUSE' : 'PLAY';
+      generativeCodePlay.setAttribute('aria-label', state === 'PLAYING' ? 'Pause generated music' : 'Play generated music');
+    }
+    if (generativeCodeStop) generativeCodeStop.disabled = state === 'STOPPED';
+    if (generativeCodeMeta && progress) {
+      const settings = settingsForTrack(track);
+      generativeCodeMeta.textContent = `${track.key} · BAR ${progress.bar + 1}/${track.bars} · STEP ${Math.floor(progress.step) + 1}/16 · ${settings.bpm} BPM · ${settings.transpose >= 0 ? '+' : ''}${settings.transpose} ST · ${track.visual?.name || 'XY ART'}`;
+    }
+    if (generativeCodeEditMode || !generativeCodeLineSpans.length || !progress) return;
+    const actions = codeActionLines(track);
+    let line = actions[0] ?? 0;
+    if (progress.status === 'playing' && Number.isInteger(progress.codeLine) && Number.isInteger(track.__gohoSourceInfo?.firstLine)) {
+      const arrangeStart = trackSource(track).split('\n').findIndex((sourceLine) => sourceLine.startsWith('function arrange('));
+      const sourceIndex = arrangeStart + progress.codeLine - track.__gohoSourceInfo.firstLine;
+      if (arrangeStart >= 0 && sourceIndex >= 0 && sourceIndex < generativeCodeLineSpans.length) line = sourceIndex;
+    } else if (progress.status === 'playing') {
+      const progressFraction = ((progress.bar * 16) + progress.step) / Math.max(1, track.bars * 16);
+      line = actions[Math.min(actions.length - 1, Math.floor(progressFraction * actions.length))] ?? line;
+    }
+    if (line === generativeCodeActiveLine) return;
+    generativeCodeActiveLine = line;
+    generativeCodeLineSpans.forEach((span, index) => span.classList.toggle('is-active', index === line));
+    if (!generativeCodeEditMode) generativeCodeLineSpans[line]?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }
+
+  function publishGenerativeVisualState(track, progress = {}) {
+    const visual = track?.visual || {};
+    const active = backgroundSource === 'generative' && audioEnabled && !usbAudioPriority && progress.status !== 'stopped';
+    window.gohoGenerativeVisualState = {
+      active,
+      trackId: track?.id || '',
+      status: progress.status || 'stopped',
+      shape: visual,
+      bar: progress.bar || 0,
+      step: progress.step || 0,
+      bpm: track?.bpm || 0,
+      color: track?.color || '#77e7ff',
+    };
+    window.dispatchEvent(new CustomEvent('goho:generative-visual-state', { detail: window.gohoGenerativeVisualState }));
+  }
+
+  function updateGenerativeTransportUi() {
+    const track = selectedGenerativeTrack();
+    const progress = generativeTrackController?.getState?.() || { status: 'stopped', bar: 0, step: 0 };
+    updateGenerativeCodeProgress(track, progress);
+    publishGenerativeVisualState(track, progress);
+  }
+
   soundVolumeSlider?.style.setProperty('--sound-level', `${soundLevel * 100}%`);
 
   if (backgroundTrackSelect) {
@@ -1513,13 +1705,18 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     backgroundGiftButton?.setAttribute('aria-pressed', String(!generative));
     backgroundGenerativeButton?.setAttribute('aria-pressed', String(generative));
     if (backgroundTrackPicker) backgroundTrackPicker.hidden = !generative;
+    if (giftModuleSurface) giftModuleSurface.hidden = generative;
+    if (generativeCodeSurface) generativeCodeSurface.hidden = !generative;
+    if (giftParamReadout) giftParamReadout.hidden = generative;
     const track = selectedGenerativeTrack();
+    if (generative) renderGenerativeCode(track);
     if (backgroundSourceStatus) {
       const state = audioEnabled && !usbAudioPriority ? 'ACTIVE' : 'SELECTED';
       backgroundSourceStatus.textContent = generative && track
         ? `${state} SOURCE · ${track.title}`
         : `${state} SOURCE · GIFT`;
     }
+    updateGenerativeTransportUi();
   }
   updateBackgroundSourceUi();
 
@@ -2092,10 +2289,17 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
 
   function ensureGenerativePlayback() {
     if (backgroundSource !== 'generative' || !audioEnabled || usbAudioPriority
-      || !audioContext || !generativeSourceGain || generativeTrackStop) return;
-    const track = selectedGenerativeTrack();
-    if (!track) return;
-    generativeTrackStop = startGenerativeTrack(audioContext, generativeSourceGain, track);
+      || !audioContext || !generativeSourceGain || generativeTrackController) return;
+    const sourceTrack = selectedGenerativeTrack();
+    if (!sourceTrack) return;
+    const track = { ...sourceTrack, ...settingsForTrack(sourceTrack) };
+    generativeTrackController = startGenerativeTrack(audioContext, generativeSourceGain, track, {
+      onProgress: (progress) => {
+        updateGenerativeCodeProgress(track, progress);
+        publishGenerativeVisualState(track, progress);
+      },
+    });
+    updateGenerativeTransportUi();
   }
 
   function ensureAmbientScopeSource() {
@@ -2108,9 +2312,10 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
   function selectBackgroundSource(source) {
     if (source !== 'gift' && source !== 'generative') return;
     backgroundSource = source;
-    if (source === 'gift' && generativeTrackStop) {
-      generativeTrackStop();
-      generativeTrackStop = undefined;
+    if (source === 'gift' && generativeTrackController) {
+      generativeTrackController.stop();
+      generativeTrackController = undefined;
+      publishGenerativeVisualState(selectedGenerativeTrack(), { status: 'stopped' });
     }
     if (audioContext) applyBackgroundSourceGains();
     if (source === 'generative' && audioEnabled && !usbAudioPriority) ensureAmbientScopeSource();
@@ -2124,12 +2329,69 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
       ? backgroundTrackSelect.value
       : generativeTracks[0]?.id || '';
     try { localStorage.setItem('goho-background-audio-track', selectedGenerativeTrackId); } catch { /* Settings remain session-local when storage is unavailable. */ }
-    if (generativeTrackStop) {
-      generativeTrackStop();
-      generativeTrackStop = undefined;
+    if (generativeTrackController) {
+      generativeTrackController.stop();
+      generativeTrackController = undefined;
     }
     if (backgroundSource === 'generative' && audioEnabled && !usbAudioPriority) ensureAmbientScopeSource();
     updateBackgroundSourceUi();
+  });
+
+  generativeCodeEdit?.addEventListener('click', () => {
+    const track = selectedGenerativeTrack();
+    if (!track) return;
+    if (!generativeCodeEditMode) {
+      generativeCodeEditMode = true;
+      generativeCodeEditTrackId = track.id;
+      generativeCodeEditor.value = trackSource(track);
+      generativeCodeEditor.readOnly = false;
+      generativeCodeView.hidden = true;
+      generativeCodeEditor.hidden = false;
+      generativeCodeEdit.textContent = 'APPLY';
+      generativeCodeEdit.setAttribute('aria-pressed', 'true');
+      generativeCodeHint.textContent = 'EDIT MODE · AUTO-SCROLL PAUSED · CHANGE BPM / TRANSPOSE';
+      return;
+    }
+    if (generativeCodeEditTrackId !== track.id || !saveTrackSource(track, generativeCodeEditor.value)) {
+      generativeCodeHint.textContent = `EDIT NOT APPLIED · ${generativeCodeError || 'Select the same track before applying.'}`;
+      return;
+    }
+    generativeCodeEditMode = false;
+    generativeCodeView.hidden = false;
+    generativeCodeEditor.hidden = true;
+    generativeCodeEditor.readOnly = true;
+    generativeCodeEdit.textContent = 'EDIT';
+    generativeCodeEdit.setAttribute('aria-pressed', 'false');
+    renderGenerativeCode(track);
+    if (generativeCodeHint) generativeCodeHint.textContent = 'LIVE CHANGE APPLIED · TEMPO / PITCH UPDATED';
+    updateGenerativeTransportUi();
+  });
+
+  generativeCodeStop?.addEventListener('click', () => {
+    generativeTrackController?.stop();
+    updateGenerativeTransportUi();
+  });
+
+  generativeCodePlay?.addEventListener('click', () => {
+    if (!audioEnabled) {
+      setSoundEnabled(true);
+      if (generativeTrackController) return;
+    }
+    if (usbAudioPriority) {
+      if (generativeCodeHint) generativeCodeHint.textContent = 'PAUSED · AUDIO INPUT HAS PRIORITY';
+      return;
+    }
+    if (backgroundSource !== 'generative') {
+      backgroundSource = 'generative';
+      applyBackgroundSourceGains();
+      updateBackgroundSourceUi();
+    }
+    if (!generativeTrackController) ensureAmbientScopeSource();
+    else {
+      void audioContext?.resume();
+      generativeTrackController.toggle();
+    }
+    updateGenerativeTransportUi();
   });
 
   window.addEventListener('goho:usb-audio-priority', (event) => {
@@ -2144,6 +2406,7 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     if (!audioEnabled) audioContext?.suspend();
   });
   if (window.gohoAmbientScopeRequested) ensureAmbientScopeSource();
+  updateBackgroundSourceUi();
 
   function publishAmbientMuteState() {
     window.gohoAmbientMuted = !audioEnabled;
@@ -2178,10 +2441,11 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
       }
       ensureGenerativePlayback();
     } else {
-      if (generativeTrackStop) {
-        generativeTrackStop();
-        generativeTrackStop = undefined;
+      if (generativeTrackController) {
+        generativeTrackController.stop();
+        generativeTrackController = undefined;
       }
+      publishGenerativeVisualState(selectedGenerativeTrack(), { status: 'stopped' });
       applyAmbientOutputGain(.008);
       if (usbAudioPriority || !window.gohoAmbientScopeRequested) audioContext?.suspend();
     }
