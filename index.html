@@ -10,7 +10,7 @@
     <title>All about noise</title>
     <link rel="icon" type="image/svg+xml" href="./assets/images/goho-cat-red.svg?v=2" />
     <link rel="apple-touch-icon" href="./assets/images/goho-cat.png" />
-    <link rel="stylesheet" href="./styles.css?v=0.17.42" />
+    <link rel="stylesheet" href="./styles.css?v=0.17.43" />
     <link rel="stylesheet" href="./panel-layout.css?v=4" />
     <link rel="stylesheet" href="./community/cat-clash.css?v=4" />
     <script type="importmap">
@@ -125,7 +125,7 @@
             <svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="1.8"/><ellipse cx="14" cy="14" rx="11" ry="4.2" transform="rotate(-24 14 14)"/><ellipse cx="14" cy="14" rx="8.4" ry="7.4" transform="rotate(42 14 14)"/><ellipse cx="14" cy="14" rx="5.4" ry="10.2" transform="rotate(-52 14 14)"/><circle cx="23.2" cy="9.5" r="1"/></svg>
           </button>
         </div>
-        <button class="gift-patch-toggle" id="giftPatchToggle" type="button" aria-label="Open GIFT ambience module" aria-expanded="false" aria-controls="giftPatcher" title="GIFT ambience module">
+        <button class="gift-patch-toggle" id="giftPatchToggle" type="button" aria-label="Open background audio module" aria-expanded="false" aria-controls="giftPatcher" title="Background audio module">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v5a5 5 0 0 0 5 5h1a4 4 0 0 1 4 4v2M7 4H4m3 0h3M17 20h3m-3 0h-3"/><circle cx="7" cy="4" r="1.7"/><circle cx="17" cy="20" r="1.7"/></svg>
         </button>
         <div class="scene-audio-control" aria-label="Space ambience controls">
@@ -137,9 +137,9 @@
         </div>
       </div>
 
-      <aside class="gift-patcher" id="giftPatcher" aria-label="GIFT background synth controls" hidden>
+      <aside class="gift-patcher" id="giftPatcher" aria-label="Background audio source controls" hidden>
         <header class="gift-patcher-header">
-          <span class="gift-patcher-state"><i></i> AMBIENCE PATCH</span>
+          <span class="gift-patcher-state"><i></i> BACKGROUND AUDIO</span>
           <div class="gift-patcher-tools">
             <button class="gift-tool-button" id="giftClearCables" type="button" aria-label="Clear decorative patch cables" title="Clear cables">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4h4v3m3 0-.8 13H7.8L7 7m3 4v5m4-5v5"/></svg>
@@ -149,6 +149,18 @@
             </button>
           </div>
         </header>
+        <section class="background-audio-picker" aria-label="Background audio source">
+          <div class="background-audio-label">SOURCE</div>
+          <div class="background-audio-source-buttons" role="group" aria-label="Background audio source">
+            <button class="background-audio-source-button is-active" id="backgroundGiftButton" type="button" aria-pressed="true">GIFT</button>
+            <button class="background-audio-source-button" id="backgroundGenerativeButton" type="button" aria-pressed="false">10 TRACK PLAYLIST</button>
+          </div>
+          <label class="background-track-picker" id="backgroundTrackPicker" hidden>
+            <span>TRACK</span>
+            <select id="backgroundTrackSelect" aria-label="Generated music track"></select>
+          </label>
+          <output class="background-source-status" id="backgroundSourceStatus" aria-live="polite">PLAYING SOURCE · GIFT</output>
+        </section>
         <div class="gift-module-surface" id="giftModuleSurface">
           <img class="gift-module-art" src="./assets/images/GIFT.png" alt="GIFT granular ambience module panel" width="1086" height="1448" draggable="false" />
           <svg class="gift-cable-layer" id="giftCableLayer" viewBox="0 0 1086 1448" preserveAspectRatio="none" aria-hidden="true"></svg>
@@ -608,7 +620,7 @@
           referrerpolicy="strict-origin-when-cross-origin"></iframe>
       </div>
     </section>
-    <script src="./app.js?v=0.18.84" type="module"></script>
+    <script src="./app.js?v=0.18.85" type="module"></script>
     <script src="./chat.js?v=3" type="module"></script>
     <script src="./panel-layout.js?v=3" type="module"></script>
     <script src="./games-overlay.js?v=3" type="module"></script>

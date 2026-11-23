@@ -4,6 +4,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { tracks as generativeTracks } from './generative-music-tracks.js?v=0.1.1';
+import { startTrack as startGenerativeTrack } from './generative-music-synth.js?v=0.1.1';
 
 const TAU = Math.PI * 2;
 const focusTabByKey = Object.freeze({
@@ -1426,11 +1428,22 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
   let worldMode = 'galaxy';
   let audioContext;
   let audioMaster;
+  let backgroundBus;
+  let giftSourceGain;
+  let generativeSourceGain;
+  let generativeTrackStop;
   let ambientNodes = [];
   let ambientAudioGraph;
   let ambientScopeSource;
   let ambientScopeMonitorConnected = false;
   let audioEnabled = false;
+  const savedGenerativeTrackId = (() => {
+    try { return localStorage.getItem('goho-background-audio-track'); } catch { return null; }
+  })();
+  let backgroundSource = 'gift';
+  let selectedGenerativeTrackId = generativeTracks.some((track) => track.id === savedGenerativeTrackId)
+    ? savedGenerativeTrackId
+    : generativeTracks[0]?.id || '';
   let usbAudioPriority = Boolean(window.gohoAudioPriorityState?.usbSelected);
   window.gohoAmbientMuted = true;
   const soundButton = document.querySelector('#sceneSoundToggle');
@@ -1440,6 +1453,11 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
   const giftPatcher = document.querySelector('#giftPatcher');
   const giftCloseButton = document.querySelector('#giftCloseButton');
   const giftClearCables = document.querySelector('#giftClearCables');
+  const backgroundGiftButton = document.querySelector('#backgroundGiftButton');
+  const backgroundGenerativeButton = document.querySelector('#backgroundGenerativeButton');
+  const backgroundTrackSelect = document.querySelector('#backgroundTrackSelect');
+  const backgroundTrackPicker = document.querySelector('#backgroundTrackPicker');
+  const backgroundSourceStatus = document.querySelector('#backgroundSourceStatus');
   const giftModuleSurface = document.querySelector('#giftModuleSurface');
   const giftKnobLayer = document.querySelector('#giftKnobLayer');
   const giftPortLayer = document.querySelector('#giftPortLayer');
@@ -1475,7 +1493,35 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
   const giftPortButtons = new Map();
   const giftCableColors = ['#60d9d3', '#e2b864', '#a995ff', '#ef8baf'];
   const giftSvgNamespace = 'http://www.w3.org/2000/svg';
+  const selectedGenerativeTrack = () => generativeTracks.find((track) => track.id === selectedGenerativeTrackId) || generativeTracks[0];
   soundVolumeSlider?.style.setProperty('--sound-level', `${soundLevel * 100}%`);
+
+  if (backgroundTrackSelect) {
+    generativeTracks.forEach((track) => {
+      const option = document.createElement('option');
+      option.value = track.id;
+      option.textContent = `${track.title} · ${track.genre} · ${track.bpm} BPM`;
+      backgroundTrackSelect.append(option);
+    });
+    backgroundTrackSelect.value = selectedGenerativeTrackId;
+  }
+
+  function updateBackgroundSourceUi() {
+    const generative = backgroundSource === 'generative';
+    backgroundGiftButton?.classList.toggle('is-active', !generative);
+    backgroundGenerativeButton?.classList.toggle('is-active', generative);
+    backgroundGiftButton?.setAttribute('aria-pressed', String(!generative));
+    backgroundGenerativeButton?.setAttribute('aria-pressed', String(generative));
+    if (backgroundTrackPicker) backgroundTrackPicker.hidden = !generative;
+    const track = selectedGenerativeTrack();
+    if (backgroundSourceStatus) {
+      const state = audioEnabled && !usbAudioPriority ? 'ACTIVE' : 'SELECTED';
+      backgroundSourceStatus.textContent = generative && track
+        ? `${state} SOURCE · ${track.title}`
+        : `${state} SOURCE · GIFT`;
+    }
+  }
+  updateBackgroundSourceUi();
 
   function giftParameterText(parameter, value) {
     const modeCutoff = ambientAudioGraph?.modeCutoff || 390;
@@ -1562,7 +1608,7 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     if (!giftPatcher || !giftPatchToggle) return;
     giftPatcher.hidden = !open;
     giftPatchToggle.setAttribute('aria-expanded', String(open));
-    giftPatchToggle.setAttribute('aria-label', open ? 'Close GIFT ambience module' : 'Open GIFT ambience module');
+    giftPatchToggle.setAttribute('aria-label', open ? 'Close background audio module' : 'Open background audio module');
   }
   giftPatchToggle?.addEventListener('click', () => setGiftPanelOpen(giftPatcher.hidden));
   giftCloseButton?.addEventListener('click', () => setGiftPanelOpen(false));
@@ -1914,6 +1960,17 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     return audioEnabled && !usbAudioPriority ? .96 * ambientGainBoost * soundLevel : 0;
   }
 
+  function applyBackgroundSourceGains(timeConstant = .015) {
+    if (!audioContext || !giftSourceGain || !generativeSourceGain) return;
+    const now = audioContext.currentTime;
+    const giftLevel = backgroundSource === 'gift' ? 1 : 0;
+    const musicLevel = backgroundSource === 'generative' ? 0.125 : 0;
+    giftSourceGain.gain.cancelScheduledValues(now);
+    generativeSourceGain.gain.cancelScheduledValues(now);
+    giftSourceGain.gain.setTargetAtTime(giftLevel, now, timeConstant);
+    generativeSourceGain.gain.setTargetAtTime(musicLevel, now, timeConstant);
+  }
+
   function applyAmbientOutputGain(timeConstant = .02) {
     if (!audioContext || !audioMaster) return;
     const now = audioContext.currentTime;
@@ -1928,6 +1985,14 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
       audioContext = new AudioContextClass({ latencyHint: 'interactive' });
       audioMaster = audioContext.createGain();
       audioMaster.gain.value = 0;
+      backgroundBus = audioContext.createGain();
+      giftSourceGain = audioContext.createGain();
+      generativeSourceGain = audioContext.createGain();
+      giftSourceGain.gain.value = backgroundSource === 'gift' ? 1 : 0;
+      generativeSourceGain.gain.value = backgroundSource === 'generative' ? 0.125 : 0;
+      giftSourceGain.connect(backgroundBus);
+      generativeSourceGain.connect(backgroundBus);
+      backgroundBus.connect(audioMaster);
       const compressor = audioContext.createDynamicsCompressor();
       compressor.threshold.value = -10;
       compressor.knee.value = 12;
@@ -1957,8 +2022,8 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
         right: scopeRight,
         setMonitoring(active) {
           if (active === ambientScopeMonitorConnected) return;
-          if (active) panner.connect(scopeSplitter);
-          else panner.disconnect(scopeSplitter);
+          if (active) backgroundBus.connect(scopeSplitter);
+          else backgroundBus.disconnect(scopeSplitter);
           ambientScopeMonitorConnected = active;
         },
       };
@@ -1972,7 +2037,7 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
       padFilter.connect(padGain);
       padGain.connect(dryGain).connect(panner);
       wetGain.connect(panner);
-      panner.connect(audioMaster);
+      panner.connect(giftSourceGain);
       const voices = [];
       for (const [ratio, type, volume] of [[1, 'sine', .46], [1.498, 'sine', .22], [2, 'triangle', .1], [2.997, 'sine', .055], [4, 'sine', .025]]) {
         const oscillator = audioContext.createOscillator();
@@ -2025,15 +2090,52 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     return true;
   }
 
+  function ensureGenerativePlayback() {
+    if (backgroundSource !== 'generative' || !audioEnabled || usbAudioPriority
+      || !audioContext || !generativeSourceGain || generativeTrackStop) return;
+    const track = selectedGenerativeTrack();
+    if (!track) return;
+    generativeTrackStop = startGenerativeTrack(audioContext, generativeSourceGain, track);
+  }
+
   function ensureAmbientScopeSource() {
     if (usbAudioPriority) return;
     if (!ambientScopeSource || ambientScopeSource.context.state === 'closed') startAmbient();
-    else audioContext?.resume();
+    else void audioContext?.resume();
+    ensureGenerativePlayback();
   }
+
+  function selectBackgroundSource(source) {
+    if (source !== 'gift' && source !== 'generative') return;
+    backgroundSource = source;
+    if (source === 'gift' && generativeTrackStop) {
+      generativeTrackStop();
+      generativeTrackStop = undefined;
+    }
+    if (audioContext) applyBackgroundSourceGains();
+    if (source === 'generative' && audioEnabled && !usbAudioPriority) ensureAmbientScopeSource();
+    updateBackgroundSourceUi();
+  }
+
+  backgroundGiftButton?.addEventListener('click', () => selectBackgroundSource('gift'));
+  backgroundGenerativeButton?.addEventListener('click', () => selectBackgroundSource('generative'));
+  backgroundTrackSelect?.addEventListener('change', () => {
+    selectedGenerativeTrackId = generativeTracks.some((track) => track.id === backgroundTrackSelect.value)
+      ? backgroundTrackSelect.value
+      : generativeTracks[0]?.id || '';
+    try { localStorage.setItem('goho-background-audio-track', selectedGenerativeTrackId); } catch { /* Settings remain session-local when storage is unavailable. */ }
+    if (generativeTrackStop) {
+      generativeTrackStop();
+      generativeTrackStop = undefined;
+    }
+    if (backgroundSource === 'generative' && audioEnabled && !usbAudioPriority) ensureAmbientScopeSource();
+    updateBackgroundSourceUi();
+  });
 
   window.addEventListener('goho:usb-audio-priority', (event) => {
     usbAudioPriority = Boolean(event.detail?.usbSelected);
     applyAmbientOutputGain(.008);
+    updateBackgroundSourceUi();
     if (usbAudioPriority || (!audioEnabled && !window.gohoAmbientScopeRequested)) audioContext?.suspend();
     else ensureAmbientScopeSource();
   });
@@ -2060,6 +2162,7 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
       if (usbAudioPriority) {
         applyAmbientOutputGain(.008);
         audioContext?.suspend();
+        updateBackgroundSourceUi();
         return;
       }
       if (!startAmbient()) {
@@ -2070,12 +2173,19 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
         soundButton?.setAttribute('aria-label', 'Turn space sound on');
         soundButton?.setAttribute('title', 'Space sound: off');
         publishAmbientMuteState();
+        updateBackgroundSourceUi();
         return;
       }
+      ensureGenerativePlayback();
     } else {
+      if (generativeTrackStop) {
+        generativeTrackStop();
+        generativeTrackStop = undefined;
+      }
       applyAmbientOutputGain(.008);
       if (usbAudioPriority || !window.gohoAmbientScopeRequested) audioContext?.suspend();
     }
+    updateBackgroundSourceUi();
   }
   soundButton?.addEventListener('click', () => setSoundEnabled(!audioEnabled));
   soundVolumeSlider?.addEventListener('input', () => {

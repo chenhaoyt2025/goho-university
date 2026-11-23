@@ -1705,6 +1705,18 @@ body {
   backdrop-filter: blur(12px);
 }
 .gift-patcher[hidden] { display: none; }
+.background-audio-picker { display: grid; gap: 6px; padding: 8px; border: 1px solid rgba(130, 198, 255, .2); border-radius: 8px; background: rgba(4, 9, 16, .66); }
+.background-audio-label,
+.background-track-picker > span { color: rgba(177, 206, 211, .65); font: 7px var(--mono); letter-spacing: .14em; }
+.background-audio-source-buttons { display: grid; grid-template-columns: minmax(64px, .65fr) minmax(0, 1.35fr); gap: 5px; }
+.background-audio-source-button { min-height: 29px; padding: 0 8px; border: 1px solid rgba(172, 207, 221, .2); border-radius: 6px; color: rgba(191, 211, 218, .72); background: rgba(12, 20, 27, .6); font: 8px var(--mono); letter-spacing: .06em; cursor: pointer; }
+.background-audio-source-button:hover,
+.background-audio-source-button.is-active { border-color: rgba(119, 231, 255, .66); color: #c9f6ff; background: rgba(52, 131, 155, .2); }
+.background-track-picker { display: grid; gap: 4px; min-width: 0; }
+.background-track-picker[hidden] { display: none; }
+.background-track-picker select { width: 100%; min-width: 0; height: 31px; padding: 0 8px; border: 1px solid rgba(119, 231, 255, .27); border-radius: 6px; color: #d9f5fb; background: rgba(5, 11, 18, .9); font: 9px var(--mono); }
+.background-track-picker option { color: #e6f4f7; background: #08111b; }
+.background-source-status { min-height: 10px; color: rgba(156, 236, 255, .65); font: 7px var(--mono); letter-spacing: .06em; }
 .gift-patcher-header { display: flex; align-items: center; justify-content: space-between; min-height: 22px; }
 .gift-patcher-state { display: flex; align-items: center; gap: 6px; color: rgba(177, 206, 211, .64); font: 7px var(--mono); letter-spacing: .14em; }
 .gift-patcher-state i { width: 5px; height: 5px; border-radius: 50%; background: #83b5a9; box-shadow: 0 0 7px rgba(131,181,169,.55); }
