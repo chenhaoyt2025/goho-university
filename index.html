@@ -10,7 +10,7 @@
     <title>All about noise</title>
     <link rel="icon" type="image/svg+xml" href="./assets/images/goho-cat-red.svg?v=2" />
     <link rel="apple-touch-icon" href="./assets/images/goho-cat.png" />
-    <link rel="stylesheet" href="./styles.css?v=0.17.38" />
+    <link rel="stylesheet" href="./styles.css?v=0.17.42" />
     <link rel="stylesheet" href="./panel-layout.css?v=4" />
     <link rel="stylesheet" href="./community/cat-clash.css?v=4" />
     <script type="importmap">
@@ -291,21 +291,32 @@
                   <div class="audio-copy">
                     <div class="panel-signal"><span></span> USB AUDIO</div>
                     <div class="panel-icon">◉</div>
-                    <h3 id="usb-audio-title">USB 声卡监听</h3>
+                    <h3 id="usb-audio-title">USB 声卡监听 · 浏览器标签页音频</h3>
                   </div>
                   <div class="audio-actions">
-                    <button class="button button-primary" id="audioRefreshButton" type="button">扫描 USB 声卡</button>
+                    <button class="button button-primary" id="audioRefreshButton" type="button">扫描输入 / 输出</button>
                     <button class="audio-scope-launch" id="audioScopeLaunch" type="button" aria-haspopup="dialog" aria-controls="audioScopeWindow" aria-expanded="false">
                       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12h3l2-6 4 12 3-9 2 6h4.5"/><path d="M2 3.5h20v17H2z"/></svg>
                       <span>OSCILLOSCOPE</span><i class="audio-scope-launch-light" aria-hidden="true"></i>
                     </button>
-                    <select id="audioInputSelect" aria-label="USB 声卡输入" disabled><option value="">请先授权并扫描设备</option></select>
-                    <select id="audioOutputSelect" aria-label="声音输出设备" disabled><option value="">系统默认声音设备</option></select>
-                    <div class="audio-channel-summary" id="audioChannelSummary">输入通道：等待检测 · 输出：系统默认声音设备 2ch</div>
-                    <div class="audio-wheel-row" aria-label="输入通道选择">
-                      <div class="audio-wheel-group"><label for="audioMonoChannelSelect">MONO</label><select class="audio-wheel-select" id="audioMonoChannelSelect" aria-label="单声道输入通道" disabled><option value="">OFF</option></select></div>
-                      <div class="audio-wheel-group"><label for="audioStereoChannelSelect">STEREO</label><select class="audio-wheel-select" id="audioStereoChannelSelect" aria-label="双声道输入通道" disabled><option value="">OFF</option></select></div>
+                    <label class="audio-section-title" for="audioInputSelect">INPUT DEVICE / CHANNEL</label>
+                    <div class="audio-device-row">
+                      <select id="audioInputSelect" aria-label="输入设备" disabled>
+                        <option value="">扫描输入设备</option>
+                        <option value="__goho_browser_tab__">浏览器标签页音频 · 选择标签页</option>
+                      </select>
+                      <select class="audio-wheel-select" id="audioInputChannelSelect" aria-label="输入通道与声道模式" disabled><option value="">OFF</option></select>
                     </div>
+                    <div class="audio-legacy-channel-controls" hidden>
+                      <select id="audioMonoChannelSelect" aria-label="单声道输入通道" disabled><option value="">OFF</option></select>
+                      <select id="audioStereoChannelSelect" aria-label="双声道输入通道" disabled><option value="">OFF</option></select>
+                    </div>
+                    <label class="audio-section-title audio-output-title" for="audioOutputSelect">OUTPUT DEVICE / CHANNEL · OPTIONAL MONITOR</label>
+                    <div class="audio-device-row">
+                      <select id="audioOutputSelect" aria-label="输出设备" disabled><option value="off">OFF · 仅示波器</option></select>
+                      <select class="audio-wheel-select" id="audioOutputChannelSelect" aria-label="输出通道与声道模式" hidden disabled><option value="">OFF</option></select>
+                    </div>
+                    <div class="audio-channel-summary" id="audioChannelSummary">浏览器标签页立体声 → 示波器 · 输出 OFF</div>
                     <div class="audio-command-row" aria-label="USB 音频源模式">
                       <button class="button button-ghost audio-mode-button" data-audio-command="LINE" type="button" aria-pressed="false">LINE</button>
                       <button class="button button-ghost audio-mode-button" data-audio-command="USB" type="button" aria-pressed="false">USB</button>
@@ -320,7 +331,7 @@
                       <input id="audioVolume" type="range" min="0" max="100" value="33" aria-label="监听音量" />
                       <output id="audioVolumeValue">33%</output>
                     </div>
-                    <span class="card-status" id="audioStatus">等待选择 USB Audio 输入 · 选择通道后自动监听</span>
+                    <span class="card-status" id="audioStatus">扫描后可选择 USB 声卡；也可以单独选择一个浏览器标签页进入示波器</span>
                   </div>
                 </article>
               </div>
@@ -597,7 +608,7 @@
           referrerpolicy="strict-origin-when-cross-origin"></iframe>
       </div>
     </section>
-    <script src="./app.js?v=0.18.59" type="module"></script>
+    <script src="./app.js?v=0.18.84" type="module"></script>
     <script src="./chat.js?v=3" type="module"></script>
     <script src="./panel-layout.js?v=3" type="module"></script>
     <script src="./games-overlay.js?v=3" type="module"></script>

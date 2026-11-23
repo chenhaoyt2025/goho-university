@@ -75,7 +75,10 @@ const virtualDiskStatus = document.querySelector('#virtualDiskStatus');
 const enterVirtualDiskButton = document.querySelector('#enterVirtualDiskButton');
 const audioRefreshButton = document.querySelector('#audioRefreshButton');
 const audioInputSelect = document.querySelector('#audioInputSelect');
+const audioInputChannelSelect = document.querySelector('#audioInputChannelSelect');
+const BROWSER_TAB_AUDIO_ID = '__goho_browser_tab__';
 const audioOutputSelect = document.querySelector('#audioOutputSelect');
+const audioOutputChannelSelect = document.querySelector('#audioOutputChannelSelect');
 const audioChannelSummary = document.querySelector('#audioChannelSummary');
 const audioMonoChannelSelect = document.querySelector('#audioMonoChannelSelect');
 const audioStereoChannelSelect = document.querySelector('#audioStereoChannelSelect');
@@ -361,26 +364,35 @@ let virtualDiskAutoScanTimer;
 let virtualDiskAutoScanInFlight = false;
 let audioInputDevices = [];
 let audioOutputDevices = [];
+let audioDefaultOutputDevice;
+let audioOutputChannelCounts = new Map();
+let audioOutputProbeToken = 0;
 let audioChannelInfo = new Map();
 let audioProbeToken = 0;
 let audioRevSendTimer;
 let audioSourceMode = 'OFF';
 let audioStream;
+let audioRoutingPending = false;
 let audioContext;
 let audioSource;
 let audioSplitter;
 let audioMerger;
+let audioOutputSplitter;
+let audioOutputMerger;
 let audioGain;
-let audioScopeSplitter;
 let audioScopeAnalyserLeft;
 let audioScopeAnalyserRight;
 let audioScopeAnalyserAux;
+let audioScopeSplitter;
 let audioScopeFrequencyLeft;
 let audioScopeFrequencyRight;
 let audioScopeXYPoints;
 let audioScopeSilentGain;
 let audioScopeContext;
 let audioScopeSourceKind;
+let audioScopeSourceNode;
+let selectedAudioIsMono = false;
+let audioScopeIsMono = false;
 let ambientAudioScopeSource;
 let usbAudioSelected = Boolean(audioInputSelect.value);
 let ambientAudioMuted = window.gohoAmbientMuted !== false;
@@ -390,6 +402,7 @@ let audioScopeDataRight;
 let audioScopeDataAux;
 let audioScopeFrame;
 let audioScopeLastFrameTime = 0;
+let audioScopeChannelMetricsAt = 0;
 let audioScopeDisplayGain = 1;
 let audioScopeMode = 'trace';
 let audioScopeInputMode = 'STEREO';
@@ -2787,10 +2800,33 @@ function selectedAudioChannelInfo() {
   return audioChannelInfo.get(audioInputSelect.value);
 }
 
+function isBrowserTabAudioSelected() {
+  return audioInputSelect.value === BROWSER_TAB_AUDIO_ID;
+}
+
+function setBrowserTabAudioInfo(track) {
+  const info = track ? audioTrackInfo(track) : undefined;
+  audioChannelInfo.set(BROWSER_TAB_AUDIO_ID, {
+    // Keep stereo as a selectable request before capture, but never report it
+    // as an observed channel count until the returned MediaStreamTrack says so.
+    actualChannels: info?.actualChannels || 0,
+    maxChannels: info?.maxChannels || 0,
+    availableChannels: Math.max(info?.availableChannels || 0, 2),
+    sampleRate: info?.sampleRate || 0,
+    groupId: BROWSER_TAB_AUDIO_ID,
+    deviceId: BROWSER_TAB_AUDIO_ID,
+  });
+}
+
+function appendBrowserTabAudioOption() {
+  if (Array.from(audioInputSelect.options).some((option) => option.value === BROWSER_TAB_AUDIO_ID)) return;
+  audioInputSelect.append(new Option('浏览器标签页音频 · 点击后选择标签页', BROWSER_TAB_AUDIO_ID));
+}
+
 function audioDeviceLabel(device, index) {
   const info = audioChannelInfo.get(device.deviceId);
   const channels = info?.availableChannels ? ` · input ${info.availableChannels}ch` : '';
-  return `${device.label || `USB Audio 输入 ${index + 1}`}${channels}`;
+  return `${device.label || `音频输入设备 ${index + 1}`}${channels}`;
 }
 
 function audioOutputDeviceLabel(device, index) {
@@ -2798,27 +2834,126 @@ function audioOutputDeviceLabel(device, index) {
 }
 
 function selectedAudioOutputLabel() {
+  if (audioOutputSelect.value === 'off') return 'OFF · 仅示波器';
+  if (audioOutputSelect.value === 'default') return '系统默认设备';
   return audioOutputSelect.value
     ? (audioOutputSelect.selectedOptions[0]?.textContent || '其他声音设备')
-    : '系统默认声音设备';
+    : 'OFF · 仅示波器';
+}
+
+function audioOutputIsUnsafe(device) {
+  if (isBrowserTabAudioSelected()) return device?.deviceId === 'default';
+  const inputDevice = audioInputDevices.find((item) => item.deviceId === audioInputSelect.value);
+  return Boolean(inputDevice?.groupId && device?.groupId && inputDevice.groupId === device.groupId);
 }
 
 function renderAudioOutputDevices() {
   const previous = audioOutputSelect.value;
-  audioOutputSelect.replaceChildren(new Option('系统默认声音设备', ''));
+  audioOutputSelect.replaceChildren(new Option('OFF · 仅示波器', 'off'));
+  const defaultOption = new Option('系统默认设备', 'default');
+  defaultOption.disabled = audioOutputIsUnsafe(audioDefaultOutputDevice);
+  if (defaultOption.disabled) defaultOption.textContent += ' · 与输入设备相同';
+  audioOutputSelect.append(defaultOption);
   audioOutputDevices.forEach((device, index) => {
-    audioOutputSelect.append(new Option(audioOutputDeviceLabel(device, index), device.deviceId));
+    const option = new Option(audioOutputDeviceLabel(device, index), device.deviceId);
+    option.disabled = audioOutputIsUnsafe(device);
+    if (option.disabled) option.textContent += ' · 与输入设备相同';
+    audioOutputSelect.append(option);
   });
-  if (audioOutputDevices.some((device) => device.deviceId === previous)) {
+  if (previous === 'off') {
+    audioOutputSelect.value = 'off';
+  } else if (previous === 'default' && !defaultOption.disabled) {
+    audioOutputSelect.value = 'default';
+  } else if (previous && audioOutputDevices.some((device) => device.deviceId === previous && !audioOutputIsUnsafe(device))) {
     audioOutputSelect.value = previous;
   } else {
-    audioOutputSelect.value = '';
+    audioOutputSelect.value = 'off';
   }
 }
 
+function availableAudioOutputChannels() {
+  const destination = audioContext?.destination;
+  const reported = Number(destination?.maxChannelCount) || Number(destination?.channelCount) || 0;
+  const remembered = audioOutputChannelCounts.get(audioOutputSelect.value) || 0;
+  return Math.max(0, Math.min(32, reported || remembered));
+}
+
+async function probeAudioOutputChannels(deviceId = audioOutputSelect.value) {
+  if (!deviceId || deviceId === 'off') return 0;
+  const token = ++audioOutputProbeToken;
+  const AudioContextConstructor = getAudioContextConstructor();
+  if (!AudioContextConstructor) throw new Error('当前浏览器不支持 Web Audio 输出通道检测');
+
+  let context = audioContext;
+  let temporaryContext;
+  try {
+    if (!context || context.state === 'closed') {
+      temporaryContext = new AudioContextConstructor({ latencyHint: 'interactive' });
+      context = temporaryContext;
+    }
+    if (typeof context.setSinkId === 'function') {
+      await context.setSinkId(deviceId === 'default' ? '' : deviceId);
+    } else if (deviceId !== 'default') {
+      throw new Error('当前浏览器不支持选择其他声音输出设备');
+    }
+    if (token !== audioOutputProbeToken) return 0;
+    const destination = context.destination;
+    const count = Math.max(Number(destination.maxChannelCount) || 0, Number(destination.channelCount) || 0);
+    if (count > 0) audioOutputChannelCounts.set(deviceId, Math.min(32, count));
+    return count;
+  } finally {
+    if (temporaryContext) {
+      try { await temporaryContext.close(); } catch { /* already closed */ }
+    }
+    if (token === audioOutputProbeToken) renderAudioOutputChannelOptions();
+  }
+}
+
+function renderAudioOutputChannelOptions() {
+  if (audioOutputSelect.value === 'off') {
+    audioOutputChannelSelect.replaceChildren(new Option('OFF', ''));
+    audioOutputChannelSelect.hidden = true;
+    audioOutputChannelSelect.disabled = true;
+    audioChannelSummary.textContent = `输入 ${selectedAudioChannelInfo()?.availableChannels || '待选择'}ch · 输出 OFF · 示波器独立`;
+    return;
+  }
+  audioOutputChannelSelect.hidden = false;
+  const channelCount = availableAudioOutputChannels();
+  const previous = audioOutputChannelSelect.value;
+  audioOutputChannelSelect.replaceChildren();
+  if (!channelCount) {
+    audioOutputChannelSelect.append(new Option('正在检测输出通道…', ''));
+    audioOutputChannelSelect.disabled = true;
+    audioChannelSummary.textContent = `输入 ${selectedAudioChannelInfo()?.availableChannels || '待选择'}ch · 输出 ${selectedAudioOutputLabel()} · 通道检测中`;
+    return;
+  }
+  for (let channel = 0; channel < channelCount; channel += 1) {
+    audioOutputChannelSelect.append(new Option(`MONO · OUT ${channel + 1}`, `mono:${channel}`));
+  }
+  for (let first = 0; first + 1 < channelCount; first += 2) {
+    audioOutputChannelSelect.append(new Option(`STEREO · OUT ${first + 1}-${first + 2}`, `stereo:${first}`));
+  }
+  audioOutputChannelSelect.value = Array.from(audioOutputChannelSelect.options).some((option) => option.value === previous)
+    ? String(previous)
+    : audioOutputChannelSelect.options[0]?.value || '';
+  audioOutputChannelSelect.disabled = !channelCount || !audioOutputChannelSelect.options.length;
+  const inputChannels = selectedAudioChannelInfo()?.availableChannels || '等待检测';
+  audioChannelSummary.textContent = `输入 ${inputChannels}ch · 输出 ${selectedAudioOutputLabel()} · ${channelCount}ch`;
+}
+
+function selectedOutputRoute() {
+  const [mode, channelText] = String(audioOutputChannelSelect.value || '').split(':');
+  const channel = Number(channelText);
+  return {
+    mode: mode === 'stereo' ? 'stereo' : 'mono',
+    startChannel: Number.isInteger(channel) && channel >= 0 ? channel : 0,
+  };
+}
+
 function updateAudioDeviceLabels() {
-  Array.from(audioInputSelect.options).forEach((option, index) => {
-    const device = audioInputDevices[index];
+  Array.from(audioInputSelect.options).forEach((option) => {
+    const index = audioInputDevices.findIndex((device) => device.deviceId === option.value);
+    const device = index >= 0 ? audioInputDevices[index] : undefined;
     if (device) option.textContent = audioDeviceLabel(device, index);
   });
 }
@@ -2858,6 +2993,8 @@ function updateAudioChannelOptions() {
   audioScopeXytControls.auxChannel.replaceChildren(new Option('OFF', ''));
   if (!channelCount) {
     updateAudioWheelState();
+    renderAudioInputChannelOptions();
+    renderAudioOutputChannelOptions();
     return;
   }
 
@@ -2876,6 +3013,36 @@ function updateAudioChannelOptions() {
     audioStereoChannelSelect.value = previousStereo;
   }
   updateAudioWheelState();
+  renderAudioInputChannelOptions();
+  renderAudioOutputChannelOptions();
+}
+
+function renderAudioInputChannelOptions() {
+  const info = selectedAudioChannelInfo();
+  const channelCount = info?.availableChannels || 0;
+  const previous = audioInputChannelSelect.value;
+  audioInputChannelSelect.replaceChildren(new Option('选择输入通道', ''));
+  for (let channel = 0; channel < channelCount; channel += 1) {
+    audioInputChannelSelect.append(new Option(`MONO · CH ${channel + 1}`, `mono:${channel}`));
+  }
+  for (let first = 0; first + 1 < channelCount; first += 2) {
+    audioInputChannelSelect.append(new Option(`STEREO · CH ${first + 1}-${first + 2}`, `stereo:${first}`));
+  }
+  if (Array.from(audioInputChannelSelect.options).some((option) => option.value === previous)) {
+    audioInputChannelSelect.value = previous;
+  } else if (audioMonoChannelSelect.value !== '') {
+    audioInputChannelSelect.value = `mono:${audioMonoChannelSelect.value}`;
+  } else if (audioStereoChannelSelect.value !== '') {
+    audioInputChannelSelect.value = `stereo:${audioStereoChannelSelect.value}`;
+  }
+  audioInputChannelSelect.disabled = !channelCount || audioRoutingPending;
+}
+
+function applyAudioInputChannelSelection() {
+  const [mode, channelText] = audioInputChannelSelect.value.split(':');
+  const channel = Number(channelText);
+  audioMonoChannelSelect.value = mode === 'mono' && Number.isInteger(channel) ? String(channel) : '';
+  audioStereoChannelSelect.value = mode === 'stereo' && Number.isInteger(channel) ? String(channel) : '';
 }
 
 function applyAudioGain() {
@@ -2891,12 +3058,19 @@ function updateAudioMuteButton() {
 
 function updateAudioControls() {
   const running = Boolean(audioStream && audioContext && audioContext.state !== 'closed');
-  audioRefreshButton.disabled = running;
-  audioInputSelect.disabled = running || !audioInputDevices.length;
-  audioOutputSelect.disabled = !audioInputDevices.length;
+  const opening = audioRoutingPending || Boolean(audioContext && audioContext.state !== 'running' && audioContext.state !== 'closed');
+  const hasInputChoice = Boolean(audioInputDevices.length || navigator.mediaDevices?.getDisplayMedia);
+  audioRefreshButton.disabled = running || opening;
+  audioInputSelect.hidden = false;
+  const volumeControls = audioMuteButton.closest('.audio-volume');
+  const outputEnabled = audioOutputSelect.value !== 'off';
+  if (volumeControls) volumeControls.hidden = !outputEnabled;
+  audioInputSelect.disabled = opening || !hasInputChoice;
+  audioOutputSelect.disabled = opening || (!audioDefaultOutputDevice && !audioOutputDevices.length);
   updateAudioWheelState();
   updateAudioModeButtons();
-  audioMuteButton.disabled = !running;
+  audioMuteButton.disabled = !running || !outputEnabled;
+  renderAudioOutputChannelOptions();
   updateAudioMuteButton();
 }
 
@@ -2910,6 +3084,8 @@ function audioTrackInfo(track) {
     maxChannels,
     availableChannels: Math.max(actualChannels, maxChannels, 1),
     sampleRate: Number(settings.sampleRate) || 0,
+    groupId: String(settings.groupId || ''),
+    deviceId: String(settings.deviceId || ''),
   };
 }
 
@@ -2927,20 +3103,32 @@ function setUsbAudioSelected(selected) {
 }
 
 function audioScopeUnavailableLabel() {
-  if (usbAudioSelected) return 'WAITING FOR USB INPUT';
+  if (usbAudioSelected) return 'WAITING FOR AUDIO INPUT';
   return ambientAudioMuted ? 'MUTED' : 'WAITING FOR INPUT';
 }
 
 function getPreferredAudioScopeSource() {
   if (usbAudioSelected) {
-    if (audioStream && audioContext && audioMerger && audioContext.state !== 'closed') {
-      return { kind: 'usb', context: audioContext, label: audioScopeInputMode };
+    if (audioStream && audioContext && audioContext.state !== 'closed' && audioMerger) {
+      return {
+        kind: 'usb',
+        context: audioContext,
+        node: audioMerger,
+        mono: selectedAudioIsMono,
+        label: audioScopeInputMode,
+      };
     }
     return null;
   }
   if (ambientAudioMuted) return null;
   if (ambientAudioScopeSource?.context && ambientAudioScopeSource.context.state !== 'closed') {
-    return { ...ambientAudioScopeSource, kind: 'ambient', label: 'SPACE AUDIO' };
+    return {
+      ...ambientAudioScopeSource,
+      kind: 'ambient',
+      mono: Boolean(ambientAudioScopeSource.mono),
+      monoAxis: 0,
+      label: 'SPACE AUDIO',
+    };
   }
   return null;
 }
@@ -3051,7 +3239,7 @@ async function ensureAudioScopeWaterfall() {
 }
 
 function updateAudioScopeChannelPresentation() {
-  const mono = String(audioScopeInputMode).startsWith('MONO');
+  const mono = audioScopeIsMono;
   const scopeSurface = audioScopeCanvas.parentElement;
   scopeSurface.classList.toggle('is-mono', audioScopeMode === 'waterfall' && mono);
   scopeSurface.classList.toggle('is-stereo', audioScopeMode === 'waterfall' && !mono);
@@ -3081,7 +3269,7 @@ function showAudioScopeMode(mode) {
     startAudioScopeVisualization();
   } else if (mode === 'waterfall') {
     audioScopeState.textContent = hasAudioScopeSource() ? 'SCOPE PAUSED' : audioScopeUnavailableLabel();
-    ensureAudioScopeWaterfall().then((renderer) => renderer.render(null, null, 48000, performance.now(), audioScopeInputMode))
+    ensureAudioScopeWaterfall().then((renderer) => renderer.render(null, null, 48000, performance.now(), audioScopeIsMono ? 'MONO' : 'STEREO'))
       .catch(() => { audioScopeState.textContent = 'WATERFALL UNAVAILABLE'; });
   } else if (mode === 'xyt') {
     audioScopeState.textContent = hasAudioScopeSource() ? 'SCOPE PAUSED' : audioScopeUnavailableLabel();
@@ -3274,7 +3462,7 @@ function drawAudioScopeGrid(context, width, height, mode) {
 
 function drawAudioScopeIdle(message = 'WAITING FOR INPUT') {
   if (audioScopeMode === 'waterfall') {
-    ensureAudioScopeWaterfall().then((renderer) => renderer.render(null, null, 48000, performance.now(), audioScopeInputMode))
+    ensureAudioScopeWaterfall().then((renderer) => renderer.render(null, null, 48000, performance.now(), audioScopeIsMono ? 'MONO' : 'STEREO'))
       .catch(() => { audioScopeState.textContent = 'WATERFALL UNAVAILABLE'; });
     return;
   }
@@ -3331,6 +3519,12 @@ function drawAudioScopeFrame(time) {
 
   audioScopeAnalyserLeft.getFloatTimeDomainData(audioScopeDataLeft);
   audioScopeAnalyserRight.getFloatTimeDomainData(audioScopeDataRight);
+  if (isBrowserTabAudioSelected() && !audioScopeIsMono && time - audioScopeChannelMetricsAt >= 500) {
+    const metrics = audioScopeChannelMetrics(audioScopeDataLeft, audioScopeDataRight);
+    const correlation = Number.isFinite(metrics.correlation) ? metrics.correlation.toFixed(3) : 'n/a';
+    audioScopeChannels.textContent = `${audioScopeInputMode} · CH1/2 RMS ${metrics.rmsLeft.toFixed(4)}/${metrics.rmsRight.toFixed(4)} · corr ${correlation}`;
+    audioScopeChannelMetricsAt = time;
+  }
   let peak = 0;
   for (let index = 0; index < audioScopeDataLeft.length; index += 1) {
     peak = Math.max(peak, Math.abs(audioScopeDataLeft[index]), Math.abs(audioScopeDataRight[index]));
@@ -3353,7 +3547,7 @@ function drawAudioScopeFrame(time) {
     audioScopeAnalyserRight.getFloatFrequencyData(audioScopeFrequencyRight);
     try {
       audioScopeWaterfall.setConfig(audioScopeWaterfallConfig());
-      audioScopeWaterfall.render(audioScopeFrequencyLeft, audioScopeFrequencyRight, audioScopeContext.sampleRate, time, audioScopeInputMode);
+      audioScopeWaterfall.render(audioScopeFrequencyLeft, audioScopeFrequencyRight, audioScopeContext.sampleRate, time, audioScopeIsMono ? 'MONO' : 'STEREO');
     } catch (error) {
       audioScopeWaterfallFailed = true;
       audioScopeState.textContent = 'WATERFALL UNAVAILABLE';
@@ -3378,7 +3572,7 @@ function drawAudioScopeFrame(time) {
       frequencyRight: audioScopeFrequencyRight,
       aux: audioScopeDataAux,
       time: time / 1000,
-      config: { ...audioScopeXytConfig(), mono: String(audioScopeInputMode).startsWith('MONO'), gain: audioScopeDisplayGain },
+      config: { ...audioScopeXytConfig(), mono: audioScopeIsMono, gain: audioScopeDisplayGain },
     };
     const drawXyt = (renderer) => {
       renderer.render(rendererConfig);
@@ -3444,7 +3638,9 @@ function drawAudioScopeFrame(time) {
   const radiusY = height * 0.39;
   const centerX = width / 2;
   const centerY = height / 2;
-  const phaseSamples = Math.round((audioScopePhaseAngle / 360) * audioScopeDataRight.length);
+  const phaseSamples = audioScopeIsMono
+    ? 0
+    : Math.round((audioScopePhaseAngle / 360) * audioScopeDataRight.length);
   if (!audioScopeXYPoints || audioScopeXYPoints.length !== audioScopeDataLeft.length) {
     audioScopeXYPoints = new Float32Array(audioScopeDataLeft.length);
   }
@@ -3491,25 +3687,59 @@ function drawAudioScopeFrame(time) {
   context.fillText('R → Y', 7, 16);
 }
 
+function audioScopeChannelMetrics(leftSamples, rightSamples) {
+  const count = Math.min(leftSamples.length, rightSamples.length);
+  if (!count) return { rmsLeft: 0, rmsRight: 0, correlation: Number.NaN };
+  let sumLeft = 0;
+  let sumRight = 0;
+  let sumLeftSquared = 0;
+  let sumRightSquared = 0;
+  let sumProduct = 0;
+  for (let index = 0; index < count; index += 1) {
+    const left = leftSamples[index];
+    const right = rightSamples[index];
+    sumLeft += left;
+    sumRight += right;
+    sumLeftSquared += left * left;
+    sumRightSquared += right * right;
+    sumProduct += left * right;
+  }
+  const rmsLeft = Math.sqrt(sumLeftSquared / count);
+  const rmsRight = Math.sqrt(sumRightSquared / count);
+  const covariance = sumProduct - (sumLeft * sumRight) / count;
+  const varianceLeft = sumLeftSquared - (sumLeft * sumLeft) / count;
+  const varianceRight = sumRightSquared - (sumRight * sumRight) / count;
+  const denominator = Math.sqrt(Math.max(0, varianceLeft) * Math.max(0, varianceRight));
+  return {
+    rmsLeft,
+    rmsRight,
+    correlation: denominator > 1e-12 ? covariance / denominator : Number.NaN,
+  };
+}
+
 function stopAudioScopeVisualization({ drawIdle = true } = {}) {
   if (audioScopeFrame !== undefined) cancelAnimationFrame(audioScopeFrame);
   audioScopeFrame = undefined;
   audioScopeLastFrameTime = 0;
   if (audioScopeSourceKind === 'ambient') ambientAudioScopeSource?.setMonitoring?.(false);
   if (audioScopeSourceKind === 'usb') {
+    try { audioScopeSourceNode?.disconnect(audioScopeSplitter); } catch { /* scope tap may already be disconnected */ }
     audioScopeSplitter?.disconnect();
+    try { audioSplitter?.disconnect(audioScopeAnalyserAux); } catch { /* auxiliary tap may already be disconnected */ }
     audioScopeAnalyserLeft?.disconnect();
     audioScopeAnalyserRight?.disconnect();
     audioScopeAnalyserAux?.disconnect();
   }
   audioScopeSilentGain?.disconnect();
-  audioScopeSplitter = undefined;
   audioScopeAnalyserLeft = undefined;
   audioScopeAnalyserRight = undefined;
   audioScopeAnalyserAux = undefined;
+  audioScopeSplitter = undefined;
   audioScopeSilentGain = undefined;
   audioScopeContext = undefined;
   audioScopeSourceKind = undefined;
+  audioScopeSourceNode = undefined;
+  audioScopeIsMono = false;
   audioScopeDataLeft = undefined;
   audioScopeDataRight = undefined;
   audioScopeDataAux = undefined;
@@ -3518,7 +3748,7 @@ function stopAudioScopeVisualization({ drawIdle = true } = {}) {
   audioScopeXYPoints = undefined;
   audioScopeClear = true;
   const source = getPreferredAudioScopeSource();
-  const state = source ? `SCOPE PAUSED · ${source.label}` : audioScopeUnavailableLabel();
+  const state = source ? `SCOPE STOPPED · ${source.label}` : audioScopeUnavailableLabel();
   audioScopeState.textContent = state;
   if (drawIdle && !audioScopeWindow.hidden) drawAudioScopeIdle(state);
 }
@@ -3534,18 +3764,23 @@ function startAudioScopeVisualization() {
     return;
   }
   try {
-    const sourceChanged = audioScopeSourceKind && (
-      audioScopeSourceKind !== source.kind
+    const rebuildAnalyzers = !audioScopeAnalyserLeft
+      || !audioScopeAnalyserRight
       || audioScopeContext !== source.context
-      || (source.kind === 'ambient' && (audioScopeAnalyserLeft !== source.left || audioScopeAnalyserRight !== source.right))
-    );
-    if (sourceChanged) stopAudioScopeVisualization({ drawIdle: false });
-
-    if (!audioScopeAnalyserLeft) {
+      || audioScopeSourceKind !== source.kind
+      || audioScopeSourceNode !== source.node
+      || audioScopeIsMono !== Boolean(source.mono)
+      || (source.kind === 'ambient' && (audioScopeAnalyserLeft !== source.left || audioScopeAnalyserRight !== source.right));
+    if (rebuildAnalyzers) {
+      if (audioScopeAnalyserLeft || audioScopeContext || audioScopeSourceKind) {
+        stopAudioScopeVisualization({ drawIdle: false });
+      }
       const fftSize = audioScopeMode === 'trace' ? 8192 :
         Number(['waterfall', 'xyt'].includes(audioScopeMode) ? audioScopeFft.value : audioScopeTimebase.value);
       audioScopeContext = source.context;
       audioScopeSourceKind = source.kind;
+      audioScopeSourceNode = source.kind === 'usb' ? source.node : undefined;
+      audioScopeIsMono = Boolean(source.mono);
       audioScopeInputMode = source.label;
       audioScopeChannels.textContent = audioScopeInputMode;
       if (source.kind === 'ambient') {
@@ -3556,7 +3791,6 @@ function startAudioScopeVisualization() {
         audioScopeAnalyserLeft.smoothingTimeConstant = 0;
         audioScopeAnalyserRight.smoothingTimeConstant = 0;
       } else {
-        audioScopeSplitter = source.context.createChannelSplitter(2);
         audioScopeAnalyserLeft = source.context.createAnalyser();
         audioScopeAnalyserRight = source.context.createAnalyser();
         audioScopeSilentGain = source.context.createGain();
@@ -3571,19 +3805,21 @@ function startAudioScopeVisualization() {
       audioScopeFrequencyLeft = new Float32Array(audioScopeAnalyserLeft.frequencyBinCount);
       audioScopeFrequencyRight = new Float32Array(audioScopeAnalyserRight.frequencyBinCount);
       if (source.kind === 'usb') {
-        audioMerger.connect(audioScopeSplitter);
+        if (!source.node) throw new Error('音频示波器没有可用输入节点');
+        audioScopeSplitter = source.context.createChannelSplitter(2);
+        source.node.connect(audioScopeSplitter);
         audioScopeSplitter.connect(audioScopeAnalyserLeft, 0);
         audioScopeSplitter.connect(audioScopeAnalyserRight, 1);
         audioScopeAnalyserLeft.connect(audioScopeSilentGain);
         audioScopeAnalyserRight.connect(audioScopeSilentGain);
         audioScopeSilentGain.connect(source.context.destination);
       }
-    } else {
-      audioScopeContext = source.context;
-      audioScopeSourceKind = source.kind;
-      audioScopeInputMode = source.label;
-      audioScopeChannels.textContent = audioScopeInputMode;
     }
+    audioScopeContext = source.context;
+    audioScopeSourceKind = source.kind;
+    audioScopeIsMono = Boolean(source.mono);
+    audioScopeInputMode = source.label;
+    audioScopeChannels.textContent = audioScopeInputMode;
     updateAudioScopeChannelPresentation();
     if (source.kind === 'ambient') source.setMonitoring?.(true);
     const auxChannel = audioScopeXytControls.auxChannel.value === '' ? -1 : Number(audioScopeXytControls.auxChannel.value);
@@ -3597,6 +3833,7 @@ function startAudioScopeVisualization() {
     }
     audioScopeClear = true;
     audioScopeLastFrameTime = 0;
+    audioScopeState.textContent = `SCOPE CONNECTING · ${source.label}`;
     if (audioScopeFrame === undefined) audioScopeFrame = requestAnimationFrame(drawAudioScopeFrame);
   } catch (error) {
     stopAudioScopeVisualization();
@@ -3633,28 +3870,46 @@ async function enumerateAudioInputs() {
   return devices.filter((device) => device.kind === 'audioinput');
 }
 
-async function enumerateAudioOutputs() {
-  if (!navigator.mediaDevices?.enumerateDevices) return [];
+async function refreshAudioOutputInventory() {
+  if (!navigator.mediaDevices?.enumerateDevices) {
+    audioDefaultOutputDevice = undefined;
+    audioOutputDevices = [];
+    return;
+  }
   const devices = await navigator.mediaDevices.enumerateDevices();
-  return devices.filter((device) => device.kind === 'audiooutput' && device.deviceId !== 'default');
+  audioDefaultOutputDevice = devices.find((device) => device.kind === 'audiooutput' && device.deviceId === 'default');
+  audioOutputDevices = devices.filter((device) => device.kind === 'audiooutput' && device.deviceId !== 'default');
 }
 
-async function refreshAudioOutputs() {
-  try {
-    audioOutputDevices = await enumerateAudioOutputs();
-    renderAudioOutputDevices();
-    updateAudioControls();
-  } catch {
-    audioOutputDevices = [];
-    renderAudioOutputDevices();
+async function refreshVisibleAudioDevices() {
+  if (!navigator.mediaDevices?.enumerateDevices) return;
+  const previousInput = audioInputSelect.value;
+  const inputs = await enumerateAudioInputs();
+  await refreshAudioOutputInventory();
+  const currentIds = new Set(inputs.map((device) => device.deviceId));
+  for (const device of audioInputDevices) {
+    if (!currentIds.has(device.deviceId)) audioChannelInfo.delete(device.deviceId);
   }
+  audioInputDevices = inputs;
+  renderAudioOutputDevices();
+  audioInputSelect.replaceChildren(new Option('OFF', ''));
+  audioInputDevices.forEach((device, index) => {
+    audioInputSelect.append(new Option(audioDeviceLabel(device, index), device.deviceId));
+  });
+  appendBrowserTabAudioOption();
+  if (previousInput === BROWSER_TAB_AUDIO_ID || audioInputDevices.some((device) => device.deviceId === previousInput)) {
+    audioInputSelect.value = previousInput;
+  }
+  updateAudioChannelOptions();
+  updateAudioControls();
+  updateFirmwareStatusRows();
 }
 
 async function probeAudioInput(deviceId) {
   if (!deviceId || !navigator.mediaDevices?.getUserMedia) return;
   const token = ++audioProbeToken;
   setAudioStatus('正在检测所选声卡的输入通道…');
-  audioChannelSummary.textContent = `输入通道：检测中 · 输出：${selectedAudioOutputLabel()} 2ch`;
+  audioChannelSummary.textContent = `输入通道：检测中 · 输出：${selectedAudioOutputLabel()} ${availableAudioOutputChannels() || '待检测'}ch`;
   updateAudioControls();
   let probeStream;
   try {
@@ -3677,13 +3932,13 @@ async function probeAudioInput(deviceId) {
     updateAudioChannelOptions();
     const actual = info.actualChannels || info.availableChannels;
     const max = info.maxChannels && info.maxChannels !== actual ? `，浏览器上限 ${info.maxChannels}ch` : '';
-    audioChannelSummary.textContent = `输入通道：${actual}ch${max} · 输出：${selectedAudioOutputLabel()} 2ch`;
+    audioChannelSummary.textContent = `输入通道：${actual}ch${max} · 输出：${selectedAudioOutputLabel()} ${availableAudioOutputChannels() || '待检测'}ch`;
     setAudioStatus(`${audioInputSelect.selectedOptions[0]?.textContent || 'USB Audio'} · ${info.availableChannels}ch · 选择 MONO 或 STEREO`);
   } catch (error) {
     if (token === audioProbeToken) {
       audioChannelInfo.delete(deviceId);
       updateAudioChannelOptions();
-      audioChannelSummary.textContent = `输入通道：检测失败 · 输出：${selectedAudioOutputLabel()} 2ch`;
+      audioChannelSummary.textContent = `输入通道：检测失败 · 输出：${selectedAudioOutputLabel()} ${availableAudioOutputChannels() || '待检测'}ch`;
       setAudioStatus(`通道检测失败：${error.message || error}`);
     }
   } finally {
@@ -3694,10 +3949,56 @@ async function probeAudioInput(deviceId) {
 
 async function setAudioOutputDevice(deviceId = audioOutputSelect.value) {
   if (!audioContext || typeof audioContext.setSinkId !== 'function') {
-    if (deviceId) throw new Error('当前浏览器不支持选择声音输出设备');
+    if (deviceId && deviceId !== 'off' && deviceId !== 'default') throw new Error('当前浏览器不支持选择声音输出设备');
     return;
   }
-  await audioContext.setSinkId(deviceId || '');
+  if (deviceId === 'off') {
+    try { await audioContext.setSinkId({ type: 'none' }); } catch { /* disconnected graph remains silent */ }
+    return;
+  }
+  await audioContext.setSinkId(deviceId === 'default' ? '' : deviceId || '');
+}
+
+function configureAudioOutputRoute() {
+  if (!audioContext || !audioMerger) return;
+  if (audioOutputSplitter) audioMerger.disconnect(audioOutputSplitter);
+  audioOutputSplitter?.disconnect();
+  audioOutputMerger?.disconnect();
+  audioGain?.disconnect();
+  if (audioOutputSelect.value === 'off') {
+    audioGain = undefined;
+    renderAudioOutputChannelOptions();
+    return;
+  }
+
+  if (!audioGain) audioGain = audioContext.createGain();
+  applyAudioGain();
+
+  const destination = audioContext.destination;
+  const channelCount = availableAudioOutputChannels() || 2;
+  const { mode, startChannel } = selectedOutputRoute();
+  const first = Math.min(startChannel, Math.max(channelCount - (mode === 'stereo' ? 2 : 1), 0));
+  try {
+    destination.channelCount = channelCount;
+    destination.channelCountMode = 'explicit';
+    destination.channelInterpretation = 'discrete';
+  } catch (error) {
+    console.info('Using browser-selected audio output channel layout:', error);
+  }
+
+  audioOutputSplitter = audioContext.createChannelSplitter(2);
+  audioMerger.connect(audioOutputSplitter);
+  audioOutputMerger = audioContext.createChannelMerger(channelCount);
+  audioOutputMerger.channelInterpretation = 'discrete';
+  if (mode === 'mono' || channelCount < 2) {
+    audioOutputSplitter.connect(audioOutputMerger, 0, 0);
+    audioOutputSplitter.connect(audioOutputMerger, 1, 0);
+  } else {
+    audioOutputSplitter.connect(audioOutputMerger, 0, first);
+    audioOutputSplitter.connect(audioOutputMerger, 1, first + 1);
+  }
+  audioOutputMerger.connect(audioGain);
+  audioGain.connect(destination);
 }
 
 function updateAudioModeButtons() {
@@ -3744,7 +4045,7 @@ async function scanAudioInputs() {
     return;
   }
   audioRefreshButton.disabled = true;
-  setAudioStatus('请在浏览器权限窗口中允许音频输入…');
+  setAudioStatus('请允许音频设备权限，以扫描输入与输出设备…');
   let permissionStream;
   try {
     permissionStream = await navigator.mediaDevices.getUserMedia({
@@ -3755,35 +4056,45 @@ async function scanAudioInputs() {
       },
     });
     audioInputDevices = await enumerateAudioInputs();
-    audioOutputDevices = await enumerateAudioOutputs();
-    audioChannelInfo.clear();
+    await refreshAudioOutputInventory();
+    for (const device of audioInputDevices) audioChannelInfo.delete(device.deviceId);
     renderAudioOutputDevices();
     audioInputSelect.replaceChildren(new Option('OFF', ''));
     audioInputDevices.forEach((device, index) => {
       audioInputSelect.append(new Option(audioDeviceLabel(device, index), device.deviceId));
     });
-    const previousStillAvailable = audioInputDevices.some((device) => device.deviceId === previousDeviceId);
+    appendBrowserTabAudioOption();
+    const previousStillAvailable = previousDeviceId === BROWSER_TAB_AUDIO_ID
+      || audioInputDevices.some((device) => device.deviceId === previousDeviceId);
     audioInputSelect.value = previousStillAvailable ? previousDeviceId : '';
     setUsbAudioSelected(Boolean(audioInputSelect.value));
     if (!audioInputDevices.length) {
-      setAudioStatus('没有检测到 USB Audio 输入，请确认模块已经被系统识别');
-    } else if (audioInputSelect.value) {
-      setAudioStatus(`检测到 ${audioInputDevices.length} 个音频输入 · 正在检测所选模块通道`);
+      setAudioStatus('没有检测到音频输入设备；虚拟声卡需先由 macOS 安装并提供');
+    } else if (audioInputSelect.value && !isBrowserTabAudioSelected()) {
+      setAudioStatus(`检测到 ${audioInputDevices.length} 个输入设备 · 正在检测所选通道`);
       void probeAudioInput(audioInputSelect.value);
+    } else if (isBrowserTabAudioSelected()) {
+      setBrowserTabAudioInfo();
+      updateAudioChannelOptions();
+      setAudioStatus(`检测到 ${audioInputDevices.length} 个物理输入 · 浏览器标签页音频入口已保留`);
     } else {
-      setAudioStatus(`检测到 ${audioInputDevices.length} 个音频输入 · 选择模块后检测通道`);
+      setAudioStatus(`检测到 ${audioInputDevices.length} 个物理输入 · 也可选择浏览器标签页音频`);
     }
   } catch (error) {
+    const previousInputs = audioInputDevices;
     audioInputDevices = [];
-    audioChannelInfo.clear();
+    previousInputs.forEach((device) => audioChannelInfo.delete(device.deviceId));
+    try { await refreshAudioOutputInventory(); } catch { /* output listing may also require browser permission */ }
+    renderAudioOutputDevices();
     audioInputSelect.replaceChildren(new Option('OFF', ''));
+    appendBrowserTabAudioOption();
     setUsbAudioSelected(false);
     const reason = error.name === 'NotAllowedError'
       ? '浏览器或 macOS 没有允许音频输入权限'
       : error.name === 'NotFoundError'
         ? '没有找到音频输入设备'
         : `扫描失败：${error.message || error}`;
-    setAudioStatus(reason);
+    setAudioStatus(`${reason} · 仍可选择浏览器标签页音频`);
   } finally {
     permissionStream?.getTracks().forEach((track) => track.stop());
     updateAudioChannelOptions();
@@ -3792,36 +4103,154 @@ async function scanAudioInputs() {
   }
 }
 
-async function stopUsbAudioMonitor() {
+async function getBrowserTabAudioStream() {
+  if (!navigator.mediaDevices?.getDisplayMedia) {
+    throw new Error('当前浏览器不支持浏览器标签页音频捕获');
+  }
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getDisplayMedia({
+      video: { displaySurface: 'browser' },
+      audio: {
+        channelCount: { ideal: 2 },
+        echoCancellation: false,
+        noiseSuppression: false,
+        autoGainControl: false,
+      },
+      selfBrowserSurface: 'exclude',
+      systemAudio: 'exclude',
+      monitorTypeSurfaces: 'exclude',
+      preferCurrentTab: false,
+    });
+  } catch (error) {
+    if (error?.name !== 'TypeError') throw error;
+    stream = await navigator.mediaDevices.getDisplayMedia({
+      video: true,
+      audio: {
+        channelCount: { ideal: 2 },
+        echoCancellation: false,
+        noiseSuppression: false,
+        autoGainControl: false,
+      },
+    });
+  }
+  const videoTrack = stream.getVideoTracks()[0];
+  const surface = videoTrack?.getSettings?.().displaySurface;
+  if (surface && surface !== 'browser') {
+    stream.getTracks().forEach((track) => track.stop());
+    throw new Error('请选择“浏览器标签页”，不能选择窗口或整个屏幕');
+  }
+  if (!stream.getAudioTracks().length) {
+    stream.getTracks().forEach((track) => track.stop());
+    throw new Error('所选标签页没有可捕获的音频');
+  }
+  // getDisplayMedia requires a video track for its user-mediated picker, but
+  // the scope only needs audio. Stop video capture immediately after selection.
+  videoTrack?.stop();
+  return stream;
+}
+
+async function stopAudioInputMonitor({ stopStream = true } = {}) {
   stopAudioScopeVisualization();
   audioSource?.disconnect();
   audioSplitter?.disconnect();
   audioMerger?.disconnect();
+  audioOutputSplitter?.disconnect();
+  audioOutputMerger?.disconnect();
   audioGain?.disconnect();
   audioSource = undefined;
   audioSplitter = undefined;
   audioMerger = undefined;
+  audioOutputSplitter = undefined;
+  audioOutputMerger = undefined;
   audioGain = undefined;
-  audioStream?.getTracks().forEach((track) => track.stop());
-  audioStream = undefined;
+  if (stopStream) {
+    audioStream?.getTracks().forEach((track) => track.stop());
+    audioStream = undefined;
+  }
   if (audioContext) {
     try { await audioContext.close(); } catch { /* already closed */ }
     audioContext = undefined;
   }
   updateAudioControls();
-  setAudioStatus(`监听已停止 · 输出 ${selectedAudioOutputLabel()} 2ch`);
+  setAudioStatus(`监听已停止 · 输出 ${selectedAudioOutputLabel()}`);
   updateFirmwareStatusRows();
   if (!audioScopeWindow.hidden) startAudioScopeVisualization();
 }
 
-async function startUsbAudioMonitor() {
-  const deviceId = audioInputSelect.value;
-  const info = selectedAudioChannelInfo();
+function selectedAudioInputRoute() {
+  const [selectedMode, selectedChannel] = String(audioInputChannelSelect.value || '').split(':');
+  const selectedIndex = Number(selectedChannel);
   const monoChannel = audioMonoChannelSelect.value === '' ? null : Number(audioMonoChannelSelect.value);
   const stereoChannel = audioStereoChannelSelect.value === '' ? null : Number(audioStereoChannelSelect.value);
-  const mode = monoChannel !== null ? 'mono' : stereoChannel !== null ? 'stereo' : '';
-  const startChannel = mode === 'mono' ? monoChannel : stereoChannel;
-  const requiredChannels = mode === 'stereo' ? startChannel + 2 : startChannel + 1;
+  const mode = selectedMode === 'mono' || selectedMode === 'stereo'
+    ? selectedMode
+    : monoChannel !== null ? 'mono' : stereoChannel !== null ? 'stereo' : '';
+  const startChannel = Number.isInteger(selectedIndex)
+    ? selectedIndex
+    : mode === 'mono' ? monoChannel : stereoChannel;
+  return {
+    mode,
+    startChannel,
+    requiredChannels: mode === 'stereo' ? startChannel + 2 : startChannel + 1,
+  };
+}
+
+function connectAudioInputChannels(mode, startChannel) {
+  if (!audioSplitter || !audioMerger) throw new Error('音频通道路由尚未初始化');
+  try { audioSplitter.disconnect(audioMerger); } catch { /* no previous route */ }
+  if (mode === 'mono') {
+    // Mono is intentionally duplicated to L/R; the scope taps this same
+    // selected-channel route so the displayed input matches the monitor path.
+    audioSplitter.connect(audioMerger, startChannel, 0);
+    audioSplitter.connect(audioMerger, startChannel, 1);
+  } else {
+    audioSplitter.connect(audioMerger, startChannel, 0);
+    audioSplitter.connect(audioMerger, startChannel + 1, 1);
+  }
+}
+
+function updateAudioInputChannelRoute() {
+  if (!audioStream || !audioContext || audioContext.state === 'closed' || !audioSplitter || !audioMerger) return false;
+  const { mode, startChannel, requiredChannels } = selectedAudioInputRoute();
+  if (!mode || !Number.isInteger(startChannel) || requiredChannels < 1) return false;
+  if (requiredChannels > audioSplitter.numberOfOutputs) {
+    const error = `所选通道需要 ${requiredChannels} 路输入，当前捕获流只有 ${audioSplitter.numberOfOutputs} 路`;
+    setAudioStatus(error);
+    audioScopeState.textContent = `SCOPE INPUT ERROR · ${audioSplitter.numberOfOutputs}ch available`;
+    if (!audioScopeWindow.hidden) drawAudioScopeIdle('INPUT CHANNEL UNAVAILABLE');
+    return true;
+  }
+
+  try {
+    connectAudioInputChannels(mode, startChannel);
+    selectedAudioIsMono = mode === 'mono';
+    const sourceLabel = isBrowserTabAudioSelected() ? 'BROWSER TAB AUDIO' : 'AUDIO INPUT';
+    const channelText = mode === 'mono'
+      ? `MONO CH ${startChannel + 1}→L/R`
+      : `STEREO ${startChannel + 1}-${startChannel + 2}→L/R`;
+    audioScopeInputMode = `${sourceLabel} · ${mode === 'mono' ? `MONO CH ${startChannel + 1} · L/R` : `STEREO CH ${startChannel + 1}-${startChannel + 2}`}`;
+    audioScopeChannels.textContent = audioScopeInputMode;
+    if (!audioScopeWindow.hidden) startAudioScopeVisualization();
+    const rate = audioStream.getAudioTracks()[0]?.getSettings?.().sampleRate;
+    const outputChannels = audioOutputSelect.value === 'off' ? 0 : availableAudioOutputChannels();
+    const outputRoute = selectedOutputRoute();
+    const outputText = audioOutputSelect.value === 'off'
+      ? 'OFF'
+      : outputRoute.mode === 'mono' ? `OUT ${outputRoute.startChannel + 1}` : `OUT ${outputRoute.startChannel + 1}-${outputRoute.startChannel + 2}`;
+    audioChannelSummary.textContent = `输入 ${audioSplitter.numberOfOutputs}ch · ${channelText} · 输出 ${selectedAudioOutputLabel()}${outputChannels ? ` · ${outputText}` : ''} · 示波器独立`;
+    setAudioStatus(`示波器输入：${audioInputSelect.selectedOptions[0]?.textContent || '音频输入'} · ${channelText} · 输出 ${selectedAudioOutputLabel()}${outputChannels ? ` ${outputText}` : ''}${rate ? ` · ${rate} Hz` : ''}`);
+  } catch (error) {
+    setAudioStatus(`切换输入通道失败：${error.message || error}`);
+  }
+  return true;
+}
+
+async function startAudioInputMonitor() {
+  const routingToken = audioRoutingToken;
+  const deviceId = audioInputSelect.value;
+  const info = selectedAudioChannelInfo();
+  const { mode, startChannel, requiredChannels } = selectedAudioInputRoute();
   if (!deviceId || !info || !mode || !Number.isInteger(startChannel) || requiredChannels < 1) {
     setAudioStatus('请选择 MONO 或 STEREO 通道');
     return;
@@ -3832,67 +4261,137 @@ async function startUsbAudioMonitor() {
     return;
   }
   setAudioStatus(`正在打开 ${mode === 'stereo' ? 'STEREO' : 'MONO'} ${mode === 'stereo' ? `${startChannel + 1}-${startChannel + 2}` : startChannel + 1}…`);
+  audioRoutingPending = true;
+  updateAudioControls();
+  let inputStream = audioStream;
+  let context;
   try {
-    const requestedChannels = Math.max(info.availableChannels, requiredChannels);
-    audioStream = await getAudioInputStream(deviceId, requestedChannels);
-    audioContext = new AudioContextConstructor({ latencyHint: 'interactive' });
-    await setAudioOutputDevice(audioOutputSelect.value);
-    await audioContext.resume();
-    audioSource = audioContext.createMediaStreamSource(audioStream);
-    const settings = audioStream.getAudioTracks()[0]?.getSettings?.() || {};
-    const actualChannels = Math.max(Number(settings.channelCount) || 0, audioSource.channelCount || 0, info.actualChannels || 0, 2);
+    const outputSelection = audioOutputSelect.value || 'off';
+    const chosenOutput = audioOutputDevices.find((device) => device.deviceId === outputSelection);
+    if (outputSelection !== 'off' && audioOutputIsUnsafe(chosenOutput || audioDefaultOutputDevice, outputSelection === 'default')) {
+      throw new Error('当前输出设备与输入路径冲突；请选择另一台输出设备，或将输出设为 OFF');
+    }
+    if (isBrowserTabAudioSelected() && !inputStream) {
+      inputStream = await getBrowserTabAudioStream();
+    } else {
+      const requestedChannels = Math.max(info.availableChannels, requiredChannels);
+      inputStream = await getAudioInputStream(deviceId, requestedChannels);
+    }
+    if (routingToken !== audioRoutingToken) {
+      inputStream.getTracks().forEach((track) => track.stop());
+      return;
+    }
+    audioStream = inputStream;
+    context = new AudioContextConstructor({ latencyHint: 'interactive' });
+    audioContext = context;
+    updateAudioControls();
+    await setAudioOutputDevice(outputSelection);
+    if (outputSelection !== 'off') {
+      const outputCount = Math.max(Number(context.destination.maxChannelCount) || 0, Number(context.destination.channelCount) || 0);
+      if (outputCount > 0) audioOutputChannelCounts.set(outputSelection, Math.min(32, outputCount));
+    }
+    if (routingToken !== audioRoutingToken) {
+      try { await context.close(); } catch { /* routing changed */ }
+      if (audioContext === context) audioContext = undefined;
+      return;
+    }
+    await context.resume();
+    if (routingToken !== audioRoutingToken) {
+      try { await context.close(); } catch { /* routing changed */ }
+      if (audioContext === context) audioContext = undefined;
+      return;
+    }
+    audioSource = context.createMediaStreamSource(inputStream);
+    const settings = inputStream.getAudioTracks()[0]?.getSettings?.() || {};
+    const trackChannels = Number(settings.channelCount) || 0;
+    const probedChannels = Number(info.actualChannels) || 0;
+    const actualChannels = isBrowserTabAudioSelected()
+      ? (trackChannels || probedChannels || 0)
+      : Math.max(trackChannels || probedChannels || 1, 1);
+    if (!actualChannels) {
+      throw new Error('浏览器没有报告标签页音频的实际声道数，不能把未知输入当成立体声');
+    }
     if (actualChannels < requiredChannels) {
       throw new Error(`浏览器只提供 ${actualChannels} 个输入通道，无法打开所选的第 ${requiredChannels} 通道`);
     }
-    audioSplitter = audioContext.createChannelSplitter(actualChannels);
-    audioMerger = audioContext.createChannelMerger(2);
-    audioMerger.channelCountMode = 'explicit';
-    audioMerger.channelInterpretation = 'speakers';
-    audioSource.connect(audioSplitter);
-    if (mode === 'mono') {
-      audioSplitter.connect(audioMerger, startChannel, 0);
-      audioSplitter.connect(audioMerger, startChannel, 1);
-    } else {
-      audioSplitter.connect(audioMerger, startChannel, 0);
-      audioSplitter.connect(audioMerger, startChannel + 1, 1);
+    audioSplitter = context.createChannelSplitter(actualChannels);
+    audioSplitter.channelInterpretation = 'discrete';
+    audioMerger = context.createChannelMerger(2);
+    try {
+      audioMerger.channelCount = 2;
+      audioMerger.channelCountMode = 'explicit';
+      audioMerger.channelInterpretation = 'discrete';
+    } catch {
+      // ChannelMergerNode exposes fixed channel settings in some browsers.
     }
-    audioGain = audioContext.createGain();
-    applyAudioGain();
-    audioMerger.connect(audioGain);
-    audioGain.connect(audioContext.destination);
-    audioStream.getAudioTracks().forEach((track) => {
+    audioSource.connect(audioSplitter);
+    connectAudioInputChannels(mode, startChannel);
+    if (outputSelection !== 'off') {
+      audioGain = context.createGain();
+      applyAudioGain();
+      renderAudioOutputChannelOptions();
+      configureAudioOutputRoute();
+    } else {
+      audioGain = undefined;
+      renderAudioOutputChannelOptions();
+    }
+    inputStream.getAudioTracks().forEach((track) => {
       track.addEventListener('ended', () => {
-        if (audioStream) void stopUsbAudioMonitor();
+        if (audioStream === inputStream) void stopAudioInputMonitor();
       }, { once: true });
     });
     const rate = settings.sampleRate ? ` · ${settings.sampleRate} Hz` : '';
-    const channelText = mode === 'mono' ? `MONO ${startChannel + 1}→L/R` : `STEREO ${startChannel + 1}-${startChannel + 2}→L/R`;
-    audioScopeInputMode = mode === 'mono' ? `MONO ${startChannel + 1} · L/R` : `STEREO ${startChannel + 1}-${startChannel + 2}`;
+    const captureProcessing = ` · capture ${settings.channelCount || actualChannels}ch · AEC ${settings.echoCancellation === false ? 'OFF' : settings.echoCancellation === true ? 'ON' : '?'} · NS ${settings.noiseSuppression === false ? 'OFF' : settings.noiseSuppression === true ? 'ON' : '?'} · AGC ${settings.autoGainControl === false ? 'OFF' : settings.autoGainControl === true ? 'ON' : '?'}`;
+    const channelText = mode === 'mono'
+      ? `MONO CH ${startChannel + 1}→L/R`
+      : `STEREO CH ${startChannel + 1}-${startChannel + 2}→L/R`;
+    const sourceLabel = isBrowserTabAudioSelected() ? 'BROWSER TAB AUDIO' : 'AUDIO INPUT';
+    selectedAudioIsMono = mode === 'mono';
+    audioScopeInputMode = `${sourceLabel} · ${mode === 'mono' ? `MONO CH ${startChannel + 1} · L/R` : `STEREO CH ${startChannel + 1}-${startChannel + 2}`}`;
     audioScopeChannels.textContent = audioScopeInputMode;
     if (!audioScopeWindow.hidden) startAudioScopeVisualization();
-    audioChannelSummary.textContent = `输入 ${actualChannels}ch · ${channelText} · 输出 ${selectedAudioOutputLabel()} 2ch`;
-    setAudioStatus(`正在监听：${audioInputSelect.selectedOptions[0]?.textContent || 'USB Audio'} · ${channelText} · ${selectedAudioOutputLabel()}${rate}`);
+    const inputLabel = audioInputSelect.selectedOptions[0]?.textContent || '音频输入';
+    const outputChannels = outputSelection === 'off' ? 0 : availableAudioOutputChannels();
+    const outputRoute = selectedOutputRoute();
+    const outputText = outputSelection === 'off'
+      ? 'OFF'
+      : outputRoute.mode === 'mono' ? `OUT ${outputRoute.startChannel + 1}` : `OUT ${outputRoute.startChannel + 1}-${outputRoute.startChannel + 2}`;
+    audioChannelSummary.textContent = `输入 ${actualChannels}ch · ${channelText} · 输出 ${selectedAudioOutputLabel()}${outputChannels ? ` · ${outputText}` : ''} · 示波器独立`;
+    setAudioStatus(`示波器输入：${inputLabel} · ${channelText} · 输出 ${selectedAudioOutputLabel()}${outputChannels ? ` ${outputText}` : ''}${rate}${captureProcessing}`);
     updateFirmwareStatusRows();
   } catch (error) {
-    await stopUsbAudioMonitor();
-    setAudioStatus(`打开 USB Audio 失败：${error.message || error}`);
+    if (routingToken !== audioRoutingToken) {
+      if (context && audioContext === context) {
+        try { await context.close(); } catch { /* routing changed */ }
+        audioContext = undefined;
+      }
+      if (inputStream && inputStream !== audioStream) inputStream.getTracks().forEach((track) => track.stop());
+      return;
+    }
+    await stopAudioInputMonitor({ stopStream: true });
+    // Keep the selected source and channel choice visible on capture errors so
+    // the user can correct/retry it instead of silently falling back to OFF.
+    if (isBrowserTabAudioSelected()) updateAudioChannelOptions();
+    setAudioStatus(`打开音频输入失败：${error.message || error}`);
   } finally {
+    if (routingToken === audioRoutingToken) audioRoutingPending = false;
     updateAudioControls();
   }
 }
 
 async function applyAudioRouting() {
   const token = ++audioRoutingToken;
+  audioRoutingPending = false;
   if (!audioMonoChannelSelect.value && !audioStereoChannelSelect.value) {
-    setUsbAudioSelected(false);
-    if (audioStream) await stopUsbAudioMonitor();
-    setAudioStatus('选择 MONO 或 STEREO 通道后自动监听');
+    setUsbAudioSelected(Boolean(audioInputSelect.value));
+    if (audioContext) await stopAudioInputMonitor({ stopStream: true });
+    setAudioStatus('输入源已选；选择 MONO 或 STEREO 通道以显示波形');
     return;
   }
   setUsbAudioSelected(Boolean(audioInputSelect.value));
-  if (audioStream) await stopUsbAudioMonitor();
+  if (audioContext) await stopAudioInputMonitor({ stopStream: !isBrowserTabAudioSelected() });
   if (token !== audioRoutingToken) return;
-  await startUsbAudioMonitor();
+  await startAudioInputMonitor();
 }
 
 audioRefreshButton.addEventListener('click', () => void scanAudioInputs());
@@ -4013,30 +4512,67 @@ audioMuteButton.addEventListener('click', () => {
   applyAudioGain();
   updateAudioMuteButton();
 });
-audioInputSelect.addEventListener('change', () => {
+audioInputSelect.addEventListener('change', async () => {
+  audioRoutingToken += 1;
+  audioRoutingPending = false;
+  if (audioContext) await stopAudioInputMonitor({ stopStream: true });
   setUsbAudioSelected(Boolean(audioInputSelect.value));
   audioMonoChannelSelect.value = '';
   audioStereoChannelSelect.value = '';
-  audioChannelInfo.delete(audioInputSelect.value);
+  audioInputChannelSelect.value = '';
+  if (isBrowserTabAudioSelected()) setBrowserTabAudioInfo();
+  else audioChannelInfo.delete(audioInputSelect.value);
+  renderAudioOutputDevices();
   updateAudioChannelOptions();
-  if (audioInputSelect.value) void probeAudioInput(audioInputSelect.value);
-  else setAudioStatus('选择 USB Audio 输入，或保持 OFF 使用背景声音');
-});
-[audioMonoChannelSelect, audioStereoChannelSelect].forEach((select) => {
-  select.addEventListener('change', () => {
-    animateAudioWheel(select);
-    updateAudioWheelState();
+  if (isBrowserTabAudioSelected()) {
+    audioOutputSelect.value = 'off';
+    audioMonoChannelSelect.value = '';
+    audioStereoChannelSelect.value = '0';
+    audioInputChannelSelect.value = 'stereo:0';
+    applyAudioInputChannelSelection();
+    renderAudioOutputDevices();
+    updateAudioChannelOptions();
     void applyAudioRouting();
-  });
+  } else if (audioInputSelect.value) void probeAudioInput(audioInputSelect.value);
+  else setAudioStatus('选择音频输入设备');
+});
+audioInputChannelSelect.addEventListener('change', () => {
+  animateAudioWheel(audioInputChannelSelect);
+  applyAudioInputChannelSelection();
+  updateAudioWheelState();
+  if (!updateAudioInputChannelRoute()) void applyAudioRouting();
 });
 audioOutputSelect.addEventListener('change', async () => {
   try {
-    await setAudioOutputDevice(audioOutputSelect.value);
-    audioChannelSummary.textContent = audioChannelSummary.textContent.replace(/输出 [^·]+/, `输出 ${selectedAudioOutputLabel()}`);
-    if (audioStream) setAudioStatus(`监听输出已切换：${selectedAudioOutputLabel()}`);
+    const selectedId = audioOutputSelect.value || 'off';
+    const chosen = audioOutputDevices.find((device) => device.deviceId === selectedId);
+    if (selectedId !== 'off' && audioOutputIsUnsafe(chosen || audioDefaultOutputDevice)) {
+      renderAudioOutputDevices();
+      setAudioStatus('为避免声音回授，当前输入对应的输出设备不可选');
+      return;
+    }
+    if (selectedId === 'off') {
+      await setAudioOutputDevice('off');
+      configureAudioOutputRoute();
+      updateAudioControls();
+      setAudioStatus(audioStream ? '输出已关闭；输入仍进入示波器' : '输出 OFF · 仅示波器');
+    } else {
+      await probeAudioOutputChannels(selectedId);
+      if (audioContext) configureAudioOutputRoute();
+      updateAudioControls();
+      setAudioStatus(audioStream
+        ? `输入仍进入示波器 · 输出 ${selectedAudioOutputLabel()} · ${availableAudioOutputChannels() || '未知'}ch`
+        : `已选择输出 ${selectedAudioOutputLabel()} · ${availableAudioOutputChannels() || '未知'}ch`);
+    }
+    renderAudioOutputChannelOptions();
   } catch (error) {
     setAudioStatus(`输出设备切换失败：${error.message || error}`);
   }
+});
+audioOutputChannelSelect.addEventListener('change', () => {
+  configureAudioOutputRoute();
+  renderAudioOutputChannelOptions();
+  if (audioStream) setAudioStatus(`示波器输入独立 · 输出通道 ${audioOutputChannelSelect.selectedOptions[0]?.textContent || 'OUT'} · ${selectedAudioOutputLabel()}`);
 });
 audioModeButtons.forEach((button) => {
   button.addEventListener('click', async () => {
@@ -4062,22 +4598,7 @@ if (navigator.mediaDevices) {
   navigator.mediaDevices.addEventListener('devicechange', () => {
     void scanConnectedMediaDeviceChanges(true);
     if (audioStream) return;
-    void Promise.all([enumerateAudioInputs(), enumerateAudioOutputs()]).then(([inputs, outputs]) => {
-      const previousInput = audioInputSelect.value;
-      audioInputDevices = inputs;
-      audioOutputDevices = outputs;
-      audioInputSelect.replaceChildren();
-      audioInputDevices.forEach((device, index) => {
-        audioInputSelect.append(new Option(audioDeviceLabel(device, index), device.deviceId));
-      });
-      if (audioInputDevices.some((device) => device.deviceId === previousInput)) {
-        audioInputSelect.value = previousInput;
-      }
-      renderAudioOutputDevices();
-      updateAudioChannelOptions();
-      updateAudioControls();
-      updateFirmwareStatusRows();
-    }).catch(() => {});
+    void refreshVisibleAudioDevices().catch(() => {});
   });
 }
 updateAudioChannelOptions();
