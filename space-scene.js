@@ -4,8 +4,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { tracks as generativeTracks, getTrackSourceInfo } from './generative-music-tracks.js?v=0.1.2';
-import { startTrack as startGenerativeTrack } from './generative-music-synth.js?v=0.1.2';
+import { tracks as generativeTracks, getTrackSourceInfo } from './generative-music-tracks.js?v=0.1.3';
+import { startTrack as startGenerativeTrack } from './generative-music-synth.js?v=0.1.3';
 
 const TAU = Math.PI * 2;
 const focusTabByKey = Object.freeze({
