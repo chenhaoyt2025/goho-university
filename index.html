@@ -153,12 +153,17 @@
           <div class="background-audio-label">SOURCE</div>
           <div class="background-audio-source-buttons" role="group" aria-label="Background audio source">
             <button class="background-audio-source-button is-active" id="backgroundGiftButton" type="button" aria-pressed="true">GIFT</button>
-            <button class="background-audio-source-button" id="backgroundGenerativeButton" type="button" aria-pressed="false">10 TRACK PLAYLIST</button>
+            <button class="background-audio-source-button" id="backgroundGenerativeButton" type="button" aria-pressed="false">LIVE CODING</button>
           </div>
           <label class="background-track-picker" id="backgroundTrackPicker" hidden>
             <span>TRACK</span>
             <select id="backgroundTrackSelect" aria-label="Generated music track"></select>
           </label>
+          <label class="background-track-picker equation-picker" id="equationPicker" hidden>
+            <span>XY EQUATION</span>
+            <select id="equationPresetSelect" aria-label="Choose a parametric or dynamical-system equation"></select>
+          </label>
+          <output class="background-source-status equation-description" id="equationDescription" hidden></output>
           <output class="background-source-status" id="backgroundSourceStatus" aria-live="polite">PLAYING SOURCE · GIFT</output>
         </section>
         <div class="gift-module-surface" id="giftModuleSurface">
@@ -175,7 +180,9 @@
               <span id="generativeCodeTransportState">STOPPED</span>
             </div>
             <div class="generative-code-actions" role="group" aria-label="Generated music transport controls">
-              <button class="generative-code-button" id="generativeCodeEdit" type="button" aria-pressed="false">EDIT</button>
+              <button class="generative-code-button" id="generativeCodeEdit" type="button" aria-pressed="false">EDIT CODE</button>
+              <button class="generative-code-button is-primary" id="generativeCodeApply" type="button" hidden>APPLY</button>
+              <button class="generative-code-button" id="generativeCodeCancel" type="button" hidden>CANCEL</button>
               <button class="generative-code-button" id="generativeCodeStop" type="button">STOP</button>
               <button class="generative-code-button is-primary" id="generativeCodePlay" type="button">PLAY</button>
             </div>
@@ -183,7 +190,7 @@
           <div class="generative-code-meta" id="generativeCodeMeta">BAR 1 · STEP 1 · 0 BPM</div>
           <pre class="generative-code-view" id="generativeCodeView" aria-label="Generated music source code"></pre>
           <textarea class="generative-code-editor" id="generativeCodeEditor" hidden spellcheck="false" aria-label="Edit generated music source code"></textarea>
-          <output class="generative-code-hint" id="generativeCodeHint" aria-live="polite">PLAYING CODE · EDIT pauses auto-scroll</output>
+          <output class="generative-code-hint" id="generativeCodeHint" aria-live="polite">LIVE CODING · EDIT → APPLY UPDATES THE REAL STEREO PCM</output>
         </section>
         <output class="gift-param-readout" id="giftParamReadout" aria-live="polite">GIFT · READY</output>
       </aside>
@@ -638,7 +645,7 @@
           referrerpolicy="strict-origin-when-cross-origin"></iframe>
       </div>
     </section>
-    <script src="./app.js?v=0.18.86" type="module"></script>
+    <script src="./app.js?v=0.18.89" type="module"></script>
     <script src="./chat.js?v=3" type="module"></script>
     <script src="./panel-layout.js?v=3" type="module"></script>
     <script src="./games-overlay.js?v=3" type="module"></script>

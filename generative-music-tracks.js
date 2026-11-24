@@ -272,7 +272,7 @@ export const tracks = [
   },
 ];
 
-// Each song carries a deterministic XY score. It is visual-only: the curves never enter the audible mix.
+// Each score is synthesized into the final stereo PCM signal: x(t) becomes left and y(t) becomes right; the scope draws no separate art layer.
 const xyPatterns = {
   'iron-relay': {
     name: 'FERROUS SPIROGRAPH', formula: 'Seven/six harmonic spirograph with metallic high-order interference.', hue: 18,
@@ -391,3 +391,16 @@ export async function getTrackSourceInfo(track) {
   const firstLine = offset < 0 ? 0 : sourceText.slice(0, offset).split('\n').length;
   return { source, sourceText, lines: source.split('\n'), firstLine, trackStartLine: trackStartLine < 0 ? 0 : sourceText.slice(0, trackStartLine).split('\n').length - 1 };
 }
+
+// The restored originals keep the pre-XY stereo arrangement; current IDs retain the XY-PCM editions.
+export const playlistTracks = [
+  ...tracks.map((track) => ({
+    ...track,
+    id: `original-${track.id}`,
+    title: `${track.title} · ORIGINAL STEREO`,
+    visual: track.visual ? { ...track.visual } : null,
+    xyAudio: false,
+    edition: 'ORIGINAL STEREO',
+  })),
+  ...tracks,
+].map((track) => ({ xyAudio: true, edition: 'XY PCM', ...track }));

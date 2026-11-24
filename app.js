@@ -3679,61 +3679,12 @@ function drawAudioScopeFrame(time) {
     context.stroke();
   }
   context.shadowBlur = 0;
-  drawGenerativeLissajousArt(context, width, height, audioScopeDataLeft, audioScopeDataRight, time);
   context.fillStyle = 'rgba(119, 206, 231, .7)';
   context.font = '8px ui-monospace, SFMono-Regular, Menlo, monospace';
   context.textAlign = 'left';
   context.textBaseline = 'top';
   context.fillText('L → X', 7, 5);
   context.fillText('R → Y', 7, 16);
-}
-
-function drawGenerativeLissajousArt(context, width, height, leftSamples, rightSamples, time) {
-  const state = window.gohoGenerativeVisualState;
-  const sampleShape = state?.active && state.shape?.sample;
-  if (audioScopeSourceKind !== 'ambient' || typeof sampleShape !== 'function') return;
-  let leftRms = 0;
-  let rightRms = 0;
-  const sampleCount = Math.min(leftSamples.length, rightSamples.length);
-  for (let index = 0; index < sampleCount; index += 8) {
-    leftRms += leftSamples[index] * leftSamples[index];
-    rightRms += rightSamples[index] * rightSamples[index];
-  }
-  const rmsScale = Math.min(1.35, Math.max(.42, Math.sqrt((leftRms + rightRms) / Math.max(1, sampleCount / 8)) * 2.8));
-  const motion = (state.bar || 0) + (state.step || 0) / 16 + (state.status === 'playing' ? time * 0.00012 : 0);
-  const beat = 0.5 + 0.5 * Math.sin(motion * Math.PI * 2 * 4);
-  const centerX = width / 2 + audioScopeOffsetX * width * .42;
-  const centerY = height / 2 - audioScopeOffsetY * height * .39;
-  const radiusX = width * .37 * audioScopeScaleX * rmsScale;
-  const radiusY = height * .34 * audioScopeScaleY * rmsScale;
-  const baseHue = Number(state.shape.hue) || 190;
-  const strands = 6;
-  const points = 420;
-  context.save();
-  context.globalCompositeOperation = 'lighter';
-  context.lineJoin = 'round';
-  context.lineCap = 'round';
-  for (let strand = 0; strand < strands; strand += 1) {
-    context.beginPath();
-    for (let index = 0; index <= points; index += 1) {
-      const angle = (index / points) * Math.PI * 2;
-      const point = sampleShape(angle, motion, beat, strand) || { x: 0, y: 0 };
-      const audioIndex = Math.min(sampleCount - 1, Math.floor((index / points) * Math.max(1, sampleCount - 1)));
-      const left = leftSamples[audioIndex] || 0;
-      const right = rightSamples[audioIndex] || 0;
-      const x = centerX + (point.x * .72 + left * .045) * radiusX;
-      const y = centerY - (point.y * .72 + right * .045) * radiusY;
-      if (index === 0) context.moveTo(x, y);
-      else context.lineTo(x, y);
-    }
-    const hue = (baseHue + strand * 23 + motion * 8) % 360;
-    context.strokeStyle = `hsla(${hue}, 92%, ${62 + strand * 3}%, ${.16 + (strands - strand) * .055})`;
-    context.lineWidth = strand === 0 ? 1.4 : .65 + (strands - strand) * .08;
-    context.shadowColor = `hsla(${hue}, 100%, 70%, .7)`;
-    context.shadowBlur = strand < 2 ? 8 : 3;
-    context.stroke();
-  }
-  context.restore();
 }
 
 function audioScopeChannelMetrics(leftSamples, rightSamples) {
@@ -5730,7 +5681,7 @@ if ('serial' in navigator) {
 }
 
 
-import('./space-scene.js?v=0.17.13').then(({ initSpaceScene }) => {
+import('./space-scene.js?v=0.17.16').then(({ initSpaceScene }) => {
   initSpaceScene({ worldTabs, activateTab });
 }).catch((error) => {
   console.error('3D scene failed to start:', error);

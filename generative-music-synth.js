@@ -1,6 +1,18 @@
 const midiHz = (note) => 440 * 2 ** ((note - 69) / 12);
 const stepTime = (track) => 15 / track.bpm;
 const barTime = (track) => stepTime(track) * 16;
+const processorLoads = new WeakMap();
+
+function ensureCurveProcessor(context) {
+  if (!context.audioWorklet?.addModule || typeof AudioWorkletNode !== 'function') {
+    return Promise.reject(new Error('This browser does not support the stereo AudioWorklet required for curve-encoded music.'));
+  }
+  if (!processorLoads.has(context)) {
+    const moduleUrl = new URL('./generative-music-xy-processor.js?v=0.1.3', import.meta.url);
+    processorLoads.set(context, context.audioWorklet.addModule(moduleUrl.href));
+  }
+  return processorLoads.get(context);
+}
 
 function randomFor(seed) {
   let value = seed >>> 0 || 1;
@@ -20,12 +32,32 @@ function makeNoise(context, seed) {
   return buffer;
 }
 
-function makePlayer(context, output, track, onCue) {
+function makePlayer(context, output, track, onCue, startPositionSeconds = 0) {
   const music = context.createGain();
   const limiter = context.createDynamicsCompressor();
   limiter.threshold.value = -10;
   limiter.ratio.value = 5;
-  music.connect(limiter).connect(output);
+  const curveProcessor = new AudioWorkletNode(context, 'goho-generative-xy', {
+    numberOfInputs: 1,
+    numberOfOutputs: 1,
+    outputChannelCount: [2],
+    channelCount: 2,
+    channelCountMode: 'explicit',
+    processorOptions: {
+      trackId: track.id,
+      bpm: track.bpm,
+      transpose: track.transpose || 0,
+      level: track.level || 1,
+      startPositionSeconds: Math.max(0, startPositionSeconds),
+      xyEnabled: track.xyEnabled !== false && track.xyAudio !== false,
+      sampleTable: track.sampleTable?.table || null,
+      sampleTablePhaseCount: track.sampleTable?.phaseCount || 0,
+      sampleTableMotionCount: track.sampleTable?.motionCount || 1,
+      sampleTableBeatCount: track.sampleTable?.beatCount || 1,
+      equationTable: track.equationTable || null,
+    },
+  });
+  music.connect(limiter).connect(curveProcessor).connect(output);
 
   const room = context.createConvolver();
   const impulse = context.createBuffer(2, context.sampleRate * track.room, context.sampleRate);
@@ -172,25 +204,8 @@ function makePlayer(context, output, track, onCue) {
       const random = randomFor(track.seed ^ Math.imul(bar + 1, 0x85ebca6b));
       const at = (step) => time + stepTime(track) * (step + (Math.floor(step) % 2 ? track.swing ?? 0 : 0));
       const isDue = (step) => at(step) >= notBefore - 0.003;
-      const visualSettings = (step, note, settings = {}) => {
-        const visual = track.visual;
-        if (typeof visual?.sample !== 'function') return settings;
-        const beat = Math.exp(-((Math.max(0, step) % 4) / 4) * 4.2);
-        const phrase = (bar % 4 + step / 16) / 4;
-        const angle = Math.PI * 2 * ((step / 16) * 5 + (Number(note) || 0) / 127);
-        const point = visual.sample(angle, Math.PI * 2 * phrase, beat, 0);
-        const panShape = Math.max(-0.88, Math.min(0.88, (point.x - point.y) * 0.62));
-        const basePan = Number(settings.pan) || 0;
-        return {
-          ...settings,
-          pan: Math.max(-0.98, Math.min(0.98, basePan * 0.72 + panShape * 0.46)),
-          visualGain: 0.88 + Math.min(0.12, (Math.abs(point.x) + Math.abs(point.y)) * 0.06),
-        };
-      };
-      const panForDrum = (step) => {
-        const shaped = visualSettings(step, 48);
-        return { pan: shaped.pan || 0, gain: shaped.visualGain || 1 };
-      };
+      const visualSettings = (_step, _note, settings = {}) => settings;
+      const panForDrum = () => ({ pan: 0, gain: 1 });
       const sourceLine = () => {
         const match = new Error().stack?.match(/generative-music-tracks\.js(?:\?[^:\n)]*)?:(\d+):\d+/);
         return match ? Number(match[1]) : null;
@@ -233,6 +248,8 @@ function makePlayer(context, output, track, onCue) {
       }
       live.clear();
       music.disconnect();
+      curveProcessor.disconnect();
+      curveProcessor.port.close();
     },
   };
 }
@@ -288,7 +305,7 @@ export function startTrack(context, output, track, { onProgress, onCue } = {}) {
     pendingCodeCues.length = 0;
   };
 
-  const setParameters = ({ bpm, transpose } = {}) => {
+  const setParameters = ({ bpm, transpose, xyEnabled, equationTable, sampleTable } = {}) => {
     const wasPlaying = status === 'playing';
     const oldStep = stepTime(track);
     const stepPosition = position() / oldStep;
@@ -296,14 +313,25 @@ export function startTrack(context, output, track, { onProgress, onCue } = {}) {
     clearPlayer();
     if (Number.isFinite(Number(bpm))) track.bpm = Math.max(40, Math.min(220, Number(bpm)));
     if (Number.isFinite(Number(transpose))) track.transpose = Math.max(-24, Math.min(24, Math.round(Number(transpose))));
+    if (typeof xyEnabled === 'boolean') track.xyEnabled = xyEnabled;
+    if (equationTable instanceof Float32Array || equationTable === null) track.equationTable = equationTable;
+    if (sampleTable && typeof sampleTable === 'object' || sampleTable === null) track.sampleTable = sampleTable;
     duration = barTime(track);
     loopDuration = duration * track.bars;
     offset = Math.min(loopDuration - 0.001, Math.max(0, stepPosition * stepTime(track)));
     if (wasPlaying) {
       origin = context.currentTime + 0.04 - offset;
       nextBar = Math.max(0, Math.floor(offset / duration));
-      player = makePlayer(context, output, track, collectCue);
-      schedule();
+      void ensureCurveProcessor(context).then(() => {
+        if (disposed || status !== 'playing' || player) return;
+        player = makePlayer(context, output, track, collectCue, offset);
+        schedule();
+      }).catch((error) => {
+        status = 'paused';
+        if (timer) clearInterval(timer);
+        timer = undefined;
+        console.error('GOHO generated stereo curve audio could not restart:', error);
+      });
       timer = setInterval(schedule, 40);
     }
     notify();
@@ -334,11 +362,21 @@ export function startTrack(context, output, track, { onProgress, onCue } = {}) {
     if (disposed || status === 'playing') return;
     origin = context.currentTime + 0.04 - offset;
     nextBar = Math.max(0, Math.floor(offset / duration));
-    player = makePlayer(context, output, track, collectCue);
     status = 'playing';
     schedule();
     timer = setInterval(schedule, 40);
     notify();
+    void ensureCurveProcessor(context).then(() => {
+      if (disposed || status !== 'playing' || player) return;
+      player = makePlayer(context, output, track, collectCue, offset);
+      schedule();
+    }).catch((error) => {
+      status = 'paused';
+      if (timer) clearInterval(timer);
+      timer = undefined;
+      onProgress?.({ status, position: offset, duration: loopDuration, bar: 0, step: 0, bpm: track.bpm, error: error.message });
+      console.error('GOHO generated stereo curve audio could not start:', error);
+    });
   };
 
   const pause = () => {

@@ -4,8 +4,10 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { tracks as generativeTracks, getTrackSourceInfo } from './generative-music-tracks.js?v=0.1.3';
-import { startTrack as startGenerativeTrack } from './generative-music-synth.js?v=0.1.3';
+import { playlistTracks as generativeTracks, getTrackSourceInfo } from './generative-music-tracks.js?v=0.1.7';
+import { equations as generativeEquations, buildEquationTable } from './generative-equations.js?v=0.1.1';
+import { buildTrackSampleTable, compileGenerativeSampleSource, extractGenerativeSampleSource, stripGenerativeSampleSource } from './generative-music-code.js?v=0.1.1';
+import { startTrack as startGenerativeTrack } from './generative-music-synth.js?v=0.1.7';
 
 const TAU = Math.PI * 2;
 const focusTabByKey = Object.freeze({
@@ -1444,6 +1446,10 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
   let selectedGenerativeTrackId = generativeTracks.some((track) => track.id === savedGenerativeTrackId)
     ? savedGenerativeTrackId
     : generativeTracks[0]?.id || '';
+  let selectedEquationId = (() => { try { return localStorage.getItem('goho-live-equation') || ''; } catch { return ''; } })();
+  if (selectedEquationId && !generativeEquations.some((equation) => equation.id === selectedEquationId)) selectedEquationId = '';
+  let activeEquationTable = null;
+  const customSampleSources = new Map();
   let usbAudioPriority = Boolean(window.gohoAudioPriorityState?.usbSelected);
   window.gohoAmbientMuted = true;
   const soundButton = document.querySelector('#sceneSoundToggle');
@@ -1456,6 +1462,9 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
   const backgroundGiftButton = document.querySelector('#backgroundGiftButton');
   const backgroundGenerativeButton = document.querySelector('#backgroundGenerativeButton');
   const backgroundTrackSelect = document.querySelector('#backgroundTrackSelect');
+  const equationPicker = document.querySelector('#equationPicker');
+  const equationPresetSelect = document.querySelector('#equationPresetSelect');
+  const equationDescription = document.querySelector('#equationDescription');
   const backgroundTrackPicker = document.querySelector('#backgroundTrackPicker');
   const backgroundSourceStatus = document.querySelector('#backgroundSourceStatus');
   const giftModuleSurface = document.querySelector('#giftModuleSurface');
@@ -1467,6 +1476,8 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
   const generativeCodeView = document.querySelector('#generativeCodeView');
   const generativeCodeEditor = document.querySelector('#generativeCodeEditor');
   const generativeCodeEdit = document.querySelector('#generativeCodeEdit');
+  const generativeCodeApply = document.querySelector('#generativeCodeApply');
+  const generativeCodeCancel = document.querySelector('#generativeCodeCancel');
   const generativeCodeStop = document.querySelector('#generativeCodeStop');
   const generativeCodePlay = document.querySelector('#generativeCodePlay');
   const generativeCodeTrackLabel = document.querySelector('#generativeCodeTrackLabel');
@@ -1520,6 +1531,12 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
       const saved = JSON.parse(localStorage.getItem(`goho-generative-settings-${track.id}`) || 'null');
       if (saved && Number.isInteger(saved.bpm) && saved.bpm >= 40 && saved.bpm <= 220
         && Number.isInteger(saved.transpose) && saved.transpose >= -24 && saved.transpose <= 24) {
+        if (typeof saved.sampleSource === 'string') {
+          const compiled = compileGenerativeSampleSource(saved.sampleSource);
+          customSampleSources.set(track.id, saved.sampleSource);
+          track.__gohoSampleTable = buildTrackSampleTable(compiled);
+          track.__gohoVisualSampleSource = saved.sampleSource;
+        }
         generativeTrackSettings.set(track.id, saved);
         return saved;
       }
@@ -1534,16 +1551,25 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     const arrangement = String(track.arrange.toString())
       .replace(/^arrange\s*\(/, 'function arrange(');
     const visual = track.visual;
-    const visualFunction = typeof visual?.sample === 'function'
+    const savedSample = customSampleSources.get(track.id);
+    const selectedEquation = track.xyAudio !== false
+      ? generativeEquations.find((equation) => equation.id === selectedEquationId)
+      : null;
+    const visualFunction = savedSample || (typeof visual?.sample === 'function'
       ? visual.sample.toString().replace(/^sample\s*\(/, 'function sample(')
-      : 'function sample(angle) { return { x: Math.sin(angle), y: Math.sin(angle) }; }';
+      : 'function sample(angle, motion, beat, strand = 0) { return { x: Math.sin(angle), y: Math.sin(angle), z: 0 }; }');
     return [
       `// GOHO LIVE SCORE · ${track.title}`,
       `const bpm = ${settings.bpm};`,
       `const transpose = ${settings.transpose}; // semitones`,
-      `// XY ART · ${visual?.name || 'LISSAJOUS'}`,
-      `// ${visual?.formula || 'Stereo panning is shaped by the music phrase.'}`,
+      `// XY AUDIO · ${selectedEquation?.label || visual?.name || 'LISSAJOUS'}`,
+      `// ${selectedEquation?.source || visual?.formula || 'The score is synthesized into the stereo PCM signal.'}`,
+      '// The oscilloscope reads final PCM directly: X = left(t), Y = right(t).',
       visualFunction,
+      'function encodeStereoFrame(angle, motion, beat) {',
+      '  const point = sample(angle, motion, beat, 0);',
+      '  return { left: point.x, right: point.y };',
+      '}',
       arrangement,
     ].join('\n');
   }
@@ -1553,7 +1579,7 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     const bpmMatch = source.match(/^const bpm = (\d+);$/m);
     const transposeMatch = source.match(/^const transpose = (-?\d+); \/\/ semitones$/m);
     if (!bpmMatch || !transposeMatch) {
-      generativeCodeError = 'Edit only the bpm and transpose values in this first safe live-edit mode.';
+      generativeCodeError = 'BPM and transpose lines are required; edit them and the sample() XY equation only.';
       return false;
     }
     const bpm = Number(bpmMatch[1]);
@@ -1562,16 +1588,52 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
       generativeCodeError = 'BPM must be 40–220 and transpose must be −24 to +24 semitones.';
       return false;
     }
-    const next = { bpm, transpose };
-    if (source.trim() !== trackSource(track, next)) {
-      generativeCodeError = 'This first edit mode accepts BPM and transpose changes only; keep the generated source lines unchanged.';
+    const sampleSource = extractGenerativeSampleSource(source);
+    if (!sampleSource) {
+      generativeCodeError = 'A complete function sample(angle, motion, beat, strand = 0) is required.';
+      return false;
+    }
+    let compiled;
+    let sampleTable;
+    try {
+      compiled = compileGenerativeSampleSource(sampleSource);
+      sampleTable = buildTrackSampleTable(compiled);
+    } catch (error) {
+      generativeCodeError = `XY FORMULA NOT APPLIED · ${error?.message || error}`;
+      return false;
+    }
+    const next = { bpm, transpose, sampleSource };
+    const expectedRemainder = stripGenerativeSampleSource(trackSource(track, next));
+    if (stripGenerativeSampleSource(source) !== expectedRemainder) {
+      generativeCodeError = 'Only BPM, transpose and the sample() XY formula can be edited here; score arrangement stays read-only.';
       return false;
     }
     generativeTrackSettings.set(track.id, next);
+    customSampleSources.set(track.id, sampleSource);
+    track.__gohoVisualSampleSource = sampleSource;
+    track.__gohoSampleTable = sampleTable;
     try { localStorage.setItem(`goho-generative-settings-${track.id}`, JSON.stringify(next)); } catch { /* Session changes still apply if storage is unavailable. */ }
     generativeCodeError = '';
+    // A hand-edited XY formula takes precedence over a selected equation preset.
+    const defaultSampleSource = typeof track.visual?.sample === 'function'
+      ? track.visual.sample.toString().replace(/^sample\s*\(/, 'function sample(')
+      : '';
+    const editedXYFormula = sampleSource !== defaultSampleSource;
+    if (track.xyAudio === false && editedXYFormula) {
+      generativeCodeError = 'This Original Stereo edition keeps its original stereo signal. Select its XY PCM edition to apply an X/Y formula.';
+      return false;
+    }
+    if (editedXYFormula && selectedEquationId) {
+      selectedEquationId = '';
+      activeEquationTable = null;
+      if (equationPresetSelect) equationPresetSelect.value = '';
+    }
     if (generativeTrackController && track.id === selectedGenerativeTrackId) {
-      generativeTrackController.setParameters(next);
+      generativeTrackController.setParameters({
+        ...next, xyEnabled: track.xyAudio !== false,
+        equationTable: track.xyAudio !== false && selectedEquationId ? activeEquationTable?.table || null : null,
+        sampleTable: editedXYFormula ? sampleTable : (track.xyAudio !== false && !selectedEquationId ? track.__gohoSampleTable || null : null),
+      });
     }
     return true;
   }
@@ -1598,9 +1660,11 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
       if (generativeCodeEditor) generativeCodeEditor.hidden = true;
       if (generativeCodeView) generativeCodeView.hidden = false;
       if (generativeCodeEdit) {
-        generativeCodeEdit.textContent = 'EDIT';
+        generativeCodeEdit.textContent = 'EDIT CODE';
         generativeCodeEdit.setAttribute('aria-pressed', 'false');
       }
+      if (generativeCodeApply) generativeCodeApply.hidden = true;
+      if (generativeCodeCancel) generativeCodeCancel.hidden = true;
       generativeCodeTrackId = track.id;
     }
     generativeCodeRenderedSource = source;
@@ -1618,12 +1682,12 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     generativeCodeEditor.readOnly = !generativeCodeEditMode;
     if (generativeCodeTrackLabel) generativeCodeTrackLabel.textContent = track.title.toUpperCase();
     const settings = settingsForTrack(track);
-    if (generativeCodeMeta) generativeCodeMeta.textContent = `${track.key} · ${track.genre} · ${settings.bpm} BPM · ${settings.transpose >= 0 ? '+' : ''}${settings.transpose} ST · ${track.visual?.name || 'XY ART'}`;
+    if (generativeCodeMeta) generativeCodeMeta.textContent = `${track.key} · ${track.genre} · ${settings.bpm} BPM · ${settings.transpose >= 0 ? '+' : ''}${settings.transpose} ST · ${track.edition || 'LIVE CODING'}`;
     if (!generativeCodeEditMode) generativeCodeError = '';
     void loadTrackSourceInfo(track);
     generativeCodeHint.textContent = generativeCodeError || (generativeCodeEditMode
-      ? 'EDIT MODE · AUTO-SCROLL PAUSED · APPLY TEMPO / TRANSPOSE'
-      : 'PLAYING CODE · EDIT PAUSES AUTO-SCROLL');
+      ? 'EDIT MODE · CHANGE BPM / TRANSPOSE / XY EQUATION, THEN APPLY'
+      : 'STEREO PCM → XY · LEFT → X / RIGHT → Y · EDIT PAUSES SCROLL');
     generativeCodeActiveLine = -1;
   }
 
@@ -1644,7 +1708,7 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     if (generativeCodeStop) generativeCodeStop.disabled = state === 'STOPPED';
     if (generativeCodeMeta && progress) {
       const settings = settingsForTrack(track);
-      generativeCodeMeta.textContent = `${track.key} · BAR ${progress.bar + 1}/${track.bars} · STEP ${Math.floor(progress.step) + 1}/16 · ${settings.bpm} BPM · ${settings.transpose >= 0 ? '+' : ''}${settings.transpose} ST · ${track.visual?.name || 'XY ART'}`;
+      generativeCodeMeta.textContent = `${track.key} · BAR ${progress.bar + 1}/${track.bars} · STEP ${Math.floor(progress.step) + 1}/16 · ${settings.bpm} BPM · ${settings.transpose >= 0 ? '+' : ''}${settings.transpose} ST · ${track.edition || 'LIVE CODING'}`;
     }
     if (generativeCodeEditMode || !generativeCodeLineSpans.length || !progress) return;
     const actions = codeActionLines(track);
@@ -1663,27 +1727,11 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     if (!generativeCodeEditMode) generativeCodeLineSpans[line]?.scrollIntoView({ block: 'center', behavior: 'smooth' });
   }
 
-  function publishGenerativeVisualState(track, progress = {}) {
-    const visual = track?.visual || {};
-    const active = backgroundSource === 'generative' && audioEnabled && !usbAudioPriority && progress.status !== 'stopped';
-    window.gohoGenerativeVisualState = {
-      active,
-      trackId: track?.id || '',
-      status: progress.status || 'stopped',
-      shape: visual,
-      bar: progress.bar || 0,
-      step: progress.step || 0,
-      bpm: track?.bpm || 0,
-      color: track?.color || '#77e7ff',
-    };
-    window.dispatchEvent(new CustomEvent('goho:generative-visual-state', { detail: window.gohoGenerativeVisualState }));
-  }
 
   function updateGenerativeTransportUi() {
     const track = selectedGenerativeTrack();
     const progress = generativeTrackController?.getState?.() || { status: 'stopped', bar: 0, step: 0 };
     updateGenerativeCodeProgress(track, progress);
-    publishGenerativeVisualState(track, progress);
   }
 
   soundVolumeSlider?.style.setProperty('--sound-level', `${soundLevel * 100}%`);
@@ -1692,10 +1740,27 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     generativeTracks.forEach((track) => {
       const option = document.createElement('option');
       option.value = track.id;
-      option.textContent = `${track.title} · ${track.genre} · ${track.bpm} BPM`;
+      option.textContent = `${track.edition === 'ORIGINAL STEREO' ? 'ORIGINAL · ' : 'XY PCM · '}${track.title} · ${track.genre} · ${track.bpm} BPM`;
       backgroundTrackSelect.append(option);
     });
     backgroundTrackSelect.value = selectedGenerativeTrackId;
+  }
+
+  if (equationPresetSelect) {
+    const none = document.createElement('option');
+    none.value = '';
+    none.textContent = 'TRACK XY FORMULA';
+    equationPresetSelect.append(none);
+    const families = new Map();
+    for (const equation of generativeEquations) {
+      let group = families.get(equation.family);
+      if (!group) { group = document.createElement('optgroup'); group.label = equation.family; families.set(equation.family, group); equationPresetSelect.append(group); }
+      const option = document.createElement('option');
+      option.value = equation.id;
+      option.textContent = equation.label;
+      group.append(option);
+    }
+    if (generativeEquations.some((equation) => equation.id === selectedEquationId)) equationPresetSelect.value = selectedEquationId;
   }
 
   function updateBackgroundSourceUi() {
@@ -1705,6 +1770,8 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     backgroundGiftButton?.setAttribute('aria-pressed', String(!generative));
     backgroundGenerativeButton?.setAttribute('aria-pressed', String(generative));
     if (backgroundTrackPicker) backgroundTrackPicker.hidden = !generative;
+    if (equationPicker) equationPicker.hidden = !generative || selectedGenerativeTrack()?.xyAudio === false;
+    if (equationDescription) equationDescription.hidden = !generative || !selectedEquationId || selectedGenerativeTrack()?.xyAudio === false;
     if (giftModuleSurface) giftModuleSurface.hidden = generative;
     if (generativeCodeSurface) generativeCodeSurface.hidden = !generative;
     if (giftParamReadout) giftParamReadout.hidden = generative;
@@ -2292,12 +2359,12 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
       || !audioContext || !generativeSourceGain || generativeTrackController) return;
     const sourceTrack = selectedGenerativeTrack();
     if (!sourceTrack) return;
-    const track = { ...sourceTrack, ...settingsForTrack(sourceTrack) };
+    const custom = customSampleSources.has(sourceTrack.id);
+    const track = { ...sourceTrack, ...settingsForTrack(sourceTrack), xyEnabled: sourceTrack.xyAudio !== false, equationTable: sourceTrack.xyAudio !== false ? activeEquationTable?.table || null : null, sampleTable: custom && !selectedEquationId ? sourceTrack.__gohoSampleTable || null : null };
     generativeTrackController = startGenerativeTrack(audioContext, generativeSourceGain, track, {
       onProgress: (progress) => {
         updateGenerativeCodeProgress(track, progress);
-        publishGenerativeVisualState(track, progress);
-      },
+          },
     });
     updateGenerativeTransportUi();
   }
@@ -2315,7 +2382,6 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     if (source === 'gift' && generativeTrackController) {
       generativeTrackController.stop();
       generativeTrackController = undefined;
-      publishGenerativeVisualState(selectedGenerativeTrack(), { status: 'stopped' });
     }
     if (audioContext) applyBackgroundSourceGains();
     if (source === 'generative' && audioEnabled && !usbAudioPriority) ensureAmbientScopeSource();
@@ -2333,38 +2399,96 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
       generativeTrackController.stop();
       generativeTrackController = undefined;
     }
-    if (backgroundSource === 'generative' && audioEnabled && !usbAudioPriority) ensureAmbientScopeSource();
+    applySelectedCurve();
     updateBackgroundSourceUi();
+    if (backgroundSource === 'generative' && audioEnabled && !usbAudioPriority) ensureAmbientScopeSource();
   });
+
+  function applySelectedCurve() {
+    const track = selectedGenerativeTrack();
+    if (!track) return;
+    const settings = settingsForTrack(track);
+    const selected = generativeEquations.find((equation) => equation.id === selectedEquationId);
+    try {
+      activeEquationTable = selected ? { id: selected.id, table: buildEquationTable(selected.id, 2048), source: selected.source } : null;
+      if (equationPicker) equationPicker.hidden = backgroundSource !== 'generative' || track.xyAudio === false;
+      if (equationDescription) {
+        equationDescription.textContent = selected ? `${selected.label} · ${selected.source}` : '';
+        equationDescription.hidden = !selected || track.xyAudio === false;
+      }
+      if (generativeTrackController) generativeTrackController.setParameters({
+        bpm: settings.bpm, transpose: settings.transpose, xyEnabled: track.xyAudio !== false,
+        equationTable: track.xyAudio !== false ? activeEquationTable?.table || null : null,
+        sampleTable: track.xyAudio !== false && !selectedEquationId ? track.__gohoSampleTable || null : null,
+      });
+      if (generativeCodeMeta) generativeCodeMeta.textContent = `${track.title} · ${selected?.label || track.edition} · ${settings.bpm} BPM`;
+      try { localStorage.setItem('goho-live-equation', selectedEquationId); } catch { /* Selection remains available for this session. */ }
+    } catch (error) {
+      activeEquationTable = null;
+      if (equationDescription) { equationDescription.textContent = `EQUATION ERROR · ${error?.message || error}`; equationDescription.hidden = false; }
+    }
+  }
+
+  equationPresetSelect?.addEventListener('change', () => {
+    selectedEquationId = equationPresetSelect.value;
+    applySelectedCurve();
+    renderGenerativeCode();
+  });
+  applySelectedCurve();
 
   generativeCodeEdit?.addEventListener('click', () => {
     const track = selectedGenerativeTrack();
     if (!track) return;
-    if (!generativeCodeEditMode) {
-      generativeCodeEditMode = true;
-      generativeCodeEditTrackId = track.id;
-      generativeCodeEditor.value = trackSource(track);
-      generativeCodeEditor.readOnly = false;
-      generativeCodeView.hidden = true;
-      generativeCodeEditor.hidden = false;
-      generativeCodeEdit.textContent = 'APPLY';
-      generativeCodeEdit.setAttribute('aria-pressed', 'true');
-      generativeCodeHint.textContent = 'EDIT MODE · AUTO-SCROLL PAUSED · CHANGE BPM / TRANSPOSE';
-      return;
-    }
+    generativeCodeEditMode = true;
+    generativeCodeEditTrackId = track.id;
+    generativeCodeEditor.value = trackSource(track);
+    generativeCodeEditor.readOnly = false;
+    generativeCodeView.hidden = true;
+    generativeCodeEditor.hidden = false;
+    generativeCodeEdit.hidden = true;
+    generativeCodeApply.hidden = false;
+    generativeCodeCancel.hidden = false;
+    generativeCodeHint.textContent = 'EDIT MODE · BPM / TRANSPOSE / XY sample() · PRESS APPLY OR ⌘/CTRL+ENTER';
+  });
+
+  generativeCodeApply?.addEventListener('click', () => {
+    const track = selectedGenerativeTrack();
+    if (!track) return;
     if (generativeCodeEditTrackId !== track.id || !saveTrackSource(track, generativeCodeEditor.value)) {
-      generativeCodeHint.textContent = `EDIT NOT APPLIED · ${generativeCodeError || 'Select the same track before applying.'}`;
+      generativeCodeHint.textContent = `NOT APPLIED · ${generativeCodeError || 'Select the same track before applying.'}`;
       return;
     }
     generativeCodeEditMode = false;
     generativeCodeView.hidden = false;
     generativeCodeEditor.hidden = true;
     generativeCodeEditor.readOnly = true;
-    generativeCodeEdit.textContent = 'EDIT';
-    generativeCodeEdit.setAttribute('aria-pressed', 'false');
+    generativeCodeEdit.hidden = false;
+    generativeCodeApply.hidden = true;
+    generativeCodeCancel.hidden = true;
     renderGenerativeCode(track);
-    if (generativeCodeHint) generativeCodeHint.textContent = 'LIVE CHANGE APPLIED · TEMPO / PITCH UPDATED';
+    generativeCodeHint.textContent = track.xyAudio === false
+      ? 'APPLIED · ORIGINAL STEREO BPM / TRANSPOSE UPDATED'
+      : 'APPLIED · LIVE PCM AND XY OSCILLOSCOPE UPDATED';
     updateGenerativeTransportUi();
+  });
+
+  generativeCodeCancel?.addEventListener('click', () => {
+    generativeCodeEditMode = false;
+    generativeCodeView.hidden = false;
+    generativeCodeEditor.hidden = true;
+    generativeCodeEditor.readOnly = true;
+    generativeCodeEdit.hidden = false;
+    generativeCodeApply.hidden = true;
+    generativeCodeCancel.hidden = true;
+    generativeCodeError = '';
+    renderGenerativeCode();
+  });
+
+  generativeCodeEditor?.addEventListener('keydown', (event) => {
+    if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
+      event.preventDefault();
+      generativeCodeApply?.click();
+    }
   });
 
   generativeCodeStop?.addEventListener('click', () => {
@@ -2445,7 +2569,6 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
         generativeTrackController.stop();
         generativeTrackController = undefined;
       }
-      publishGenerativeVisualState(selectedGenerativeTrack(), { status: 'stopped' });
       applyAmbientOutputGain(.008);
       if (usbAudioPriority || !window.gohoAmbientScopeRequested) audioContext?.suspend();
     }
