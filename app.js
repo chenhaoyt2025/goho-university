@@ -442,6 +442,7 @@ const audioScopeXytControls = {
   spatial: document.querySelector('#audioScopeSpatial'),
 };
 const AUDIO_SCOPE_WINDOW_KEY = 'goho.audioScopeWindow.v1';
+const AUDIO_SCOPE_STARTUP_LAYOUT_KEY = 'goho.audioScopeStartupLayout.v2';
 let audioMuted = false;
 let audioRoutingToken = 0;
 let bleMidiDevice;
@@ -3329,13 +3330,69 @@ function saveAudioScopeWindow() {
   } catch { /* window remains usable without persistence */ }
 }
 
-function openAudioScopeWindow() {
+function startupAudioScopeGeometry() {
+  const viewportWidth = Math.max(1, window.innerWidth);
+  const viewportHeight = Math.max(1, window.innerHeight);
+  const livePanel = document.querySelector('#liveCodingPatcher');
+  const liveRect = livePanel && !livePanel.hidden ? livePanel.getBoundingClientRect() : null;
+  if (liveRect && viewportWidth - liveRect.right - 16 >= 260) {
+    const left = liveRect.right + 8;
+    const width = Math.min(520, viewportWidth - left - 8);
+    return {
+      left,
+      top: Math.max(8, liveRect.top),
+      width,
+      height: Math.max(205, Math.min(360, viewportHeight - 72)),
+    };
+  }
+
+  let top = liveRect ? liveRect.bottom + 8 : 8;
+  let bottomInset = 64;
+  if (viewportHeight - top - bottomInset < 205) bottomInset = 8;
+  const availableHeight = viewportHeight - top - bottomInset;
+  const height = Math.max(205, Math.min(360, availableHeight));
+  if (top + height > viewportHeight - bottomInset) top = Math.max(8, viewportHeight - height - bottomInset);
+  return { left: 8, top, width: Math.max(1, viewportWidth - 16), height };
+}
+
+function applyStartupAudioScopeLayout() {
+  let normalized = false;
+  let saved = null;
+  try {
+    normalized = localStorage.getItem(AUDIO_SCOPE_STARTUP_LAYOUT_KEY) === '1';
+    saved = JSON.parse(localStorage.getItem(AUDIO_SCOPE_WINDOW_KEY) || 'null');
+  } catch { /* Use the responsive default when storage is unavailable. */ }
+
+  const livePanel = document.querySelector('#liveCodingPatcher');
+  const live = livePanel && !livePanel.hidden ? livePanel.getBoundingClientRect() : null;
+  const savedRect = saved && [saved.left, saved.top, saved.width, saved.height].every(Number.isFinite)
+    ? { left: saved.left, top: saved.top, right: saved.left + saved.width, bottom: saved.top + saved.height, width: saved.width, height: saved.height }
+    : null;
+  const overlapsLive = savedRect && live
+    && savedRect.left < live.right && savedRect.right > live.left
+    && savedRect.top < live.bottom && savedRect.bottom > live.top;
+  const savedIsUsable = savedRect
+    && savedRect.width >= Math.min(260, window.innerWidth - 16)
+    && savedRect.height >= Math.min(205, window.innerHeight - 16)
+    && !overlapsLive;
+  if (normalized && savedIsUsable) return;
+
+  const layout = startupAudioScopeGeometry();
+  applyAudioScopeWindowGeometry(layout.left, layout.top, layout.width, layout.height);
+}
+
+function openAudioScopeWindow({ startup = false } = {}) {
+  if (startup) applyStartupAudioScopeLayout();
   audioScopeWindow.hidden = false;
   window.gohoAmbientScopeRequested = true;
   window.dispatchEvent(new Event('goho:ambient-scope-request'));
   audioScopeLaunch.setAttribute('aria-expanded', 'true');
   requestAnimationFrame(() => {
     clampAudioScopeWindow();
+    if (startup) {
+      saveAudioScopeWindow();
+      try { localStorage.setItem(AUDIO_SCOPE_STARTUP_LAYOUT_KEY, '1'); } catch { /* Current placement remains active. */ }
+    }
     startAudioScopeVisualization();
   });
 }
@@ -5685,7 +5742,7 @@ if ('serial' in navigator) {
 }
 
 
-import('./space-scene.js?v=0.17.19').then(({ initSpaceScene }) => {
+import('./space-scene.js?v=0.17.20').then(({ initSpaceScene }) => {
   initSpaceScene({ worldTabs, activateTab });
 }).catch((error) => {
   console.error('3D scene failed to start:', error);
@@ -5698,3 +5755,7 @@ updateStatusBar();
 void scanConnectedMediaDeviceChanges(false, true);
 void watchPreviouslyGrantedMidiAccess();
 void scanPreviouslyConnectedDeviceNotices();
+requestAnimationFrame(() => {
+  showAudioScopeMode('trace');
+  openAudioScopeWindow({ startup: true });
+});

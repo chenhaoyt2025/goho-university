@@ -171,12 +171,34 @@ function defaultSourceLayout() {
   return { left: 14, top: window.innerHeight - height - 52, width: width, height: height };
 }
 
-function mobileLiveCodingLayout() {
-  const height = Math.max(170, window.innerHeight - 74);
-  return { left: 8, top: 8, width: Math.max(1, window.innerWidth - 16), height: height };
+function startupLiveCodingLayout() {
+  const viewportWidth = Math.max(1, window.innerWidth);
+  const viewportHeight = Math.max(1, window.innerHeight);
+  const availableWidth = Math.max(1, viewportWidth - 16);
+  const columnGap = 8;
+  const minimumColumnWidth = 240;
+  const scopeWidth = Math.min(520, (availableWidth - columnGap) * .45);
+  const liveWidth = Math.min(620, availableWidth - columnGap - scopeWidth);
+  if (scopeWidth >= minimumColumnWidth && liveWidth >= minimumColumnWidth) {
+    const pairWidth = liveWidth + columnGap + scopeWidth;
+    return {
+      left: Math.max(8, (viewportWidth - pairWidth) / 2),
+      top: 8,
+      width: liveWidth,
+      height: Math.max(170, Math.min(640, viewportHeight - 72)),
+    };
+  }
+
+  const availableHeight = Math.max(340, viewportHeight - 100);
+  return {
+    left: 8,
+    top: 8,
+    width: availableWidth,
+    height: Math.max(170, Math.min(viewportHeight - 80, availableHeight * .54)),
+  };
 }
 
-function setOpen(entry, open, { mobileStartup = false } = {}) {
+function setOpen(entry, open, { startupLayout = false } = {}) {
   if (open && entry.key !== "sources") {
     if (window.innerWidth < 1180) {
       for (const sibling of panelDefinitions.filter((item) => ["gift", "live"].includes(item.key) && item !== entry)) {
@@ -187,8 +209,13 @@ function setOpen(entry, open, { mobileStartup = false } = {}) {
       prepareBackgroundLayout();
     }
   }
-  if (open && mobileStartup && entry.key === "live") {
-    applyGeometry(entry.panel, mobileLiveCodingLayout());
+  if (open && startupLayout && entry.key === "live") {
+    const layout = startupLiveCodingLayout();
+    const saved = savedLayouts.get("live");
+    let normalized = false;
+    try { normalized = localStorage.getItem("goho-floating-live-startup-v2") === "1"; } catch { /* Use a fresh responsive layout. */ }
+    const savedIsCollapsed = !saved || saved.width < Math.min(300, layout.width * .72) || saved.height < Math.min(240, layout.height * .66);
+    applyGeometry(entry.panel, !normalized || savedIsCollapsed ? layout : saved);
   } else if (open && !savedLayouts.has(entry.key)) {
     const layout = entry.key === "sources"
       ? defaultSourceLayout()
@@ -203,7 +230,10 @@ function setOpen(entry, open, { mobileStartup = false } = {}) {
   }
   entry.panel.hidden = !open;
   entry.toggle.setAttribute("aria-expanded", String(open));
-  if (open && mobileStartup && entry.key === "live") saveLayout(entry);
+  if (open && startupLayout && entry.key === "live") {
+    saveLayout(entry);
+    try { localStorage.setItem("goho-floating-live-startup-v2", "1"); } catch { /* Current geometry remains active. */ }
+  }
   if (open) {
     frontLayer += 1;
     entry.panel.style.zIndex = String(frontLayer);
@@ -279,14 +309,8 @@ for (const entry of panelDefinitions) {
 }
 
 const livePanel = panelDefinitions.find((entry) => entry.key === "live");
-const mobilePanelViewport = window.matchMedia("(max-width: 700px), (pointer: coarse) and (max-width: 1024px)").matches;
-if (livePanel && mobilePanelViewport) {
-  const saved = savedLayouts.get("live");
-  const availableHeight = Math.max(170, window.innerHeight - 74);
-  const needsMobileExpansion = !saved
-    || saved.width < window.innerWidth * 0.82
-    || saved.height < availableHeight * 0.66;
-  setOpen(livePanel, true, { mobileStartup: needsMobileExpansion });
+if (livePanel) {
+  setOpen(livePanel, true, { startupLayout: true });
   window.dispatchEvent(new CustomEvent("goho:background-source-select", {
     detail: { source: "generative" },
   }));

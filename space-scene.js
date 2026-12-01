@@ -18,7 +18,6 @@ const focusTabByKey = Object.freeze({
 });
 
 export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByKey } = {}) {
-  const mobileLiveCodingStartup = window.matchMedia?.('(max-width: 700px), (pointer: coarse) and (max-width: 1024px)').matches ?? window.innerWidth <= 700;
   const canvas = document.querySelector('#spaceCanvas');
   if (!canvas) return;
 
@@ -1441,14 +1440,9 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
   let ambientScopeSource;
   let ambientScopeMonitorConnected = false;
   let audioEnabled = false;
-  let mobileAudioResumeGestureAt = 0;
-  const savedGenerativeTrackId = (() => {
-    try { return localStorage.getItem('goho-background-audio-track'); } catch { return null; }
-  })();
-  let backgroundSource = mobileLiveCodingStartup ? 'generative' : 'gift';
-  let selectedGenerativeTrackId = generativeTracks.some((track) => track.id === savedGenerativeTrackId)
-    ? savedGenerativeTrackId
-    : generativeTracks[0]?.id || '';
+  let audioResumeGestureAt = Number.NEGATIVE_INFINITY;
+  let backgroundSource = 'generative';
+  let selectedGenerativeTrackId = generativeTracks[0]?.id || '';
   let selectedEquationId = (() => { try { return localStorage.getItem('goho-live-equation') || ''; } catch { return ''; } })();
   if (selectedEquationId && !generativeEquations.some((equation) => equation.id === selectedEquationId)) selectedEquationId = '';
   let activeEquationTable = null;
@@ -1500,7 +1494,7 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
   const appliedGenerativeScores = new Map();
   let scoreCompileToken = 0;
   let generativeCodeEditTrackId = '';
-  if (mobileLiveCodingStartup && soundVolumeSlider) {
+  if (soundVolumeSlider) {
     soundVolumeSlider.value = '30';
     if (soundVolumeValue) soundVolumeValue.textContent = '30';
   }
@@ -2239,43 +2233,47 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     return audioEnabled && !usbAudioPriority ? .96 * ambientGainBoost * soundLevel : 0;
   }
 
-  function updateMobileAudioStartHint() {
-    if (!mobileLiveCodingStartup || !generativeCodeHint || !audioEnabled || usbAudioPriority) return;
+  function updateAudioStartHint() {
+    if (!generativeCodeHint || !audioEnabled || usbAudioPriority) return;
     if (audioContext?.state === 'running') {
-      if (generativeCodeHint.dataset.mobileAudioStartHint === 'true') {
+      if (generativeCodeHint.dataset.audioStartHint === 'true') {
         generativeCodeHint.textContent = 'STEREO PCM → XY · LEFT → X / RIGHT → Y · EDIT PAUSES SCROLL';
-        delete generativeCodeHint.dataset.mobileAudioStartHint;
+        delete generativeCodeHint.dataset.audioStartHint;
       }
       return;
     }
-    generativeCodeHint.dataset.mobileAudioStartHint = 'true';
+    generativeCodeHint.dataset.audioStartHint = 'true';
     generativeCodeHint.textContent = 'AUDIO READY · IF SILENT, TAP ANYWHERE ONCE';
   }
 
   function resumeAmbientAudio() {
-    if (!audioContext || audioContext.state === 'running') return Promise.resolve(audioContext?.state === 'running');
+    if (!audioContext) return Promise.resolve(false);
+    if (audioContext.state === 'running') {
+      if (audioEnabled && !usbAudioPriority) ensureGenerativePlayback();
+      return Promise.resolve(true);
+    }
     let resume;
     try { resume = audioContext.resume(); }
     catch {
-      updateMobileAudioStartHint();
+      updateAudioStartHint();
       return Promise.resolve(false);
     }
     return Promise.resolve(resume).then(() => {
-      updateMobileAudioStartHint();
+      updateAudioStartHint();
       if (audioContext?.state === 'running') {
         applyAmbientOutputGain(.04);
         ensureGenerativePlayback();
       }
       return audioContext?.state === 'running';
     }).catch(() => {
-      updateMobileAudioStartHint();
+      updateAudioStartHint();
       return false;
     });
   }
 
-  function resumeMobileAudioFromGesture() {
-    if (!mobileLiveCodingStartup || !audioEnabled || usbAudioPriority || !audioContext || audioContext.state === 'running') return;
-    mobileAudioResumeGestureAt = performance.now();
+  function resumeAudioFromGesture() {
+    if (!audioEnabled || usbAudioPriority || !audioContext || audioContext.state === 'running') return;
+    audioResumeGestureAt = performance.now();
     void resumeAmbientAudio();
   }
 
@@ -2402,7 +2400,10 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
       ambientAudioGraph = { modeCutoff, padFilter, padGain, dryGain, wetGain, panner, voices, lfo, lfoGain, swell, swellGain, tension, tensionGain, delays, feedbackGains };
       ambientNodes.push(lfo, lfoGain, swell, swellGain, tension, tensionGain, padFilter, padGain, dryGain, wetGain, panner, compressor);
       applyAmbientPatchParameters(.01);
-      audioContext.addEventListener('statechange', updateMobileAudioStartHint);
+      audioContext.addEventListener('statechange', () => {
+        updateAudioStartHint();
+        if (audioContext?.state === 'running' && audioEnabled && !usbAudioPriority) ensureGenerativePlayback();
+      });
       window.dispatchEvent(new CustomEvent('goho:ambient-scope-source', { detail: ambientScopeSource }));
     }
     void resumeAmbientAudio();
@@ -2473,7 +2474,6 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     selectedGenerativeTrackId = generativeTracks.some((track) => track.id === backgroundTrackSelect.value)
       ? backgroundTrackSelect.value
       : generativeTracks[0]?.id || '';
-    try { localStorage.setItem('goho-background-audio-track', selectedGenerativeTrackId); } catch { /* Settings remain session-local when storage is unavailable. */ }
     if (generativeTrackController) {
       generativeTrackController.stop();
       generativeTrackController = undefined;
@@ -2522,6 +2522,7 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     generativeCodeEditTrackId = track.id;
     generativeCodeActiveLine = generativeCodeLineSpans.findIndex((span) => span.classList.contains('is-active'));
     generativeCodeEditor.value = trackSource(track);
+    generativeCodeEditor.scrollTop = 0;
     generativeCodeEditor.readOnly = false;
     generativeCodeView.hidden = true;
     generativeLineEditor.hidden = false;
@@ -2590,7 +2591,7 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
   });
 
   generativeCodePlay?.addEventListener('click', () => {
-    if (mobileLiveCodingStartup && performance.now() - mobileAudioResumeGestureAt < 800) {
+    if (performance.now() - audioResumeGestureAt < 800) {
       updateGenerativeTransportUi();
       return;
     }
@@ -2676,8 +2677,8 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     updateBackgroundSourceUi();
   }
   soundButton?.addEventListener('click', () => setSoundEnabled(!audioEnabled));
-  document.addEventListener('pointerdown', resumeMobileAudioFromGesture, { capture: true, passive: true });
-  document.addEventListener('keydown', resumeMobileAudioFromGesture, true);
+  document.addEventListener('pointerdown', resumeAudioFromGesture, { capture: true, passive: true });
+  document.addEventListener('keydown', resumeAudioFromGesture, true);
   soundVolumeSlider?.addEventListener('input', () => {
     soundLevel = Number(soundVolumeSlider.value) / 100;
     if (soundVolumeValue) soundVolumeValue.textContent = soundVolumeSlider.value;
@@ -2685,10 +2686,8 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     applyAmbientOutputGain(.12);
   });
 
-  if (mobileLiveCodingStartup) {
-    setSoundEnabled(true);
-    updateMobileAudioStartHint();
-  }
+  setSoundEnabled(true);
+  updateAudioStartHint();
 
   function resize() {
     const width = Math.max(1, window.innerWidth);
