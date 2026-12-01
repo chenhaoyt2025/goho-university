@@ -641,11 +641,15 @@ function connectedPeripheralStatusLines() {
   const audioIsRunning = Boolean(audioStream && audioContext && audioContext.state !== 'closed');
   if (audioIsRunning && label && /(goho|usb)/i.test(label)) {
     const channel = monoChannel !== null
-      ? `MONO CH${monoChannel + 1}→L/R`
+      ? 'CH' + (monoChannel + 1)
       : stereoChannel !== null
-        ? `STEREO CH${stereoChannel + 1}-${stereoChannel + 2}→L/R`
+        ? 'CH' + (stereoChannel + 1) + '–' + (stereoChannel + 2)
         : '';
-    if (channel) lines.push(`USB AUDIO · ${label} · ${channel}`);
+    const normalizedLabel = label.replace(/\s+/g, ' ');
+    const shortLabel = normalizedLabel.length > 18
+      ? normalizedLabel.slice(0, 17).trimEnd() + '…'
+      : normalizedLabel;
+    if (channel) lines.push('AUDIO · ' + shortLabel + ' · ' + channel);
   }
   if (bleMidiCharacteristic) lines.push(`BLE MIDI · ${bleMidiDevice?.name || 'CONNECTED'}`);
   return lines;
@@ -5681,7 +5685,7 @@ if ('serial' in navigator) {
 }
 
 
-import('./space-scene.js?v=0.17.16').then(({ initSpaceScene }) => {
+import('./space-scene.js?v=0.17.18').then(({ initSpaceScene }) => {
   initSpaceScene({ worldTabs, activateTab });
 }).catch((error) => {
   console.error('3D scene failed to start:', error);

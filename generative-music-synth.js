@@ -8,7 +8,7 @@ function ensureCurveProcessor(context) {
     return Promise.reject(new Error('This browser does not support the stereo AudioWorklet required for curve-encoded music.'));
   }
   if (!processorLoads.has(context)) {
-    const moduleUrl = new URL('./generative-music-xy-processor.js?v=0.1.3', import.meta.url);
+    const moduleUrl = new URL('./generative-music-xy-processor.js?v=0.1.4', import.meta.url);
     processorLoads.set(context, context.audioWorklet.addModule(moduleUrl.href));
   }
   return processorLoads.get(context);
@@ -47,9 +47,9 @@ function makePlayer(context, output, track, onCue, startPositionSeconds = 0) {
       trackId: track.id,
       bpm: track.bpm,
       transpose: track.transpose || 0,
-      level: track.level || 1,
+      level: track.level ?? 1,
       startPositionSeconds: Math.max(0, startPositionSeconds),
-      xyEnabled: track.xyEnabled !== false && track.xyAudio !== false,
+      xyEnabled: track.xyEnabled ?? (track.xyAudio !== false),
       sampleTable: track.sampleTable?.table || null,
       sampleTablePhaseCount: track.sampleTable?.phaseCount || 0,
       sampleTableMotionCount: track.sampleTable?.motionCount || 1,
@@ -60,16 +60,16 @@ function makePlayer(context, output, track, onCue, startPositionSeconds = 0) {
   music.connect(limiter).connect(curveProcessor).connect(output);
 
   const room = context.createConvolver();
-  const impulse = context.createBuffer(2, context.sampleRate * track.room, context.sampleRate);
+  const impulse = context.createBuffer(2, Math.max(1, Math.round(context.sampleRate * track.room)), context.sampleRate);
   for (let channel = 0; channel < 2; channel++) {
     const data = impulse.getChannelData(channel);
     const random = randomFor(track.seed + channel * 7919);
     for (let i = 0; i < data.length; i++) data[i] = (random() * 2 - 1) * (1 - i / data.length) ** 3;
   }
   room.buffer = impulse;
-  room.connect(context.createGain()).connect(music);
+  if (track.room > 0) room.connect(music);
 
-  const delay = context.createDelay(2);
+  const delay = context.createDelay(Math.max(2, stepTime(track) * track.echo));
   delay.delayTime.value = stepTime(track) * track.echo;
   const echo = context.createGain();
   echo.gain.value = 0.28;
@@ -137,12 +137,24 @@ function makePlayer(context, output, track, onCue, startPositionSeconds = 0) {
       panner.pan.value = settings.pan;
       amp.connect(panner).connect(music);
     } else amp.connect(music);
-    if (settings.echo) amp.connect(context.createGain()).connect(delay);
+    if (settings.echo && track.echo > 0) {
+      const send = context.createGain();
+      send.gain.value = settings.echo;
+      amp.connect(send).connect(delay);
+    }
     else if (['glass', 'keys', 'haze', 'velvet'].includes(voice)) amp.connect(context.createGain()).connect(room);
 
     const oscillator = context.createOscillator();
     oscillator.type = settingsForVoice[0];
     oscillator.frequency.value = midiHz(note);
+    if (settings.fm) {
+      const modulator = context.createOscillator();
+      const depth = context.createGain();
+      modulator.frequency.value = midiHz(note) * settings.fm;
+      depth.gain.value = midiHz(note) * 0.25;
+      modulator.connect(depth).connect(oscillator.frequency);
+      startStop(modulator, when, stop);
+    }
     if (voice === 'haze' || voice === 'reese' || voice === 'stack' || voice === 'anthem') {
       oscillator.detune.value = -9;
       const doubled = context.createOscillator();
@@ -210,8 +222,9 @@ function makePlayer(context, output, track, onCue, startPositionSeconds = 0) {
         const match = new Error().stack?.match(/generative-music-tracks\.js(?:\?[^:\n)]*)?:(\d+):\d+/);
         return match ? Number(match[1]) : null;
       };
+      let scoreLine;
       const cue = (kind, step, note) => onCue?.({
-        kind, step, note, when: at(step), contextTime: context.currentTime, sourceLine: sourceLine(),
+        kind, step, note, when: at(step), contextTime: context.currentTime, sourceLine: scoreLine ?? sourceLine(),
       });
       const draw = {
         random,
@@ -238,7 +251,12 @@ function makePlayer(context, output, track, onCue, startPositionSeconds = 0) {
           })); }
         },
       };
-      track.arrange(draw, bar);
+      if (track.events) {
+        for (const event of track.events[bar]) {
+          scoreLine = event.line;
+          draw[event.kind](...event.args);
+        }
+      } else track.arrange(draw, bar);
     },
     stop() {
       if (closed) return;
@@ -294,6 +312,7 @@ export function startTrack(context, output, track, { onProgress, onCue } = {}) {
       bpm: track.bpm,
       contextTime: now,
       codeLine: activeCodeLine,
+      scoreLine: Boolean(track.events),
     });
   };
 
@@ -305,36 +324,43 @@ export function startTrack(context, output, track, { onProgress, onCue } = {}) {
     pendingCodeCues.length = 0;
   };
 
-  const setParameters = ({ bpm, transpose, xyEnabled, equationTable, sampleTable } = {}) => {
-    const wasPlaying = status === 'playing';
-    const oldStep = stepTime(track);
-    const stepPosition = position() / oldStep;
-    if (wasPlaying) offset = position();
-    clearPlayer();
-    if (Number.isFinite(Number(bpm))) track.bpm = Math.max(40, Math.min(220, Number(bpm)));
-    if (Number.isFinite(Number(transpose))) track.transpose = Math.max(-24, Math.min(24, Math.round(Number(transpose))));
-    if (typeof xyEnabled === 'boolean') track.xyEnabled = xyEnabled;
-    if (equationTable instanceof Float32Array || equationTable === null) track.equationTable = equationTable;
-    if (sampleTable && typeof sampleTable === 'object' || sampleTable === null) track.sampleTable = sampleTable;
-    duration = barTime(track);
-    loopDuration = duration * track.bars;
-    offset = Math.min(loopDuration - 0.001, Math.max(0, stepPosition * stepTime(track)));
-    if (wasPlaying) {
-      origin = context.currentTime + 0.04 - offset;
-      nextBar = Math.max(0, Math.floor(offset / duration));
-      void ensureCurveProcessor(context).then(() => {
-        if (disposed || status !== 'playing' || player) return;
-        player = makePlayer(context, output, track, collectCue, offset);
-        schedule();
-      }).catch((error) => {
-        status = 'paused';
-        if (timer) clearInterval(timer);
-        timer = undefined;
-        console.error('GOHO generated stereo curve audio could not restart:', error);
-      });
-      timer = setInterval(schedule, 40);
+  const setParameters = (changes) => {
+    const next = { ...track, ...changes };
+    const nextDuration = barTime(next);
+    const nextLoop = nextDuration * next.bars;
+    const stepPosition = position() / stepTime(track);
+    const nextOffset = (stepPosition * stepTime(next)) % nextLoop;
+    const firstBar = Math.floor(nextOffset / nextDuration);
+    let nextPlayer;
+    const initialCues = [];
+    let committed = false;
+    let nextOrigin = context.currentTime - nextOffset;
+    if (player) {
+      try {
+        nextPlayer = makePlayer(context, output, next, cue => {
+          if (committed) collectCue(cue);
+          else initialCues.push(cue);
+        }, nextOffset);
+        nextOrigin = context.currentTime + 0.015 - nextOffset;
+        nextPlayer.schedule(firstBar, nextOrigin + firstBar * nextDuration, context.currentTime);
+      } catch (error) {
+        nextPlayer?.stop();
+        throw error;
+      }
     }
-    notify();
+    player?.stop();
+    player = nextPlayer;
+    Object.assign(track, next);
+    duration = nextDuration;
+    loopDuration = nextLoop;
+    offset = nextOffset;
+    origin = nextOrigin;
+    nextBar = firstBar + (nextPlayer ? 1 : 0);
+    activeCodeLine = null;
+    pendingCodeCues.length = 0;
+    committed = true;
+    initialCues.sort((a, b) => a.when - b.when).forEach(collectCue);
+    schedule();
   };
 
   const schedule = () => {
@@ -423,6 +449,7 @@ export function startTrack(context, output, track, { onProgress, onCue } = {}) {
         step: Math.max(0, Math.min(15.999, withinBar / stepTime(track))),
         bpm: track.bpm,
         codeLine: activeCodeLine,
+      scoreLine: Boolean(track.events),
       };
     },
     dispose() {

@@ -7,7 +7,8 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { playlistTracks as generativeTracks, getTrackSourceInfo } from './generative-music-tracks.js?v=0.1.7';
 import { equations as generativeEquations, buildEquationTable } from './generative-equations.js?v=0.1.1';
 import { buildTrackSampleTable, compileGenerativeSampleSource, extractGenerativeSampleSource, stripGenerativeSampleSource } from './generative-music-code.js?v=0.1.1';
-import { startTrack as startGenerativeTrack } from './generative-music-synth.js?v=0.1.7';
+import { startTrack as startGenerativeTrack } from './generative-music-synth.js?v=0.1.8';
+import { compileScore } from './generative-score-compiler.js?v=0.1.0';
 
 const TAU = Math.PI * 2;
 const focusTabByKey = Object.freeze({
@@ -1455,9 +1456,8 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
   const soundButton = document.querySelector('#sceneSoundToggle');
   const soundVolumeSlider = document.querySelector('#sceneSoundVolume');
   const soundVolumeValue = document.querySelector('#sceneSoundVolumeValue');
-  const giftPatchToggle = document.querySelector('#giftPatchToggle');
-  const giftPatcher = document.querySelector('#giftPatcher');
-  const giftCloseButton = document.querySelector('#giftCloseButton');
+  const giftPanelToggle = document.querySelector('#giftPanelToggle');
+  const liveCodingPanelToggle = document.querySelector('#liveCodingPanelToggle');
   const giftClearCables = document.querySelector('#giftClearCables');
   const backgroundGiftButton = document.querySelector('#backgroundGiftButton');
   const backgroundGenerativeButton = document.querySelector('#backgroundGenerativeButton');
@@ -1475,6 +1475,9 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
   const generativeCodeSurface = document.querySelector('#generativeCodeSurface');
   const generativeCodeView = document.querySelector('#generativeCodeView');
   const generativeCodeEditor = document.querySelector('#generativeCodeEditor');
+  const generativeLineEditor = document.querySelector('#generativeLineEditor');
+  const generativeLineNumbers = document.querySelector('#generativeLineNumbers');
+  const generativeLineMarker = document.querySelector('#generativeLineMarker');
   const generativeCodeEdit = document.querySelector('#generativeCodeEdit');
   const generativeCodeApply = document.querySelector('#generativeCodeApply');
   const generativeCodeCancel = document.querySelector('#generativeCodeCancel');
@@ -1490,7 +1493,10 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
   let generativeCodeError = '';
   let generativeCodeTrackId = '';
   let generativeCodeRenderedSource = '';
+  const appliedScoreSources = new Map();
   const generativeTrackSettings = new Map();
+  const appliedGenerativeScores = new Map();
+  let scoreCompileToken = 0;
   let generativeCodeEditTrackId = '';
   let soundLevel = Number(soundVolumeSlider?.value ?? 50) / 100;
   const ambientGainBoost = 8;
@@ -1529,7 +1535,8 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     if (generativeTrackSettings.has(track.id)) return generativeTrackSettings.get(track.id);
     try {
       const saved = JSON.parse(localStorage.getItem(`goho-generative-settings-${track.id}`) || 'null');
-      if (saved && Number.isInteger(saved.bpm) && saved.bpm >= 40 && saved.bpm <= 220
+      if (typeof saved?.scoreSource === 'string') appliedScoreSources.set(track.id, saved.scoreSource);
+      if (saved && Number.isFinite(saved.bpm) && saved.bpm >= 40 && saved.bpm <= 220
         && Number.isInteger(saved.transpose) && saved.transpose >= -24 && saved.transpose <= 24) {
         if (typeof saved.sampleSource === 'string') {
           const compiled = compileGenerativeSampleSource(saved.sampleSource);
@@ -1548,6 +1555,8 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
 
   function trackSource(track, settings = settingsForTrack(track)) {
     if (!track) return '';
+    const appliedSource = appliedScoreSources.get(track.id);
+    if (appliedSource) return appliedSource;
     const arrangement = String(track.arrange.toString())
       .replace(/^arrange\s*\(/, 'function arrange(');
     const visual = track.visual;
@@ -1555,87 +1564,81 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     const selectedEquation = track.xyAudio !== false
       ? generativeEquations.find((equation) => equation.id === selectedEquationId)
       : null;
-    const visualFunction = savedSample || (typeof visual?.sample === 'function'
-      ? visual.sample.toString().replace(/^sample\s*\(/, 'function sample(')
-      : 'function sample(angle, motion, beat, strand = 0) { return { x: Math.sin(angle), y: Math.sin(angle), z: 0 }; }');
+    let visualFunction;
+    if (selectedEquation?.sample) {
+      visualFunction = [
+        'function sample(angle, motion, beat, strand = 0) {',
+        `  const point = (${selectedEquation.sample.toString()})(angle + strand * 0.017, motion, beat);`,
+        '  return { x: point.x, y: point.y, z: point.z || 0 };',
+        '}',
+      ].join('\n');
+    } else if (selectedEquation && activeEquationTable?.id === selectedEquation.id) {
+      const points = JSON.stringify(Array.from(activeEquationTable.table));
+      visualFunction = [
+        `const equationPoints = new Float32Array(${points});`,
+        'function sample(angle, motion, beat, strand = 0) {',
+        '  const phase = ((angle / (2 * Math.PI)) % 1 + 1) % 1;',
+        '  const index = Math.floor(phase * (equationPoints.length / 3)) * 3;',
+        '  return { x: equationPoints[index], y: equationPoints[index + 1], z: equationPoints[index + 2] };',
+        '}',
+      ].join('\n');
+    } else {
+      visualFunction = savedSample || (typeof visual?.sample === 'function'
+        ? visual.sample.toString().replace(/^sample\s*\(/, 'function sample(')
+        : 'function sample(angle, motion, beat, strand = 0) { return { x: Math.sin(angle), y: Math.sin(angle), z: 0 }; }');
+    }
     return [
       `// GOHO LIVE SCORE · ${track.title}`,
       `const bpm = ${settings.bpm};`,
       `const transpose = ${settings.transpose}; // semitones`,
+      `const bars = ${track.bars};`,
+      `const seed = ${track.seed};`,
+      `const level = ${track.level ?? 1};`,
+      `const room = ${track.room ?? 0.01};`,
+      `const echo = ${track.echo ?? 0};`,
+      `const swing = ${track.swing ?? 0};`,
+      `const xyEnabled = ${track.xyAudio !== false};`,
       `// XY AUDIO · ${selectedEquation?.label || visual?.name || 'LISSAJOUS'}`,
       `// ${selectedEquation?.source || visual?.formula || 'The score is synthesized into the stereo PCM signal.'}`,
       '// The oscilloscope reads final PCM directly: X = left(t), Y = right(t).',
       visualFunction,
       'function encodeStereoFrame(angle, motion, beat) {',
       '  const point = sample(angle, motion, beat, 0);',
-      '  return { left: point.x, right: point.y };',
+      '  return { left: point.x, right: point.y, depth: point.z || 0 };',
       '}',
       arrangement,
     ].join('\n');
   }
 
-  function saveTrackSource(track, source) {
+  async function saveTrackSource(track, source) {
     if (!track) return false;
-    const bpmMatch = source.match(/^const bpm = (\d+);$/m);
-    const transposeMatch = source.match(/^const transpose = (-?\d+); \/\/ semitones$/m);
-    if (!bpmMatch || !transposeMatch) {
-      generativeCodeError = 'BPM and transpose lines are required; edit them and the sample() XY equation only.';
-      return false;
-    }
-    const bpm = Number(bpmMatch[1]);
-    const transpose = Number(transposeMatch[1]);
-    if (!Number.isInteger(bpm) || bpm < 40 || bpm > 220 || !Number.isInteger(transpose) || transpose < -24 || transpose > 24) {
-      generativeCodeError = 'BPM must be 40–220 and transpose must be −24 to +24 semitones.';
-      return false;
-    }
-    const sampleSource = extractGenerativeSampleSource(source);
-    if (!sampleSource) {
-      generativeCodeError = 'A complete function sample(angle, motion, beat, strand = 0) is required.';
-      return false;
-    }
-    let compiled;
-    let sampleTable;
+    const token = ++scoreCompileToken;
+    generativeCodeHint.textContent = 'CHECKING SCORE…';
     try {
-      compiled = compileGenerativeSampleSource(sampleSource);
-      sampleTable = buildTrackSampleTable(compiled);
-    } catch (error) {
-      generativeCodeError = `XY FORMULA NOT APPLIED · ${error?.message || error}`;
-      return false;
-    }
-    const next = { bpm, transpose, sampleSource };
-    const expectedRemainder = stripGenerativeSampleSource(trackSource(track, next));
-    if (stripGenerativeSampleSource(source) !== expectedRemainder) {
-      generativeCodeError = 'Only BPM, transpose and the sample() XY formula can be edited here; score arrangement stays read-only.';
-      return false;
-    }
-    generativeTrackSettings.set(track.id, next);
-    customSampleSources.set(track.id, sampleSource);
-    track.__gohoVisualSampleSource = sampleSource;
-    track.__gohoSampleTable = sampleTable;
-    try { localStorage.setItem(`goho-generative-settings-${track.id}`, JSON.stringify(next)); } catch { /* Session changes still apply if storage is unavailable. */ }
-    generativeCodeError = '';
-    // A hand-edited XY formula takes precedence over a selected equation preset.
-    const defaultSampleSource = typeof track.visual?.sample === 'function'
-      ? track.visual.sample.toString().replace(/^sample\s*\(/, 'function sample(')
-      : '';
-    const editedXYFormula = sampleSource !== defaultSampleSource;
-    if (track.xyAudio === false && editedXYFormula) {
-      generativeCodeError = 'This Original Stereo edition keeps its original stereo signal. Select its XY PCM edition to apply an X/Y formula.';
-      return false;
-    }
-    if (editedXYFormula && selectedEquationId) {
-      selectedEquationId = '';
-      activeEquationTable = null;
-      if (equationPresetSelect) equationPresetSelect.value = '';
-    }
-    if (generativeTrackController && track.id === selectedGenerativeTrackId) {
-      generativeTrackController.setParameters({
-        ...next, xyEnabled: track.xyAudio !== false,
-        equationTable: track.xyAudio !== false && selectedEquationId ? activeEquationTable?.table || null : null,
-        sampleTable: editedXYFormula ? sampleTable : (track.xyAudio !== false && !selectedEquationId ? track.__gohoSampleTable || null : null),
+      const compiled = await compileScore(source);
+      if (token !== scoreCompileToken || generativeCodeEditTrackId !== track.id || selectedGenerativeTrackId !== track.id) return false;
+      const next = { ...compiled, source };
+      if (generativeTrackController) generativeTrackController.setParameters({
+        ...compiled,
+        xyEnabled: compiled.xyEnabled,
+        sampleTable: compiled.sampleTable || null,
+        equationTable: null,
       });
+      if (compiled.xyEnabled && selectedEquationId) {
+        selectedEquationId = '';
+        activeEquationTable = null;
+        if (equationPresetSelect) equationPresetSelect.value = '';
+      }
+      appliedGenerativeScores.set(track.id, next);
+      appliedScoreSources.set(track.id, source);
+      generativeTrackSettings.set(track.id, { bpm: compiled.bpm, transpose: compiled.transpose });
+      try { localStorage.setItem(`goho-generative-settings-${track.id}`, JSON.stringify({ bpm: compiled.bpm, transpose: compiled.transpose, scoreSource: source })); } catch { /* The score remains active for this session. */ }
+      generativeCodeError = '';
+      return true;
+    } catch (error) {
+      if (token === scoreCompileToken) generativeCodeError = `SCORE NOT APPLIED · ${error?.message || error}`;
+      return false;
     }
-    return true;
   }
 
   async function loadTrackSourceInfo(track) {
@@ -1657,6 +1660,7 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     if (generativeCodeTrackId === track.id && generativeCodeRenderedSource === source) return;
     if (generativeCodeTrackId !== track.id) {
       generativeCodeEditMode = false;
+      if (generativeLineEditor) generativeLineEditor.hidden = true;
       if (generativeCodeEditor) generativeCodeEditor.hidden = true;
       if (generativeCodeView) generativeCodeView.hidden = false;
       if (generativeCodeEdit) {
@@ -1678,7 +1682,7 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
       generativeCodeView.append(span);
       generativeCodeLineSpans.push(span);
     });
-    generativeCodeEditor.value = source;
+    if (!generativeCodeEditMode) generativeCodeEditor.value = source;
     generativeCodeEditor.readOnly = !generativeCodeEditMode;
     if (generativeCodeTrackLabel) generativeCodeTrackLabel.textContent = track.title.toUpperCase();
     const settings = settingsForTrack(track);
@@ -1686,15 +1690,18 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     if (!generativeCodeEditMode) generativeCodeError = '';
     void loadTrackSourceInfo(track);
     generativeCodeHint.textContent = generativeCodeError || (generativeCodeEditMode
-      ? 'EDIT MODE · CHANGE BPM / TRANSPOSE / XY EQUATION, THEN APPLY'
+      ? 'EDIT MODE · EDIT THE SCORE, SCROLL FREELY, THEN APPLY'
       : 'STEREO PCM → XY · LEFT → X / RIGHT → Y · EDIT PAUSES SCROLL');
     generativeCodeActiveLine = -1;
   }
 
-  function codeActionLines(track) {
-    const lines = trackSource(track).split('\n');
-    const actions = lines.map((line, index) => /\bs\.(?:tone|drum|hits|chord|sweep)\s*\(/.test(line) ? index : -1).filter((index) => index >= 0);
-    return actions.length ? actions : lines.map((_, index) => index).slice(1, -1);
+  function updateEditorDecorations() {
+    if (!generativeCodeEditor || !generativeLineNumbers || !generativeLineMarker) return;
+    const count = generativeCodeEditor.value.split('\n').length;
+    generativeLineNumbers.textContent = Array.from({ length: count }, (_, index) => String(index + 1)).join('\n');
+    generativeLineNumbers.style.transform = `translateY(${-generativeCodeEditor.scrollTop}px)`;
+    generativeLineMarker.style.transform = `translateY(${Math.max(0, generativeCodeActiveLine) * 11 - generativeCodeEditor.scrollTop}px)`;
+    generativeLineMarker.hidden = generativeCodeActiveLine < 0;
   }
 
   function updateGenerativeCodeProgress(track, progress) {
@@ -1710,21 +1717,31 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
       const settings = settingsForTrack(track);
       generativeCodeMeta.textContent = `${track.key} · BAR ${progress.bar + 1}/${track.bars} · STEP ${Math.floor(progress.step) + 1}/16 · ${settings.bpm} BPM · ${settings.transpose >= 0 ? '+' : ''}${settings.transpose} ST · ${track.edition || 'LIVE CODING'}`;
     }
-    if (generativeCodeEditMode || !generativeCodeLineSpans.length || !progress) return;
-    const actions = codeActionLines(track);
-    let line = actions[0] ?? 0;
-    if (progress.status === 'playing' && Number.isInteger(progress.codeLine) && Number.isInteger(track.__gohoSourceInfo?.firstLine)) {
+    if (!generativeCodeLineSpans.length || !progress) return;
+    let line = -1;
+    if ((progress.status === 'playing' || progress.status === 'paused') && progress.scoreLine && Number.isInteger(progress.codeLine)) {
+      line = progress.codeLine;
+    }
+    if ((progress.status === 'playing' || progress.status === 'paused') && Number.isInteger(progress.codeLine) && Number.isInteger(track.__gohoSourceInfo?.firstLine)) {
       const arrangeStart = trackSource(track).split('\n').findIndex((sourceLine) => sourceLine.startsWith('function arrange('));
       const sourceIndex = arrangeStart + progress.codeLine - track.__gohoSourceInfo.firstLine;
-      if (arrangeStart >= 0 && sourceIndex >= 0 && sourceIndex < generativeCodeLineSpans.length) line = sourceIndex;
-    } else if (progress.status === 'playing') {
-      const progressFraction = ((progress.bar * 16) + progress.step) / Math.max(1, track.bars * 16);
-      line = actions[Math.min(actions.length - 1, Math.floor(progressFraction * actions.length))] ?? line;
+      if (!progress.scoreLine && arrangeStart >= 0 && sourceIndex >= 0 && sourceIndex < generativeCodeLineSpans.length) line = sourceIndex;
+    }
+    if (generativeCodeEditMode) {
+      generativeCodeActiveLine = line;
+      updateEditorDecorations();
+      return;
     }
     if (line === generativeCodeActiveLine) return;
     generativeCodeActiveLine = line;
     generativeCodeLineSpans.forEach((span, index) => span.classList.toggle('is-active', index === line));
-    if (!generativeCodeEditMode) generativeCodeLineSpans[line]?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    if (line >= 0) {
+      const view = generativeCodeView;
+      const item = generativeCodeLineSpans[line];
+      if (item && (item.offsetTop < view.scrollTop || item.offsetTop + item.offsetHeight > view.scrollTop + view.clientHeight)) {
+        view.scrollTop = Math.max(0, item.offsetTop - view.clientHeight / 2);
+      }
+    }
   }
 
 
@@ -1765,16 +1782,17 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
 
   function updateBackgroundSourceUi() {
     const generative = backgroundSource === 'generative';
+    giftPanelToggle?.classList.toggle('is-active', !generative);
+    liveCodingPanelToggle?.classList.toggle('is-active', generative);
+    giftPanelToggle?.setAttribute('aria-pressed', String(!generative));
+    liveCodingPanelToggle?.setAttribute('aria-pressed', String(generative));
     backgroundGiftButton?.classList.toggle('is-active', !generative);
     backgroundGenerativeButton?.classList.toggle('is-active', generative);
     backgroundGiftButton?.setAttribute('aria-pressed', String(!generative));
     backgroundGenerativeButton?.setAttribute('aria-pressed', String(generative));
-    if (backgroundTrackPicker) backgroundTrackPicker.hidden = !generative;
-    if (equationPicker) equationPicker.hidden = !generative || selectedGenerativeTrack()?.xyAudio === false;
-    if (equationDescription) equationDescription.hidden = !generative || !selectedEquationId || selectedGenerativeTrack()?.xyAudio === false;
-    if (giftModuleSurface) giftModuleSurface.hidden = generative;
-    if (generativeCodeSurface) generativeCodeSurface.hidden = !generative;
-    if (giftParamReadout) giftParamReadout.hidden = generative;
+    if (backgroundTrackPicker) backgroundTrackPicker.hidden = false;
+    if (equationPicker) equationPicker.hidden = selectedGenerativeTrack()?.xyAudio === false;
+    if (equationDescription) equationDescription.hidden = !selectedEquationId || selectedGenerativeTrack()?.xyAudio === false;
     const track = selectedGenerativeTrack();
     if (generative) renderGenerativeCode(track);
     if (backgroundSourceStatus) {
@@ -1867,15 +1885,6 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
       updateGiftKnobUi(parameter, parameter.initial, knob);
     }
   }
-
-  function setGiftPanelOpen(open) {
-    if (!giftPatcher || !giftPatchToggle) return;
-    giftPatcher.hidden = !open;
-    giftPatchToggle.setAttribute('aria-expanded', String(open));
-    giftPatchToggle.setAttribute('aria-label', open ? 'Close background audio module' : 'Open background audio module');
-  }
-  giftPatchToggle?.addEventListener('click', () => setGiftPanelOpen(giftPatcher.hidden));
-  giftCloseButton?.addEventListener('click', () => setGiftPanelOpen(false));
 
   function giftCablePath(from, to) {
     const lift = Math.min(270, Math.max(76, Math.abs(to.x - from.x) * .26));
@@ -2359,14 +2368,34 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
       || !audioContext || !generativeSourceGain || generativeTrackController) return;
     const sourceTrack = selectedGenerativeTrack();
     if (!sourceTrack) return;
-    const custom = customSampleSources.has(sourceTrack.id);
-    const track = { ...sourceTrack, ...settingsForTrack(sourceTrack), xyEnabled: sourceTrack.xyAudio !== false, equationTable: sourceTrack.xyAudio !== false ? activeEquationTable?.table || null : null, sampleTable: custom && !selectedEquationId ? sourceTrack.__gohoSampleTable || null : null };
-    generativeTrackController = startGenerativeTrack(audioContext, generativeSourceGain, track, {
-      onProgress: (progress) => {
-        updateGenerativeCodeProgress(track, progress);
-          },
+    const settings = settingsForTrack(sourceTrack);
+    const legacyCustom = customSampleSources.has(sourceTrack.id);
+    const start = (score) => {
+      if (backgroundSource !== 'generative' || !audioEnabled || usbAudioPriority || selectedGenerativeTrackId !== sourceTrack.id || generativeTrackController) return;
+      const track = {
+        ...sourceTrack, ...settings, ...(score || {}),
+        xyEnabled: score?.xyEnabled ?? (sourceTrack.xyAudio !== false),
+        equationTable: score ? null : (sourceTrack.xyAudio !== false ? activeEquationTable?.table || null : null),
+        sampleTable: score?.sampleTable || (legacyCustom && !selectedEquationId ? sourceTrack.__gohoSampleTable || null : null),
+      };
+      generativeTrackController = startGenerativeTrack(audioContext, generativeSourceGain, track, {
+        onProgress: (progress) => {
+          track.__gohoSourceInfo = sourceTrack.__gohoSourceInfo;
+          updateGenerativeCodeProgress(track, progress);
+        },
+      });
+      updateGenerativeTransportUi();
+    };
+    const source = appliedScoreSources.get(sourceTrack.id);
+    if (!source) { start(null); return; }
+    const cached = appliedGenerativeScores.get(sourceTrack.id);
+    void (cached ? Promise.resolve(cached) : compileScore(source)).then((score) => {
+      if (!cached) appliedGenerativeScores.set(sourceTrack.id, score);
+      start(score);
+    }).catch((error) => {
+      generativeCodeError = `SAVED SCORE NOT LOADED · ${error?.message || error}`;
+      start(null);
     });
-    updateGenerativeTransportUi();
   }
 
   function ensureAmbientScopeSource() {
@@ -2390,6 +2419,9 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
 
   backgroundGiftButton?.addEventListener('click', () => selectBackgroundSource('gift'));
   backgroundGenerativeButton?.addEventListener('click', () => selectBackgroundSource('generative'));
+  window.addEventListener('goho:background-source-select', (event) => {
+    selectBackgroundSource(event.detail?.source);
+  });
   backgroundTrackSelect?.addEventListener('change', () => {
     selectedGenerativeTrackId = generativeTracks.some((track) => track.id === backgroundTrackSelect.value)
       ? backgroundTrackSelect.value
@@ -2441,40 +2473,54 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     if (!track) return;
     generativeCodeEditMode = true;
     generativeCodeEditTrackId = track.id;
+    generativeCodeActiveLine = generativeCodeLineSpans.findIndex((span) => span.classList.contains('is-active'));
     generativeCodeEditor.value = trackSource(track);
     generativeCodeEditor.readOnly = false;
     generativeCodeView.hidden = true;
+    generativeLineEditor.hidden = false;
     generativeCodeEditor.hidden = false;
     generativeCodeEdit.hidden = true;
     generativeCodeApply.hidden = false;
     generativeCodeCancel.hidden = false;
-    generativeCodeHint.textContent = 'EDIT MODE · BPM / TRANSPOSE / XY sample() · PRESS APPLY OR ⌘/CTRL+ENTER';
+    updateEditorDecorations();
+    generativeCodeHint.textContent = 'EDIT MODE · EDIT THE FULL SCORE · PRESS APPLY OR ⌘/CTRL+ENTER';
   });
 
-  generativeCodeApply?.addEventListener('click', () => {
+  generativeCodeEditor?.addEventListener('scroll', updateEditorDecorations, { passive: true });
+  generativeCodeEditor?.addEventListener('input', updateEditorDecorations);
+
+  generativeCodeApply?.addEventListener('click', async () => {
     const track = selectedGenerativeTrack();
     if (!track) return;
-    if (generativeCodeEditTrackId !== track.id || !saveTrackSource(track, generativeCodeEditor.value)) {
+    generativeCodeApply.disabled = true;
+    let appliedSuccessfully = false;
+    try { appliedSuccessfully = generativeCodeEditTrackId === track.id && await saveTrackSource(track, generativeCodeEditor.value); }
+    finally { generativeCodeApply.disabled = false; }
+    if (!appliedSuccessfully) {
       generativeCodeHint.textContent = `NOT APPLIED · ${generativeCodeError || 'Select the same track before applying.'}`;
       return;
     }
     generativeCodeEditMode = false;
     generativeCodeView.hidden = false;
+    generativeLineEditor.hidden = true;
     generativeCodeEditor.hidden = true;
     generativeCodeEditor.readOnly = true;
     generativeCodeEdit.hidden = false;
     generativeCodeApply.hidden = true;
     generativeCodeCancel.hidden = true;
+    const applied = appliedGenerativeScores.get(track.id);
+    Object.assign(track, { bpm: applied.bpm, transpose: applied.transpose, bars: applied.bars, seed: applied.seed,
+      level: applied.level, room: applied.room, echo: applied.echo, swing: applied.swing });
     renderGenerativeCode(track);
-    generativeCodeHint.textContent = track.xyAudio === false
-      ? 'APPLIED · ORIGINAL STEREO BPM / TRANSPOSE UPDATED'
-      : 'APPLIED · LIVE PCM AND XY OSCILLOSCOPE UPDATED';
+    generativeCodeHint.textContent = 'APPLIED · SCORE, LIVE PCM AND XY UPDATED';
     updateGenerativeTransportUi();
   });
 
   generativeCodeCancel?.addEventListener('click', () => {
+    scoreCompileToken++;
     generativeCodeEditMode = false;
     generativeCodeView.hidden = false;
+    generativeLineEditor.hidden = true;
     generativeCodeEditor.hidden = true;
     generativeCodeEditor.readOnly = true;
     generativeCodeEdit.hidden = false;

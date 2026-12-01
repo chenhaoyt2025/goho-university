@@ -10,7 +10,7 @@
     <title>All about noise</title>
     <link rel="icon" type="image/svg+xml" href="./assets/images/goho-cat-red.svg?v=2" />
     <link rel="apple-touch-icon" href="./assets/images/goho-cat.png" />
-    <link rel="stylesheet" href="./styles.css?v=0.17.44" />
+    <link rel="stylesheet" href="./styles.css?v=0.17.46" />
     <link rel="stylesheet" href="./panel-layout.css?v=4" />
     <link rel="stylesheet" href="./community/cat-clash.css?v=4" />
     <script type="importmap">
@@ -75,6 +75,19 @@
       <button class="fullscreen-toggle modular-launcher" id="onlineModularToggle" type="button" aria-label="打开 Online Modular" aria-controls="onlineModularOverlay" aria-expanded="false" title="Online Modular">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h5l2.5 7H18M6 19h5l2.5-7H18"/><circle cx="5" cy="5" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="19" cy="12" r="2"/></svg>
       </button>
+      <div class="top-right-display-controls">
+        <div class="world-mode-selector" id="worldModeSelector" role="group" aria-label="World display">
+          <button class="world-mode-choice is-active" type="button" data-world-mode="galaxy" aria-label="Galaxy world" aria-pressed="true" title="Galaxy">
+            <svg viewBox="0 0 28 28" aria-hidden="true"><path d="M14 3.4 16 9l5.6 2-5.6 2-2 5.6-2-5.6-5.6-2 5.6-2 2-5.6Z"/><path d="m21 17 1.2 3.1 3.1 1.2-3.1 1.1L21 25.5l-1.1-3.1-3.1-1.1 3.1-1.2L21 17Z"/><circle cx="6" cy="21" r="1"/></svg>
+          </button>
+          <button class="world-mode-choice" type="button" data-world-mode="solar" aria-label="Solar system" aria-pressed="false" title="Solar system">
+            <svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="3.2"/><ellipse cx="14" cy="14" rx="10.8" ry="7.2" transform="rotate(-25 14 14)"/><ellipse cx="14" cy="14" rx="6.6" ry="4.1" transform="rotate(34 14 14)"/><circle cx="4.2" cy="10.2" r="1.2"/><circle cx="19.7" cy="7" r="1"/></svg>
+          </button>
+          <button class="world-mode-choice" type="button" data-world-mode="big-system" aria-label="Big system" aria-pressed="false" title="Big system">
+            <svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="1.8"/><ellipse cx="14" cy="14" rx="11" ry="4.2" transform="rotate(-24 14 14)"/><ellipse cx="14" cy="14" rx="8.4" ry="7.4" transform="rotate(42 14 14)"/><ellipse cx="14" cy="14" rx="5.4" ry="10.2" transform="rotate(-52 14 14)"/><circle cx="23.2" cy="9.5" r="1"/></svg>
+          </button>
+        </div>
+      </div>
       <aside class="mini-map-frame" id="miniMapFrame" aria-label="3D star map">
         <div class="mini-map-heading"><span>3D MAP</span><span id="miniMapReadout">LOCAL SYSTEM</span></div>
         <span class="mini-map-player-marker" id="miniMapPlayerMarker" aria-label="当前视角">
@@ -83,51 +96,7 @@
         <span class="mini-map-footer" id="miniMapModeLabel">GALAXY</span>
       </aside>
 
-      <div class="scene-control-cluster">
-        <div class="world-mode-selector" id="worldModeSelector" role="group" aria-label="World display">
-          <button class="world-mode-choice is-active" type="button" data-world-mode="galaxy" aria-label="Galaxy world" aria-pressed="true" title="Galaxy">
-            <svg viewBox="0 0 28 28" aria-hidden="true"><path d="M14 3.4 16 9l5.6 2-5.6 2-2 5.6-2-5.6-5.6-2 5.6-2 2-5.6Z"/><path d="m21 17 1.2 3.1 3.1 1.2-3.1 1.1L21 25.5l-1.1-3.1-3.1-1.1 3.1-1.2L21 17Z"/><circle cx="6" cy="21" r="1"/></svg>
-          </button>
-          <button class="world-mode-choice" type="button" data-world-mode="microbiology" aria-label="Microbiology world" aria-pressed="false" title="Microbiology">
-            <svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="9"/><circle cx="14" cy="14" r="3.3"/><circle cx="9" cy="10" r="1"/><circle cx="19" cy="17" r="1.2"/><path d="M4 7c1.1-2 2.7-3 5-3"/></svg>
-          </button>
-          <button class="world-mode-choice" type="button" data-world-mode="quantum" aria-label="Quantum world" aria-pressed="false" title="Quantum">
-            <svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="2.3"/><ellipse cx="14" cy="14" rx="10" ry="4.2"/><ellipse cx="14" cy="14" rx="10" ry="4.2" transform="rotate(60 14 14)"/><ellipse cx="14" cy="14" rx="10" ry="4.2" transform="rotate(120 14 14)"/><circle cx="23.2" cy="14" r="1.1"/></svg>
-          </button>
-          <button class="world-mode-choice" type="button" data-world-mode="matrix" aria-label="Matrix world" aria-pressed="false" title="Matrix">
-            <svg viewBox="0 0 28 28" aria-hidden="true"><path d="M7 5H4v18h3M21 5h3v18h-3M11 9h2v2h-2zM16 9h2v2h-2zM11 14h2v2h-2zM16 14h2v2h-2zM11 19h2v2h-2zM16 19h2v2h-2z"/></svg>
-          </button>
-          <button class="world-mode-choice" type="button" data-world-mode="wildlife" aria-label="Wildlife world" aria-pressed="false" title="Wildlife">
-            <svg viewBox="0 0 28 28" aria-hidden="true"><path d="M14 24c-6-4-9-9-8-15 6 0 10 3 11 8 2-4 4-6 7-7 0 6-3 11-10 14Z"/><path d="M7 20c3-3 6-5 10-7M17 7c2-2 4-3 7-3M19 5l2 2"/></svg>
-          </button>
-          <button class="world-mode-choice" type="button" data-world-mode="desk" aria-label="Creator desk world" aria-pressed="false" title="Creator desk">
-            <svg viewBox="0 0 28 28" aria-hidden="true"><rect x="4" y="4" width="20" height="14" rx="1.5"/><path d="M10 23h8M14 18v5M7 21h14M8 8h12v7H8z"/></svg>
-          </button>
-          <button class="world-mode-choice" type="button" data-world-mode="synth" aria-label="Synth studio world" aria-pressed="false" title="Synth studio">
-            <svg viewBox="0 0 28 28" aria-hidden="true"><rect x="3.5" y="6" width="21" height="16" rx="2"/><path d="M7 11h14M7 16h14M9 9v4M14 9v4M19 9v4"/><circle cx="9" cy="19" r="1"/><circle cx="15" cy="19" r="1"/><circle cx="21" cy="19" r="1"/></svg>
-          </button>
-          <button class="world-mode-choice" type="button" data-world-mode="toybox" aria-label="Toybox world" aria-pressed="false" title="Toybox">
-            <svg viewBox="0 0 28 28" aria-hidden="true"><path d="M5 10h18v13H5zM8 10V7a6 6 0 0 1 12 0v3M10 20h8"/><circle cx="9" cy="16" r="2"/><circle cx="19" cy="16" r="2"/></svg>
-          </button>
-          <button class="world-mode-choice" type="button" data-world-mode="workshop" aria-label="Workshop world" aria-pressed="false" title="Workshop">
-            <svg viewBox="0 0 28 28" aria-hidden="true"><path d="m17 5 6 6-3 3-6-6a6 6 0 0 1-7 8l-3 3 5 5 3-3a6 6 0 0 1 8-7l3-3"/><path d="m4 23 5-5"/></svg>
-          </button>
-          <button class="world-mode-choice" type="button" data-world-mode="prehistoric" aria-label="Prehistoric world" aria-pressed="false" title="Prehistoric">
-            <svg viewBox="0 0 28 28" aria-hidden="true"><path d="M3 19c3-1 5-5 7-8l4 2 4-5 2 4 5 1-3 4 2 4h-6l-2-3-4 3H6z"/><circle cx="20" cy="12" r=".7"/></svg>
-          </button>
-          <button class="world-mode-choice" type="button" data-world-mode="cinematic" aria-label="Cinematic space world" aria-pressed="false" title="Cinematic space">
-            <svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="7"/><path d="M2.5 16c3.2-5.2 8.5-8.5 14.7-8.5 3.1 0 5.8.8 8.3 2.2M4 20h20M8 23h12"/><circle cx="20" cy="6" r="1"/></svg>
-          </button>
-          <button class="world-mode-choice" type="button" data-world-mode="solar" aria-label="Solar system" aria-pressed="false" title="Solar system">
-            <svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="3.2"/><ellipse cx="14" cy="14" rx="10.8" ry="7.2" transform="rotate(-25 14 14)"/><ellipse cx="14" cy="14" rx="6.6" ry="4.1" transform="rotate(34 14 14)"/><circle cx="4.2" cy="10.2" r="1.2"/><circle cx="19.7" cy="7" r="1"/></svg>
-          </button>
-          <button class="world-mode-choice" type="button" data-world-mode="big-system" aria-label="system big system" aria-pressed="false" title="system big system">
-            <svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="1.8"/><ellipse cx="14" cy="14" rx="11" ry="4.2" transform="rotate(-24 14 14)"/><ellipse cx="14" cy="14" rx="8.4" ry="7.4" transform="rotate(42 14 14)"/><ellipse cx="14" cy="14" rx="5.4" ry="10.2" transform="rotate(-52 14 14)"/><circle cx="23.2" cy="9.5" r="1"/></svg>
-          </button>
-        </div>
-        <button class="gift-patch-toggle" id="giftPatchToggle" type="button" aria-label="Open background audio module" aria-expanded="false" aria-controls="giftPatcher" title="Background audio module">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v5a5 5 0 0 0 5 5h1a4 4 0 0 1 4 4v2M7 4H4m3 0h3M17 20h3m-3 0h-3"/><circle cx="7" cy="4" r="1.7"/><circle cx="17" cy="20" r="1.7"/></svg>
-        </button>
+      <div class="scene-control-cluster" aria-label="Background audio controls">
         <div class="scene-audio-control" aria-label="Space ambience controls">
           <button class="scene-sound-toggle is-muted" id="sceneSoundToggle" type="button" aria-label="Turn space sound on" aria-pressed="false" title="Space sound: off">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4" /></svg>
@@ -135,11 +104,20 @@
           <input class="scene-sound-volume" id="sceneSoundVolume" type="range" min="0" max="100" step="10" value="50" aria-label="Space sound volume" aria-describedby="sceneSoundVolumeValue" title="Space sound volume" />
           <output class="scene-sound-volume-value" id="sceneSoundVolumeValue" for="sceneSoundVolume">50</output>
         </div>
+        <button class="background-module-toggle" id="giftPanelToggle" type="button" aria-label="Open GIFT panel" aria-expanded="false" aria-pressed="true" aria-controls="giftPatcher" title="GIFT">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5.5h14v13H5z"/><path d="M8 9h8M8 12h5M8 15h7"/><circle cx="17.5" cy="16.5" r="2.5"/></svg>
+          <span class="sr-only">GIFT</span>
+        </button>
+        <button class="background-module-toggle" id="liveCodingPanelToggle" type="button" aria-label="Open Live Coding panel" aria-expanded="false" aria-pressed="false" aria-controls="liveCodingPatcher" title="LIVE CODING">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 7-5 5 5 5M16 7l5 5-5 5M14 5l-4 14"/></svg>
+          <span class="sr-only">LIVE CODING</span>
+        </button>
       </div>
 
-      <aside class="gift-patcher" id="giftPatcher" aria-label="Background audio source controls" hidden>
-        <header class="gift-patcher-header">
-          <span class="gift-patcher-state"><i></i> BACKGROUND AUDIO</span>
+      <aside class="gift-patcher floating-tool-panel" id="giftPatcher" aria-label="GIFT background audio module" hidden>
+        <header class="gift-patcher-header" id="giftDragHandle">
+          <span class="panel-drag-grip" aria-hidden="true"><svg viewBox="0 0 8 12"><circle cx="2" cy="2" r="1"/><circle cx="6" cy="2" r="1"/><circle cx="2" cy="6" r="1"/><circle cx="6" cy="6" r="1"/><circle cx="2" cy="10" r="1"/><circle cx="6" cy="10" r="1"/></svg></span>
+          <span class="gift-patcher-state"><i></i> GIFT MODULE</span>
           <div class="gift-patcher-tools">
             <button class="gift-tool-button" id="giftClearCables" type="button" aria-label="Clear decorative patch cables" title="Clear cables">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4h4v3m3 0-.8 13H7.8L7 7m3 4v5m4-5v5"/></svg>
@@ -149,30 +127,37 @@
             </button>
           </div>
         </header>
-        <section class="background-audio-picker" aria-label="Background audio source">
-          <div class="background-audio-label">SOURCE</div>
-          <div class="background-audio-source-buttons" role="group" aria-label="Background audio source">
-            <button class="background-audio-source-button is-active" id="backgroundGiftButton" type="button" aria-pressed="true">GIFT</button>
-            <button class="background-audio-source-button" id="backgroundGenerativeButton" type="button" aria-pressed="false">LIVE CODING</button>
-          </div>
-          <label class="background-track-picker" id="backgroundTrackPicker" hidden>
-            <span>TRACK</span>
-            <select id="backgroundTrackSelect" aria-label="Generated music track"></select>
-          </label>
-          <label class="background-track-picker equation-picker" id="equationPicker" hidden>
-            <span>XY EQUATION</span>
-            <select id="equationPresetSelect" aria-label="Choose a parametric or dynamical-system equation"></select>
-          </label>
-          <output class="background-source-status equation-description" id="equationDescription" hidden></output>
-          <output class="background-source-status" id="backgroundSourceStatus" aria-live="polite">PLAYING SOURCE · GIFT</output>
-        </section>
         <div class="gift-module-surface" id="giftModuleSurface">
           <img class="gift-module-art" src="./assets/images/GIFT.png" alt="GIFT granular ambience module panel" width="1086" height="1448" draggable="false" />
           <svg class="gift-cable-layer" id="giftCableLayer" viewBox="0 0 1086 1448" preserveAspectRatio="none" aria-hidden="true"></svg>
           <div class="gift-knob-layer" id="giftKnobLayer"></div>
           <div class="gift-port-layer" id="giftPortLayer"></div>
         </div>
-        <section class="generative-code-surface" id="generativeCodeSurface" hidden aria-label="Generated music code">
+        <output class="gift-param-readout" id="giftParamReadout" aria-live="polite">GIFT · READY</output>
+        <button class="floating-panel-resize" id="giftPanelResizeHandle" type="button" aria-label="Resize GIFT panel" title="Resize">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 17 17 7M12 17l5-5M17 17v-1"/></svg>
+        </button>
+      </aside>
+
+      <aside class="live-coding-patcher floating-tool-panel" id="liveCodingPatcher" aria-label="Live Coding music editor" hidden>
+        <header class="live-coding-patcher-header" id="liveCodingDragHandle">
+          <span class="panel-drag-grip" aria-hidden="true"><svg viewBox="0 0 8 12"><circle cx="2" cy="2" r="1"/><circle cx="6" cy="2" r="1"/><circle cx="2" cy="6" r="1"/><circle cx="6" cy="6" r="1"/><circle cx="2" cy="10" r="1"/><circle cx="6" cy="10" r="1"/></svg></span>
+          <span class="gift-patcher-state"><i></i> LIVE CODING</span>
+          <button class="gift-tool-button" id="liveCodingCloseButton" type="button" aria-label="Close Live Coding panel" title="Close">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+          </button>
+        </header>
+        <label class="background-track-picker live-track-picker" id="backgroundTrackPicker" hidden>
+          <span>TRACK</span>
+          <select id="backgroundTrackSelect" aria-label="Generated music track"></select>
+        </label>
+        <label class="background-track-picker equation-picker" id="equationPicker" hidden>
+          <span>XY EQUATION</span>
+          <select id="equationPresetSelect" aria-label="Choose a parametric or dynamical-system equation"></select>
+        </label>
+        <output class="background-source-status equation-description" id="equationDescription" hidden></output>
+        <output class="background-source-status" id="backgroundSourceStatus" aria-live="polite">PLAYING SOURCE · GIFT</output>
+        <section class="generative-code-surface" id="generativeCodeSurface" aria-label="Generated music code">
           <header class="generative-code-header">
             <div class="generative-code-heading">
               <span class="generative-code-kicker">LIVE CODE</span>
@@ -189,10 +174,38 @@
           </header>
           <div class="generative-code-meta" id="generativeCodeMeta">BAR 1 · STEP 1 · 0 BPM</div>
           <pre class="generative-code-view" id="generativeCodeView" aria-label="Generated music source code"></pre>
-          <textarea class="generative-code-editor" id="generativeCodeEditor" hidden spellcheck="false" aria-label="Edit generated music source code"></textarea>
+          <div class="generative-line-editor" id="generativeLineEditor" hidden>
+            <pre class="generative-line-numbers" id="generativeLineNumbers" aria-hidden="true"></pre>
+            <div class="generative-line-marker" id="generativeLineMarker" hidden aria-hidden="true"></div>
+            <textarea class="generative-code-editor" id="generativeCodeEditor" wrap="off" hidden spellcheck="false" aria-label="Edit generated music source code"></textarea>
+          </div>
           <output class="generative-code-hint" id="generativeCodeHint" aria-live="polite">LIVE CODING · EDIT → APPLY UPDATES THE REAL STEREO PCM</output>
         </section>
-        <output class="gift-param-readout" id="giftParamReadout" aria-live="polite">GIFT · READY</output>
+        <button class="floating-panel-resize" id="liveCodingResizeHandle" type="button" aria-label="Resize Live Coding panel" title="Resize">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 17 17 7M12 17l5-5M17 17v-1"/></svg>
+        </button>
+      </aside>
+
+      <button class="source-credits-toggle" id="sourceCreditsToggle" type="button" aria-label="Open source acknowledgements" aria-expanded="false" aria-controls="sourceCreditsPanel" title="开源来源与致谢">!</button>
+      <aside class="source-credits-panel floating-tool-panel" id="sourceCreditsPanel" aria-label="Open source references" hidden>
+        <header class="source-credits-header" id="sourceCreditsDragHandle">
+          <span class="panel-drag-grip" aria-hidden="true"><svg viewBox="0 0 8 12"><circle cx="2" cy="2" r="1"/><circle cx="6" cy="2" r="1"/><circle cx="2" cy="6" r="1"/><circle cx="6" cy="6" r="1"/><circle cx="2" cy="10" r="1"/><circle cx="6" cy="10" r="1"/></svg></span>
+          <strong>OPEN SOURCE · REFERENCES</strong>
+          <button class="gift-tool-button" id="sourceCreditsCloseButton" type="button" aria-label="Close source acknowledgements" title="Close">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+          </button>
+        </header>
+        <ol class="source-credits-list">
+          <li><span>XYT 瀑布示波器 · Spectrum 3D</span><a href="https://github.com/lawchli/Spectrum-3D" target="_blank" rel="noopener noreferrer">GitHub source ↗</a></li>
+          <li><span>Mutable Instruments 开源代码</span><a href="https://github.com/pichenettes/eurorack" target="_blank" rel="noopener noreferrer">GitHub source ↗</a></li>
+          <li><span>NoodleRack · 开源 DSP 说明</span><a href="https://noodlerack.com/docs" target="_blank" rel="noopener noreferrer">Docs · 部分组件 ↗</a></li>
+          <li><span>GOHO 固件发布仓库</span><a href="https://github.com/chenhaoyt2025/GOHO-firmware" target="_blank" rel="noopener noreferrer">Firmware archive ↗</a></li>
+          <li><span>GOHO Web 整体项目仓库</span><a href="https://github.com/chenhaoyt2025/goho-university" target="_blank" rel="noopener noreferrer">GitHub repository ↗</a></li>
+        </ol>
+        <p class="source-credits-note">NoodleRack 文档注明其开源范围包含部分 DSP；网页其余代码与素材的授权需以各自上游说明为准。</p>
+        <button class="floating-panel-resize" id="sourceCreditsResizeHandle" type="button" aria-label="Resize source references panel" title="Resize">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 17 17 7M12 17l5-5M17 17v-1"/></svg>
+        </button>
       </aside>
 
       <main id="top" class="universe">
@@ -208,18 +221,6 @@
                 <svg viewBox="0 0 28 28" aria-hidden="true"><path d="M14 3v22l7-6-14-10 7-6v22L7 19 21 9l-7-6Z"/><path d="M3 14h2m18 0h2"/></svg>
                 <span class="dock-tip">MIDI</span>
               </button>
-            </nav>
-            <nav class="world-dock" aria-label="Ten solar worlds">
-              <button class="dock-item world-dock-item" type="button" data-world-target="eurorack" aria-label="Eurorack" title="Eurorack"><svg viewBox="0 0 28 28" aria-hidden="true"><rect x="5" y="3.5" width="18" height="21" rx="2"/><path d="M9 8h10M9 12h10M9 16h10M9 20h4"/><circle cx="19" cy="20" r="1.1"/></svg><span class="dock-tip">EURORACK</span></button>
-              <button class="dock-item world-dock-item" type="button" data-world-target="pedal" aria-label="FX Pedal" title="FX Pedal"><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M7 4h14l3 17H4L7 4Z"/><circle cx="14" cy="12" r="3.2"/><path d="M11 20h6"/><circle cx="14" cy="7" r=".7"/></svg><span class="dock-tip">FX PEDAL</span></button>
-              <button class="dock-item world-dock-item" type="button" data-world-target="vst" aria-label="VST" title="VST"><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M3 14h4l3-7 5 14 4-11 2 4h4"/><circle cx="10" cy="7" r="1.2"/></svg><span class="dock-tip">VST</span></button>
-              <button class="dock-item world-dock-item" type="button" data-world-target="macos" aria-label="macOS App" title="macOS App"><svg viewBox="0 0 28 28" aria-hidden="true"><rect x="3.5" y="5" width="21" height="17" rx="2"/><path d="M4 9h20M8 7h.01M11 7h.01M14 7h.01M11 13h6M11 17h6"/></svg><span class="dock-tip">macOS APP</span></button>
-              <button class="dock-item world-dock-item" type="button" data-world-target="max" aria-label="Max MSP" title="Max MSP"><svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="7" cy="7" r="2"/><circle cx="21" cy="8" r="2"/><circle cx="10" cy="21" r="2"/><circle cx="21" cy="20" r="2"/><path d="m9 8 10-1M8 9l2 10m3 2 6-1M20 10l1 8"/></svg><span class="dock-tip">MAX / MSP</span></button>
-              <button class="dock-item world-dock-item" type="button" data-world-target="firmware" aria-label="Firmware" title="Firmware"><svg viewBox="0 0 28 28" aria-hidden="true"><rect x="7" y="7" width="14" height="14" rx="2"/><path d="M10 3v4m4-4v4m4-4v4m-8 14v4m4-4v4m4-4v4M3 10h4m-4 4h4m-4 4h4m14-8h4m-4 4h4m-4 4h4"/><path d="M11 11h6v6h-6z"/></svg><span class="dock-tip">FIRMWARE</span></button>
-              <button class="dock-item world-dock-item" type="button" data-world-target="usb-audio" aria-label="USB Audio" title="USB Audio"><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M4 11v6h4l6 4V7l-6 4H4Z"/><path d="M18 10c2 2 2 6 0 8m3-11c4 4 4 10 0 14"/></svg><span class="dock-tip">USB AUDIO</span></button>
-              <button class="dock-item world-dock-item" type="button" data-world-target="ble-midi" aria-label="BLE MIDI" title="BLE MIDI"><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M14 3v22l7-6-14-10 7-6v22L7 19 21 9l-7-6Z"/></svg><span class="dock-tip">BLE MIDI</span></button>
-              <button class="dock-item world-dock-item" type="button" data-world-target="ableton-link" aria-label="Ableton Link" title="Ableton Link"><svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="10" cy="14" r="7"/><circle cx="18" cy="14" r="7"/><path d="M10 14h8"/></svg><span class="dock-tip">ABLETON LINK</span></button>
-              <button class="dock-item world-dock-item" type="button" data-world-target="software" aria-label="Small Software" title="Small Software"><svg viewBox="0 0 28 28" aria-hidden="true"><rect x="4" y="5" width="20" height="18" rx="2"/><path d="m9 11 3 3-3 3m5 0h5"/></svg><span class="dock-tip">SMALL SOFTWARE</span></button>
             </nav>
             </div>
             <div class="command-rail" id="commandRail">
@@ -601,12 +602,6 @@
         </div>
       </section>
 
-      <div class="horizon-tools" aria-label="Navigation placeholders">
-        <button type="button" aria-label="Reserved visual control"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8 14 9l6.2 2-6.2 2-2 6.2L10 13l-6.2-2L10 9l2-6.2Z"/><circle cx="19.5" cy="19.5" r="1.2"/></svg></button>
-        <button type="button" aria-label="Reserved visual control"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="m14.8 9.2-2 5.6-5.6 2 2-5.6 5.6-2Z"/></svg></button>
-        <button type="button" aria-label="Reserved visual control"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13h3l2-5 4 10 3-7 2 2h4"/></svg></button>
-        <button type="button" aria-label="Reserved visual control"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="12" rx="9" ry="4"/><ellipse cx="12" cy="12" rx="9" ry="4" transform="rotate(60 12 12)"/><circle cx="20" cy="12" r="1.1"/></svg></button>
-      </div>
       <div class="horizon-brand" aria-label="GOHO PARTY">
         <img src="./assets/images/goho-cat.png" alt="" width="30" height="30" />
         <span>GOHO PARTY</span>
@@ -645,10 +640,11 @@
           referrerpolicy="strict-origin-when-cross-origin"></iframe>
       </div>
     </section>
-    <script src="./app.js?v=0.18.89" type="module"></script>
+    <script src="./app.js?v=0.18.91" type="module"></script>
     <script src="./chat.js?v=3" type="module"></script>
     <script src="./panel-layout.js?v=3" type="module"></script>
     <script src="./games-overlay.js?v=4" type="module"></script>
     <script src="./online-modular-overlay.js?v=1" type="module"></script>
+    <script src="./floating-panels.js?v=1" type="module"></script>
   </body>
 </html>

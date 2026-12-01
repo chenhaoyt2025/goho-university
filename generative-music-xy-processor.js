@@ -19,7 +19,7 @@ class GohoGenerativeXYProcessor extends AudioWorkletProcessor {
 
     this.bpm = clamp(Number(processorOptions.bpm) || 120, 40, 220);
     this.transpose = clamp(Number(processorOptions.transpose) || 0, -24, 24);
-    this.level = clamp(Number(processorOptions.level) || 1, 0.5, 1.5);
+    this.level = processorOptions.level ?? 1;
     this.beatPosition = Math.max(0, Number(processorOptions.startPositionSeconds) || 0) * this.bpm / 60;
     this.inputEnvelope = 0;
     this.startFrame = currentFrame + Math.round(sampleRate * 0.04);
@@ -27,7 +27,7 @@ class GohoGenerativeXYProcessor extends AudioWorkletProcessor {
 
     const shape = this.track?.visual;
     let peak = 0;
-    if (typeof shape?.sample === 'function') {
+    if (this.xyEnabled && !this.sampleTable && !this.equationTable && typeof shape?.sample === 'function') {
       for (let motionIndex = 0; motionIndex <= 8; motionIndex += 1) {
         const motion = motionIndex / 2;
         for (let beatIndex = 0; beatIndex <= 4; beatIndex += 1) {
@@ -75,6 +75,9 @@ class GohoGenerativeXYProcessor extends AudioWorkletProcessor {
     if (!this.xyEnabled) {
       if (inputLeft) left.set(inputLeft.subarray(0, left.length));
       if (inputRight) right.set(inputRight.subarray(0, right.length));
+      if (this.level !== 1) {
+        for (let i = 0; i < left.length; i++) { left[i] *= this.level; right[i] *= this.level; }
+      }
       return true;
     }
     if (!this.sampleTable && !this.equationTable && typeof this.track?.visual?.sample !== 'function') return true;
@@ -116,9 +119,9 @@ class GohoGenerativeXYProcessor extends AudioWorkletProcessor {
       }
       const musicalDynamics = 0.84 + beatPulse * 0.1 + Math.min(0.06, this.inputEnvelope * 0.6);
       const zContour = Math.max(0.82, Math.min(1.08, 0.95 + (Number(point.z) || 0) * 0.13));
-      const gain = this.shapeGain * this.level * musicalDynamics * zContour;
-      left[index] = point.x * gain * CURVE_MIX + sourceLeft * MUSIC_MIX;
-      right[index] = point.y * gain * CURVE_MIX + sourceRight * MUSIC_MIX;
+      const gain = this.shapeGain * musicalDynamics * zContour;
+      left[index] = (point.x * gain * CURVE_MIX + sourceLeft * MUSIC_MIX) * this.level;
+      right[index] = (point.y * gain * CURVE_MIX + sourceRight * MUSIC_MIX) * this.level;
       this.beatPosition += beatIncrement;
     }
     return true;
