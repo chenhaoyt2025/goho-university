@@ -4,7 +4,6 @@ const MAX_PLAYERS = 10;
 const PLATFORM_RADIUS = 32;
 const PLAYER_RADIUS = 0.58;
 const TICK_MS = 1000 / 30;
-const SNAPSHOT_MS = 50;
 const RESUME_MS = 20_000;
 const allowedOrigins = new Set([
   "https://goho.party",
@@ -28,6 +27,8 @@ type Player = {
   runDistance: number;
   headingX: number; headingZ: number;
   input: InputState;
+  inputPulse?: InputState;
+  lastSimulationInput?: InputState;
   jumpQueued: boolean;
   grounded: boolean;
   knockouts: number;
@@ -97,7 +98,6 @@ export class CatClashRoom {
   private loaded: Promise<void>;
   private tickTimer: ReturnType<typeof setTimeout> | null = null;
   private lastTickAt = 0;
-  private lastBroadcastAt = 0;
   private lastSavedAt = 0;
 
   constructor(private readonly ctx: DurableObjectState, private readonly env: InfraEnv) {
@@ -140,6 +140,8 @@ export class CatClashRoom {
       player = this.createPlayer(token);
     } else {
       player.input = emptyInput();
+      player.inputPulse = emptyInput();
+      player.lastSimulationInput = emptyInput();
       player.jumpQueued = false;
       player.disconnectedAt = 0;
       if (player.status === "reserved") player.status = "active";
@@ -173,7 +175,7 @@ export class CatClashRoom {
       if (raw.length > 512) return this.sendError(socket, "Input message too large.");
       const data = JSON.parse(raw) as { type?: string; input?: Partial<InputState>; jump?: unknown; clientTime?: number };
       if (data.type === "ping") {
-        this.send(socket, { type: "pong", clientTime: data.clientTime });
+        this.send(socket, { type: "pong", clientTime: data.clientTime, serverTime: Date.now() });
         return;
       }
       if (data.type === "leave") {
@@ -193,12 +195,17 @@ export class CatClashRoom {
       attachment.inputCount = (attachment.inputCount ?? 0) + 1;
       socket.serializeAttachment(attachment);
       const input = data.input || {};
-      player.input = {
+      const nextInput: InputState = {
         up: input.up === true,
         down: input.down === true,
         left: input.left === true,
         right: input.right === true
       };
+      const inputPulse = player.inputPulse ||= emptyInput();
+      for (const key of ["up", "down", "left", "right"] as const) {
+        if (nextInput[key] && !player.input[key]) inputPulse[key] = true;
+      }
+      player.input = nextInput;
       if (data.jump === true && player.grounded && now >= player.invulnerableUntil) player.jumpQueued = true;
     } catch {
       this.sendError(socket, "Invalid input.");
@@ -242,6 +249,8 @@ export class CatClashRoom {
     }
     const now = Date.now();
     for (const player of this.players.values()) {
+      player.inputPulse ||= emptyInput();
+      player.lastSimulationInput ||= emptyInput();
       if (connected.has(player.id)) {
         player.status = this.queue.includes(player.id) ? "queued" : "active";
         player.disconnectedAt = 0;
@@ -249,6 +258,8 @@ export class CatClashRoom {
         player.status = "reserved";
         player.disconnectedAt ||= now;
         player.input = emptyInput();
+        player.inputPulse = emptyInput();
+        player.lastSimulationInput = emptyInput();
       }
     }
     this.assignRestoredSlots();
@@ -264,7 +275,7 @@ export class CatClashRoom {
       id, token, nickname, slot,
       status: slot === null ? "queued" : "active",
       x: 0, z: 0, y: 0, vx: 0, vz: 0, vy: 0, runDistance: 0,
-      headingX: 0, headingZ: 1, input: emptyInput(), jumpQueued: false, grounded: true,
+      headingX: 0, headingZ: 1, input: emptyInput(), inputPulse: emptyInput(), lastSimulationInput: emptyInput(), jumpQueued: false, grounded: true,
       knockouts: 0, falls: 0, hitBy: null, lastHitAt: 0, respawnAt: 0, invulnerableUntil: Date.now() + 2500,
       disconnectedAt: 0
     };
@@ -315,6 +326,8 @@ export class CatClashRoom {
     player.z = Math.sin(angle) * radius;
     player.y = player.vy = player.vx = player.vz = 0;
     player.runDistance = 0;
+    player.inputPulse = emptyInput();
+    player.lastSimulationInput = emptyInput();
     player.hitBy = null;
     player.lastHitAt = 0;
     player.respawnAt = 0;
@@ -338,6 +351,8 @@ export class CatClashRoom {
       player.status = "reserved";
       player.disconnectedAt = Date.now();
       player.input = emptyInput();
+      player.inputPulse = emptyInput();
+      player.lastSimulationInput = emptyInput();
       player.jumpQueued = false;
     }
     this.promoteQueue();
@@ -390,10 +405,7 @@ export class CatClashRoom {
     const dt = clamp((now - this.lastTickAt) / 1000, 0.001, 0.06);
     this.lastTickAt = now;
     this.simulate(dt, now);
-    if (now - this.lastBroadcastAt >= SNAPSHOT_MS) {
-      this.lastBroadcastAt = now;
-      this.broadcastState();
-    }
+    this.broadcastState();
     if (now - this.lastSavedAt >= 500) {
       this.lastSavedAt = now;
       void this.save();
@@ -406,7 +418,10 @@ export class CatClashRoom {
     const active = [...this.players.values()].filter((player) => player.status === "active");
     for (const player of active) {
       if (player.respawnAt && now >= player.respawnAt) this.spawn(player);
-      if (player.respawnAt) continue;
+      if (player.respawnAt) {
+        player.lastSimulationInput = emptyInput();
+        continue;
+      }
 
       if (player.jumpQueued && player.grounded && now >= player.invulnerableUntil) {
         player.vy = 11.5;
@@ -414,8 +429,17 @@ export class CatClashRoom {
       }
       player.jumpQueued = false;
 
-      let dx = Number(player.input.right) - Number(player.input.left);
-      let dz = Number(player.input.down) - Number(player.input.up);
+      const inputPulse = player.inputPulse || emptyInput();
+      const movementInput: InputState = {
+        up: player.input.up || inputPulse.up,
+        down: player.input.down || inputPulse.down,
+        left: player.input.left || inputPulse.left,
+        right: player.input.right || inputPulse.right
+      };
+      player.inputPulse = emptyInput();
+      player.lastSimulationInput = movementInput;
+      let dx = Number(movementInput.right) - Number(movementInput.left);
+      let dz = Number(movementInput.down) - Number(movementInput.up);
       const magnitude = Math.hypot(dx, dz);
       if (magnitude > 0) { dx /= magnitude; dz /= magnitude; }
       if (magnitude > 0) {
@@ -457,6 +481,8 @@ export class CatClashRoom {
     if (player.respawnAt) return;
     recordCatFall(player, this.players.values(), now);
     player.input = emptyInput();
+    player.inputPulse = emptyInput();
+    player.lastSimulationInput = emptyInput();
     player.vx = player.vz = 0;
     player.respawnAt = now + 1300;
     player.y = Math.min(player.y, -0.2);
@@ -471,12 +497,14 @@ export class CatClashRoom {
     const players = [...this.players.values()].filter((player) => player.status !== "reserved").map((player) => ({
       id: player.id, nickname: player.nickname, slot: player.slot, status: player.status,
       x: player.x, z: player.z, y: player.y, vx: player.vx, vz: player.vz, vy: player.vy,
+      headingX: player.headingX, headingZ: player.headingZ,
       grounded: player.grounded, runDistance: player.runDistance, knockouts: player.knockouts, falls: player.falls,
+      input: player.lastSimulationInput || emptyInput(),
       invulnerable: Date.now() < player.invulnerableUntil, respawning: player.respawnAt > 0,
       connected: connectedIds.has(player.id)
     }));
     const queued = this.queue.map((id) => this.players.get(id)).filter((p): p is Player => Boolean(p)).map((player, index) => ({ id: player.id, nickname: player.nickname, position: index + 1 }));
-    return { players, queued, activeCount: this.slotCount(), playerLimit: MAX_PLAYERS };
+    return { players, queued, activeCount: this.slotCount(), playerLimit: MAX_PLAYERS, serverTime: Date.now() };
   }
 
   private broadcastState() {

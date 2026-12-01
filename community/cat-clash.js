@@ -16,6 +16,58 @@ const playerPalettes = [
 const escapeHtml = (value = "") => String(value).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const LOCAL = ["localhost", "127.0.0.1"].includes(location.hostname);
 
+function predictionFrom(player) {
+  return {
+    x: player.x, z: player.z, y: player.y,
+    vx: player.vx || 0, vz: player.vz || 0, vy: player.vy || 0,
+    runDistance: player.runDistance || 0,
+    headingX: Number.isFinite(Number(player.headingX)) ? Number(player.headingX) : 0,
+    headingZ: Number.isFinite(Number(player.headingZ)) ? Number(player.headingZ) : 1,
+    grounded: player.grounded !== false,
+    respawning: Boolean(player.respawning)
+  };
+}
+
+function advancePrediction(state, input, dt, now = 0) {
+  if (state.respawning || dt <= 0) return;
+  let inputX = Number(input?.right) - Number(input?.left);
+  let inputZ = Number(input?.down) - Number(input?.up);
+  const inputLength = Math.hypot(inputX, inputZ);
+  if (inputLength > 0) {
+    inputX /= inputLength;
+    inputZ /= inputLength;
+    if (inputX * state.headingX + inputZ * state.headingZ < -0.25) state.runDistance *= 0.25;
+    state.headingX = inputX;
+    state.headingZ = inputZ;
+    const acceleration = 5 + 10 * Math.max(0, Math.min(1, state.runDistance / 26));
+    state.vx += inputX * acceleration * dt;
+    state.vz += inputZ * acceleration * dt;
+    state.runDistance = Math.min(36, state.runDistance + Math.hypot(state.vx, state.vz) * dt);
+  } else {
+    state.runDistance = Math.max(0, state.runDistance - 8 * dt);
+    const damping = Math.exp(-2.7 * dt);
+    state.vx *= damping;
+    state.vz *= damping;
+  }
+  const speed = Math.hypot(state.vx, state.vz);
+  if (speed > 9.5) { state.vx *= 9.5 / speed; state.vz *= 9.5 / speed; }
+  if (!state.grounded) {
+    state.vy -= 19 * dt;
+    state.y += state.vy * dt;
+    if (state.y <= 0 && state.vy < 0) { state.y = 0; state.vy = 0; state.grounded = true; }
+  }
+  state.x += state.vx * dt;
+  state.z += state.vz * dt;
+  if (Math.hypot(state.x, state.z) > 32.5 || state.y < -5) {
+    state.respawning = true;
+    state.vx = 0;
+    state.vz = 0;
+    state.y = Math.min(state.y, -0.2);
+    state.runDistance = 0;
+    state.predictedFallAt = now;
+  }
+}
+
 export function mountCatClash(root, { onLeave } = {}) {
   if (!root) return () => {};
   root.innerHTML = `
@@ -59,6 +111,7 @@ export function mountCatClash(root, { onLeave } = {}) {
   let renderer;
   let resizeObserver;
   let pingTimer;
+  let serverClockOffset = null;
 
   let token;
   try {
@@ -222,7 +275,11 @@ export function mountCatClash(root, { onLeave } = {}) {
     label.frustumCulled = false;
     group.add(label);
     arena.add(group);
-    return { group, shadow, target: new THREE.Vector3(), yaw: 0, player, slot: player.slot, receivedAt: performance.now() };
+    return {
+      group, shadow, target: new THREE.Vector3(), correction: new THREE.Vector3(),
+      prediction: null, predictedFallAt: 0, serverRespawning: Boolean(player.respawning),
+      yaw: 0, player, slot: player.slot, receivedAt: performance.now()
+    };
   }
 
   function randomRange(a, b) { return a + Math.random() * (b - a); }
@@ -258,7 +315,13 @@ export function mountCatClash(root, { onLeave } = {}) {
   }
   function predictJump() {
     const model = models.get(ownId);
-    if (model?.player.grounded && !model.player.invulnerable) model.jumpPredictionAt = performance.now();
+    if (model?.player.grounded && !model.player.invulnerable) {
+      model.jumpPredictionAt = performance.now();
+      if (model.prediction) {
+        model.prediction.vy = 11.5;
+        model.prediction.grounded = false;
+      }
+    }
     sendInput(true);
   }
   function getSocketUrl() {
@@ -281,7 +344,7 @@ export function mountCatClash(root, { onLeave } = {}) {
       return;
     }
     socket = current;
-    current.addEventListener("open", () => { reconnectDelay = 600; setStatus("CONNECTED"); });
+    current.addEventListener("open", () => { reconnectDelay = 600; setStatus("CONNECTED"); sendPing(); });
     current.addEventListener("message", (event) => {
       let data;
       try { data = JSON.parse(event.data); } catch { return; }
@@ -294,9 +357,14 @@ export function mountCatClash(root, { onLeave } = {}) {
         latest = data;
         updateStateUI();
         updateModels();
-      } else if (data.type === "pong" && pingLabel) {
-        const rtt = Math.max(0, Math.round(performance.now() - Number(data.clientTime || 0)));
-        pingLabel.textContent = `PING ${rtt} MS`;
+      } else if (data.type === "pong") {
+        const receivedAt = performance.now();
+        const sentAt = Number(data.clientTime);
+        const rtt = Math.max(0, receivedAt - (Number.isFinite(sentAt) ? sentAt : receivedAt));
+        if (Number.isFinite(Number(data.serverTime)) && Number.isFinite(sentAt)) {
+          serverClockOffset = Number(data.serverTime) - (sentAt + receivedAt) * 0.5;
+        }
+        if (pingLabel) pingLabel.textContent = `PING ${Math.round(rtt)} MS`;
       } else if (data.type === "error") {
         showToast(data.message || "Connection error");
       }
@@ -311,9 +379,10 @@ export function mountCatClash(root, { onLeave } = {}) {
     current.addEventListener("error", () => { setStatus("RECONNECTING"); });
   }
 
-  pingTimer = window.setInterval(() => {
+  function sendPing() {
     if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: "ping", clientTime: performance.now() }));
-  }, 2000);
+  }
+  pingTimer = window.setInterval(sendPing, 2000);
 
   function updateStateUI() {
     playersLabel.innerHTML = `PLAYERS <strong>${latest.activeCount || 0} / ${latest.playerLimit || 10}</strong>`;
@@ -336,6 +405,7 @@ export function mountCatClash(root, { onLeave } = {}) {
     const activePlayers = (latest.players || []).filter((player) => player.status === "active");
     const activeIds = new Set(activePlayers.map((player) => player.id));
     for (const player of activePlayers) {
+      const receivedAt = performance.now();
       let model = models.get(player.id);
       if (!model || model.slot !== player.slot) {
         if (model) {
@@ -353,9 +423,46 @@ export function mountCatClash(root, { onLeave } = {}) {
         model = makeCat(player);
         models.set(player.id, model);
       }
+      const previousRespawning = model.serverRespawning;
       model.player = player;
-      model.target.set(player.x, Math.max(-2, player.y), player.z);
-      model.receivedAt = performance.now();
+      model.receivedAt = receivedAt;
+      if (player.id === ownId) {
+        const snapshotAge = serverClockOffset === null || !Number.isFinite(Number(latest.serverTime))
+          ? 0
+          : Math.max(0, Math.min(0.18, (receivedAt + serverClockOffset - Number(latest.serverTime)) / 1000));
+        const aligned = predictionFrom(player);
+        if (!player.respawning) advancePrediction(aligned, player.input || {}, snapshotAge, receivedAt);
+
+        if (player.grounded && model.jumpPredictionAt) {
+          const jumpAge = (receivedAt - model.jumpPredictionAt) / 1000;
+          const jumpY = 11.5 * jumpAge - 9.5 * jumpAge * jumpAge;
+          if (jumpY > 0) {
+            aligned.y = jumpY;
+            aligned.vy = 11.5 - 19 * jumpAge;
+            aligned.grounded = false;
+          } else if (jumpAge > 1.3) model.jumpPredictionAt = 0;
+        } else if (!player.grounded) model.jumpPredictionAt = 0;
+
+        const localFallPending = model.prediction?.respawning && !previousRespawning
+          && !player.respawning && receivedAt - (model.predictedFallAt || 0) < 350;
+        const justRespawned = previousRespawning && !player.respawning;
+        if (!model.prediction || player.respawning || justRespawned) {
+          model.prediction = aligned;
+          model.correction.set(0, 0, 0);
+        } else if (!localFallPending) {
+          model.correction.set(
+            model.prediction.x + model.correction.x - aligned.x,
+            model.prediction.y + model.correction.y - aligned.y,
+            model.prediction.z + model.correction.z - aligned.z
+          );
+          model.prediction = aligned;
+        }
+        model.serverRespawning = Boolean(player.respawning);
+        if (model.prediction?.respawning) model.predictedFallAt ||= model.prediction.predictedFallAt || receivedAt;
+        else model.predictedFallAt = 0;
+      } else {
+        model.target.set(player.x, Math.max(-2, player.y), player.z);
+      }
     }
     for (const [id, model] of models) {
       if (!activeIds.has(id)) {
@@ -426,42 +533,31 @@ export function mountCatClash(root, { onLeave } = {}) {
     edge.material.emissiveIntensity = 0.65 + Math.sin(seconds * 1.2) * 0.22;
     for (const [id, model] of models) {
       const player = model.player;
-      const age = Math.min(0.12, Math.max(0, (time - model.receivedAt) / 1000));
       let velocityX = player.vx || 0;
       let velocityZ = player.vz || 0;
-      let targetX = player.x + velocityX * age;
-      let targetZ = player.z + velocityZ * age;
+      let targetX = player.x;
+      let targetZ = player.z;
+      let targetY = player.y;
       if (id === ownId) {
-        let inputX = Number(held.right) - Number(held.left);
-        let inputZ = Number(held.down) - Number(held.up);
-        const inputLength = Math.hypot(inputX, inputZ);
-        if (inputLength > 0) {
-          inputX /= inputLength;
-          inputZ /= inputLength;
-          const acceleration = 5 + 10 * Math.max(0, Math.min(1, (player.runDistance || 0) / 26));
-          const ax = inputX * acceleration;
-          const az = inputZ * acceleration;
-          targetX += 0.5 * ax * age * age;
-          targetZ += 0.5 * az * age * age;
-          velocityX += ax * age;
-          velocityZ += az * age;
-        } else {
-          const damping = Math.exp(-2.7 * age);
-          targetX = player.x + velocityX * (1 - damping) / 2.7;
-          targetZ = player.z + velocityZ * (1 - damping) / 2.7;
-          velocityX *= damping;
-          velocityZ *= damping;
+        if (model.prediction) {
+          advancePrediction(model.prediction, held, dt, time);
+          if (model.prediction.respawning) model.predictedFallAt ||= time;
+          model.correction.multiplyScalar(Math.exp(-12 * dt));
+          targetX = model.prediction.x + model.correction.x;
+          targetY = model.prediction.y + model.correction.y;
+          targetZ = model.prediction.z + model.correction.z;
+          velocityX = model.prediction.vx;
+          velocityZ = model.prediction.vz;
         }
+      } else {
+        const age = Math.min(0.12, Math.max(0, (time - model.receivedAt) / 1000));
+        targetX = player.x + velocityX * age;
+        targetZ = player.z + velocityZ * age;
+        targetY = player.grounded ? player.y : Math.max(0, player.y + (player.vy || 0) * age - 9.5 * age * age);
       }
-      let predictedY = player.grounded ? player.y : Math.max(0, player.y + (player.vy || 0) * age - 9.5 * age * age);
-      if (id === ownId && player.grounded && model.jumpPredictionAt) {
-        const jumpAge = (time - model.jumpPredictionAt) / 1000;
-        const localJumpY = 11.5 * jumpAge - 9.5 * jumpAge * jumpAge;
-        if (localJumpY > 0) predictedY = Math.max(predictedY, localJumpY);
-        else if (jumpAge > 1.3) model.jumpPredictionAt = 0;
-      }
-      model.target.set(targetX, Math.max(-2, predictedY), targetZ);
-      model.group.position.lerp(model.target, 1 - Math.exp(-24 * dt));
+      model.target.set(targetX, Math.max(-2, targetY), targetZ);
+      if (id === ownId) model.group.position.copy(model.target);
+      else model.group.position.lerp(model.target, 1 - Math.exp(-24 * dt));
       const speed = Math.hypot(velocityX, velocityZ);
       if (speed > 0.1) model.yaw = Math.atan2(-velocityX, -velocityZ);
       model.group.rotation.y += (model.yaw - model.group.rotation.y) * (1 - Math.exp(-18 * dt));

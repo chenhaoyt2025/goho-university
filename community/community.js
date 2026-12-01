@@ -1,6 +1,3 @@
-Warning: truncated output (original token count: 12999)
-Total output lines: 542
-
 const root = document.querySelector("#communityRoot");
 const accountBar = document.querySelector("#accountBar");
 const apiState = document.querySelector("#communityApiState");
@@ -166,7 +163,35 @@ async function livePage() {
   try {
     const data = await request("/api/live/rooms");
     const cards = (data.rooms || []).map((room) => `<a class="community-row" href="#live-room/${esc(room.id)}"><div><h3>${esc(room.title)}</h3><p>${esc(room.description)}</p><div class="community-row-meta"><span>${esc(room.host_name)}</span><span>${esc(room.status)}</span></div></div><span class="community-tag">${esc(room.provider)}</span></a>`).join("");
-    setPage(`<div class="community-section-head"><div><p class="community-kicker">MEDIA</p><h1>Live Streaming</h1></div></div><div class="community-notice">${data.media.configured ? "A media service is configured, but this test interface does not start a stream." : "Media service not configured. No placeholder video is being presented as a live stream."}</div><div class="community-list">${cards || empty("No live rooms yet.")}</div>${state.user ? `<div class="community-section-head"><h2>Create a live room</h2></div><form class="community-panel community-form" data-form="live"><label>Title<input class="community-input" name="title" minlength="3" maxlength="80" required /></label><label>Description<input class="community-input" name="description" maxlength="500" /…999 tokens truncated…ity-button primary")}</section><aside class="community-panel"><h2>Participants</h2><div class="community-member-list" id="roomMembers">${members || empty("No one is currently connected.")}</div></aside></div>`);
+    setPage(`<div class="community-section-head"><div><p class="community-kicker">MEDIA</p><h1>Live Streaming</h1></div></div><div class="community-notice">${data.media.configured ? "A media service is configured, but this test interface does not start a stream." : "Media service not configured. No placeholder video is being presented as a live stream."}</div><div class="community-list">${cards || empty("No live rooms yet.")}</div>${state.user ? `<div class="community-section-head"><h2>Create a live room</h2></div><form class="community-panel community-form" data-form="live"><label>Title<input class="community-input" name="title" minlength="3" maxlength="80" required /></label><label>Description<input class="community-input" name="description" maxlength="500" /></label><button class="community-button" type="submit">Create offline room</button></form>` : ""}`);
+  } catch (error) { state.error = error.message; setPage(`<h1>Live</h1>${empty(error.message)}`); }
+}
+
+async function liveRoomPage(id) {
+  try {
+    const data = await request("/api/live/rooms");
+    const room = data.rooms.find((item) => item.id === id);
+    if (!room) throw new Error("Live room not found.");
+    setPage(`<div class="community-section-head"><div><p class="community-kicker">${esc(room.status)}</p><h1>${esc(room.title)}</h1><p>${esc(room.description)}</p></div>${link("live", "All live rooms", "community-button secondary")}</div><div class="community-grid two"><section class="community-panel"><div class="community-video-placeholder"><strong>MEDIA PROVIDER NOT CONFIGURED</strong><span>No video or audio is playing.</span></div></section><aside class="community-panel"><h2>Audience chat</h2><p class="community-muted">Chat is not connected until the media provider and live room transport are configured.</p><span class="community-tag">${esc(room.host_name)}</span></aside></div>`);
+  } catch (error) { state.error = error.message; setPage(`<h1>Live room</h1>${empty(error.message)}`); }
+}
+
+async function voicePage() {
+  try {
+    const data = await request("/api/voice/rooms");
+    const cards = data.rooms.map((room) => `<article class="community-row"><div><h3>${esc(room.title)}</h3><p>${esc(room.description)}</p><div class="community-row-meta"><span>${esc(room.provider)}</span></div></div><a class="community-button" href="#voice-room/${esc(room.id)}">Open room</a></article>`).join("");
+    setPage(`<div class="community-section-head"><div><p class="community-kicker">MEDIA</p><h1>Voice Rooms</h1></div></div><div class="community-notice">${data.media.configured ? "Provider settings detected; connection adapter still needs implementation." : "Media service not configured. Microphone and camera are not being captured or transmitted."}</div><div class="community-list">${cards || empty("No voice rooms yet.")}</div>`);
+  } catch (error) { state.error = error.message; setPage(`<h1>Voice rooms</h1>${empty(error.message)}`); }
+}
+
+async function voiceRoomPage(id) {
+  if (!state.user) { location.hash = "login"; return; }
+  try {
+    const data = await request(`/api/voice/rooms/${encodeURIComponent(id)}`);
+    const room = data.room;
+    const controls = `<div class="community-actions"><button class="community-button secondary" type="button" disabled aria-disabled="true">Microphone unavailable</button><button class="community-button secondary" type="button" disabled aria-disabled="true">Camera unavailable</button></div>`;
+    const members = (data.participants || []).map((person) => `<div class="community-member">${esc(person.nickname || "Member")}</div>`).join("");
+    setPage(`<div class="community-section-head"><div><p class="community-kicker">VOICE ROOM · PRESENCE ONLY</p><h1>${esc(room.title)}</h1><p>${esc(room.description)}</p></div>${link("voice", "All voice rooms", "community-button secondary")}</div><div class="community-notice">${data.media.configured ? "Media transport adapter is not implemented. No microphone or camera data is transmitted." : "Media service not configured. This page only synchronizes room presence; microphone and camera are not captured or transmitted."}</div><div class="community-chat-layout"><section class="community-panel"><div class="community-toolbar"><span class="community-tag" id="roomConnection"><i class="community-status-dot"></i> CONNECTING</span><span class="community-tag"><span id="voiceParticipantCount">${esc(data.participantCount || 0)}</span> online</span></div><h2>Audio and video</h2>${controls}<p class="community-muted">${data.joined ? "You are in this room's participant list." : "Join to appear in the participant list."}</p>${button(data.joined ? `voice-leave:${id}` : `voice-join:${id}`, data.joined ? "Leave room" : "Join room", data.joined ? "community-button secondary" : "community-button primary")}</section><aside class="community-panel"><h2>Participants</h2><div class="community-member-list" id="roomMembers">${members || empty("No one is currently connected.")}</div></aside></div>`);
     if (data.joined) connectRoom(id, "voice");
   } catch (error) { state.error = error.message; setPage(`<h1>Voice room unavailable</h1>${empty(error.message)}${link("voice", "Back to voice rooms", "community-button")}`); }
 }
@@ -215,7 +240,7 @@ async function gamesPage() {
 async function catClashPage() {
   setPage(`<section class="cat-clash-page"><div class="cat-clash-heading"><div><p class="community-kicker">GOHO PARTY · GAME 001</p><h1>GOHO Cat Clash</h1><p>Run up, collide, and stay on the platform.</p></div><div class="cat-clash-status" id="catClashStatus">CONNECTING</div></div><div id="catClashMount"></div></section>`);
   try {
-    const module = await import("./cat-clash.js?v=cat-labels-2");
+    const module = await import("./cat-clash.js?v=5");
     if (!document.querySelector("#catClashMount")) return;
     state.catClashCleanup = module.mountCatClash(document.querySelector("#catClashMount"));
   } catch (error) {
