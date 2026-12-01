@@ -442,7 +442,7 @@ const audioScopeXytControls = {
   spatial: document.querySelector('#audioScopeSpatial'),
 };
 const AUDIO_SCOPE_WINDOW_KEY = 'goho.audioScopeWindow.v1';
-const AUDIO_SCOPE_STARTUP_LAYOUT_KEY = 'goho.audioScopeStartupLayout.v2';
+const AUDIO_SCOPE_STARTUP_LAYOUT_KEY = 'goho.audioScopeStartupLayout.v3';
 let audioMuted = false;
 let audioRoutingToken = 0;
 let bleMidiDevice;
@@ -3335,24 +3335,20 @@ function startupAudioScopeGeometry() {
   const viewportHeight = Math.max(1, window.innerHeight);
   const livePanel = document.querySelector('#liveCodingPatcher');
   const liveRect = livePanel && !livePanel.hidden ? livePanel.getBoundingClientRect() : null;
-  if (liveRect && viewportWidth - liveRect.right - 16 >= 260) {
-    const left = liveRect.right + 8;
-    const width = Math.min(520, viewportWidth - left - 8);
+  if (liveRect && liveRect.left - 16 >= 260) {
+    const width = Math.min(520, liveRect.left - 16);
     return {
-      left,
+      left: liveRect.left - width - 8,
       top: Math.max(8, liveRect.top),
       width,
       height: Math.max(205, Math.min(360, viewportHeight - 72)),
     };
   }
 
-  let top = liveRect ? liveRect.bottom + 8 : 8;
-  let bottomInset = 64;
-  if (viewportHeight - top - bottomInset < 205) bottomInset = 8;
-  const availableHeight = viewportHeight - top - bottomInset;
-  const height = Math.max(205, Math.min(360, availableHeight));
-  if (top + height > viewportHeight - bottomInset) top = Math.max(8, viewportHeight - height - bottomInset);
-  return { left: 8, top, width: Math.max(1, viewportWidth - 16), height };
+  const targetStackedHeight = Math.min(360, Math.max(205, Math.floor((viewportHeight - 24) * .43)));
+  const availableAboveLive = liveRect ? liveRect.top - 16 : viewportHeight - 16;
+  const height = Math.max(Math.min(205, viewportHeight - 16), Math.min(targetStackedHeight, availableAboveLive));
+  return { left: 8, top: 8, width: Math.max(1, viewportWidth - 16), height };
 }
 
 function applyStartupAudioScopeLayout() {
@@ -5742,7 +5738,7 @@ if ('serial' in navigator) {
 }
 
 
-import('./space-scene.js?v=0.17.20').then(({ initSpaceScene }) => {
+import('./space-scene.js?v=0.17.21').then(({ initSpaceScene }) => {
   initSpaceScene({ worldTabs, activateTab });
 }).catch((error) => {
   console.error('3D scene failed to start:', error);

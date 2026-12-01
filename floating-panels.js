@@ -181,20 +181,22 @@ function startupLiveCodingLayout() {
   const liveWidth = Math.min(620, availableWidth - columnGap - scopeWidth);
   if (scopeWidth >= minimumColumnWidth && liveWidth >= minimumColumnWidth) {
     const pairWidth = liveWidth + columnGap + scopeWidth;
+    const pairLeft = Math.max(8, (viewportWidth - pairWidth) / 2);
     return {
-      left: Math.max(8, (viewportWidth - pairWidth) / 2),
+      left: pairLeft + scopeWidth + columnGap,
       top: 8,
       width: liveWidth,
       height: Math.max(170, Math.min(640, viewportHeight - 72)),
     };
   }
 
-  const availableHeight = Math.max(340, viewportHeight - 100);
+  const scopeHeight = Math.min(360, Math.max(205, Math.floor((viewportHeight - 24) * .43)));
+  const liveHeight = Math.max(170, viewportHeight - 16 - scopeHeight - columnGap);
   return {
     left: 8,
-    top: 8,
+    top: 8 + scopeHeight + columnGap,
     width: availableWidth,
-    height: Math.max(170, Math.min(viewportHeight - 80, availableHeight * .54)),
+    height: liveHeight,
   };
 }
 
@@ -213,7 +215,7 @@ function setOpen(entry, open, { startupLayout = false } = {}) {
     const layout = startupLiveCodingLayout();
     const saved = savedLayouts.get("live");
     let normalized = false;
-    try { normalized = localStorage.getItem("goho-floating-live-startup-v2") === "1"; } catch { /* Use a fresh responsive layout. */ }
+    try { normalized = localStorage.getItem("goho-floating-live-startup-v3") === "1"; } catch { /* Use a fresh responsive layout. */ }
     const savedIsCollapsed = !saved || saved.width < Math.min(300, layout.width * .72) || saved.height < Math.min(240, layout.height * .66);
     applyGeometry(entry.panel, !normalized || savedIsCollapsed ? layout : saved);
   } else if (open && !savedLayouts.has(entry.key)) {
@@ -232,7 +234,7 @@ function setOpen(entry, open, { startupLayout = false } = {}) {
   entry.toggle.setAttribute("aria-expanded", String(open));
   if (open && startupLayout && entry.key === "live") {
     saveLayout(entry);
-    try { localStorage.setItem("goho-floating-live-startup-v2", "1"); } catch { /* Current geometry remains active. */ }
+    try { localStorage.setItem("goho-floating-live-startup-v3", "1"); } catch { /* Current geometry remains active. */ }
   }
   if (open) {
     frontLayer += 1;

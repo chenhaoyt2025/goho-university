@@ -1678,6 +1678,7 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
       const span = document.createElement('span');
       span.className = 'generative-code-line';
       span.dataset.line = String(index);
+      span.dataset.sourceLine = line;
       span.textContent = `${String(index + 1).padStart(3, ' ')}  ${line || ' '}`;
       generativeCodeView.append(span);
       generativeCodeLineSpans.push(span);
@@ -2521,7 +2522,8 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     generativeCodeEditMode = true;
     generativeCodeEditTrackId = track.id;
     generativeCodeActiveLine = generativeCodeLineSpans.findIndex((span) => span.classList.contains('is-active'));
-    generativeCodeEditor.value = trackSource(track);
+    const source = trackSource(track);
+    generativeCodeEditor.value = source || generativeCodeLineSpans.map((span) => span.dataset.sourceLine || '').join('\n');
     generativeCodeEditor.scrollTop = 0;
     generativeCodeEditor.readOnly = false;
     generativeCodeView.hidden = true;
@@ -2532,6 +2534,11 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     generativeCodeCancel.hidden = false;
     updateEditorDecorations();
     generativeCodeHint.textContent = 'EDIT MODE · EDIT THE FULL SCORE · PRESS APPLY OR ⌘/CTRL+ENTER';
+    requestAnimationFrame(() => {
+      if (!generativeCodeEditMode) return;
+      generativeCodeEditor.scrollTop = 0;
+      updateEditorDecorations();
+    });
   });
 
   generativeCodeEditor?.addEventListener('scroll', updateEditorDecorations, { passive: true });
