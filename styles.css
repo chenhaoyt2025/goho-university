@@ -1729,6 +1729,7 @@ body {
 .generative-line-editor {
   display: grid;
   grid-template-columns: calc(13px + 5ch) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   height: 265px;
   min-height: 0;
   margin: 0 7px;
