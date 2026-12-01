@@ -1441,6 +1441,7 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
   let ambientScopeSource;
   let ambientScopeMonitorConnected = false;
   let audioEnabled = false;
+  let mobileAudioResumeGestureAt = 0;
   const savedGenerativeTrackId = (() => {
     try { return localStorage.getItem('goho-background-audio-track'); } catch { return null; }
   })();
@@ -2248,7 +2249,7 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
       return;
     }
     generativeCodeHint.dataset.mobileAudioStartHint = 'true';
-    generativeCodeHint.textContent = 'AUDIO READY · IF SILENT, TAP PLAY ONCE';
+    generativeCodeHint.textContent = 'AUDIO READY · IF SILENT, TAP ANYWHERE ONCE';
   }
 
   function resumeAmbientAudio() {
@@ -2274,6 +2275,7 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
 
   function resumeMobileAudioFromGesture() {
     if (!mobileLiveCodingStartup || !audioEnabled || usbAudioPriority || !audioContext || audioContext.state === 'running') return;
+    mobileAudioResumeGestureAt = performance.now();
     void resumeAmbientAudio();
   }
 
@@ -2588,6 +2590,10 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
   });
 
   generativeCodePlay?.addEventListener('click', () => {
+    if (mobileLiveCodingStartup && performance.now() - mobileAudioResumeGestureAt < 800) {
+      updateGenerativeTransportUi();
+      return;
+    }
     if (!audioEnabled) {
       setSoundEnabled(true);
       if (generativeTrackController) return;
