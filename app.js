@@ -5685,7 +5685,7 @@ if ('serial' in navigator) {
 }
 
 
-import('./space-scene.js?v=0.17.18').then(({ initSpaceScene }) => {
+import('./space-scene.js?v=0.17.19').then(({ initSpaceScene }) => {
   initSpaceScene({ worldTabs, activateTab });
 }).catch((error) => {
   console.error('3D scene failed to start:', error);

@@ -171,7 +171,12 @@ function defaultSourceLayout() {
   return { left: 14, top: window.innerHeight - height - 52, width: width, height: height };
 }
 
-function setOpen(entry, open) {
+function mobileLiveCodingLayout() {
+  const height = Math.max(170, window.innerHeight - 74);
+  return { left: 8, top: 8, width: Math.max(1, window.innerWidth - 16), height: height };
+}
+
+function setOpen(entry, open, { mobileStartup = false } = {}) {
   if (open && entry.key !== "sources") {
     if (window.innerWidth < 1180) {
       for (const sibling of panelDefinitions.filter((item) => ["gift", "live"].includes(item.key) && item !== entry)) {
@@ -182,7 +187,9 @@ function setOpen(entry, open) {
       prepareBackgroundLayout();
     }
   }
-  if (open && !savedLayouts.has(entry.key)) {
+  if (open && mobileStartup && entry.key === "live") {
+    applyGeometry(entry.panel, mobileLiveCodingLayout());
+  } else if (open && !savedLayouts.has(entry.key)) {
     const layout = entry.key === "sources"
       ? defaultSourceLayout()
       : (entry.key === "gift" || entry.key === "live")
@@ -196,6 +203,7 @@ function setOpen(entry, open) {
   }
   entry.panel.hidden = !open;
   entry.toggle.setAttribute("aria-expanded", String(open));
+  if (open && mobileStartup && entry.key === "live") saveLayout(entry);
   if (open) {
     frontLayer += 1;
     entry.panel.style.zIndex = String(frontLayer);
@@ -268,6 +276,20 @@ for (const entry of panelDefinitions) {
     entry.resize.addEventListener("pointerup", finish);
     entry.resize.addEventListener("pointercancel", finish);
   });
+}
+
+const livePanel = panelDefinitions.find((entry) => entry.key === "live");
+const mobilePanelViewport = window.matchMedia("(max-width: 700px), (pointer: coarse) and (max-width: 1024px)").matches;
+if (livePanel && mobilePanelViewport) {
+  const saved = savedLayouts.get("live");
+  const availableHeight = Math.max(170, window.innerHeight - 74);
+  const needsMobileExpansion = !saved
+    || saved.width < window.innerWidth * 0.82
+    || saved.height < availableHeight * 0.66;
+  setOpen(livePanel, true, { mobileStartup: needsMobileExpansion });
+  window.dispatchEvent(new CustomEvent("goho:background-source-select", {
+    detail: { source: "generative" },
+  }));
 }
 
 window.addEventListener("resize", () => {

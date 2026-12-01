@@ -3218,3 +3218,9 @@ body.online-modular-open { overflow: hidden; }
   .scene-control-cluster .scene-sound-volume { width: 48px; }
   .scene-control-cluster .scene-sound-volume-value { display: none; }
 }
+@media (pointer: coarse) and (max-width: 1024px) {
+  #liveCodingPatcher .generative-code-view,
+  #liveCodingPatcher .generative-line-editor,
+  #liveCodingPatcher .generative-code-editor { font-size: 8px; }
+  #liveCodingPatcher .generative-code-hint { min-height: 18px; font-size: 8px; }
+}
