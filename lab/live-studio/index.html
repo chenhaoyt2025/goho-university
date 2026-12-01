@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GOHO · Live Studio</title><link rel="stylesheet" href="style.css">
+<script defer src="tracks.js"></script><script defer src="synth.js"></script><script defer src="live.js"></script><script defer src="app.js"></script></head>
+<body><header><h1><b>GOHO</b> Live Studio</h1><output id="clock">已停止</output>
+<label class="volume">总音量 <input id="volume" type="range" min="-60" max="0" step="1" value="-4"><output id="db">−4 dB</output></label>
+<button id="stop" title="Ctrl / ⌘ + .">■ 停止全部</button></header>
+<main><aside><h2>作品</h2><button id="new">＋ 新建作品</button><nav id="pieces" aria-label="作品列表"></nav></aside>
+<section><div class="heading"><h2 id="title"></h2><span id="genre"></span></div>
+<div class="tools"><button class="primary" id="run">▶ 运行全曲</button><button id="block">运行选区 / 块</button><span class="spacer"></span><button id="save">导出代码</button><button id="open">导入代码</button><input hidden type="file" id="file" accept=".js,.txt"></div>
+<textarea id="editor" aria-label="JavaScript 乐谱编辑器" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea>
+<div class="keys"><span>Ctrl / ⌘ + Enter 运行选区或当前块</span><span>加 Shift 运行全曲</span></div>
+<p id="message" role="status">准备就绪</p><div id="voices"></div>
+<details><summary>演奏手册</summary>
+<p>先运行全曲。用 <code>// %%</code> 分隔代码块，将光标放在块里，或选中完整语句，再按 Ctrl / ⌘ + Enter。重新定义同名声部或音色后，修改会在下一个可调度的小节接入。块内变量属于本次执行，需要共享的函数可放在同一块。</p>
+<p><code>setup({ bpm, bars, seed, swing, level, room, echo })</code> 设置速度、循环小节数、随机种子、摇摆、总增益、混响秒数和延迟步数。每小节 16 步，每步一个十六分音符。音高用 MIDI 音符编号。</p>
+<p><code>pattern("bass", (s, bar) =&gt; { ... })</code> 每小节调用一次。声部共享时钟，自第 0 小节起循环。用 <code>s.tone(步, 音高, 长度, 音色, 参数)</code>、<code>s.chord(步, 音高数组, 长度, 音色, 参数)</code>、<code>s.hits("kick", [0,4,8,12], 0.8)</code> 编排。内置音色支持 wave、detune、fm、index、filterType、resonance、gain、attack、release、cutoff、endCutoff、pan 和 echo。自定义音色可定义自己的参数。</p>
+<p><code>seq([48,51,55], bar)</code> 循环取值，<code>euclid(5,16,1)</code> 返回击点，<code>s.random()</code> 返回可复现随机数。<code>mute("bass")</code> 静音，<code>mute("bass",false)</code> 恢复，<code>solo("bass")</code> 独奏，<code>solo()</code> 取消独奏，<code>remove("bass")</code> 移除声部。</p>
+<p><code>synth("名称", ({ctx,out,time,hz,note,duration,params,start}) =&gt; {...})</code> 接受完整 Web Audio 节点图；将末端接入 out，用 <code>start(source, 起始秒, 结束秒)</code> 调度振荡器、LFO 或缓冲源。「FM 工坊」有一段可以直接改的双振荡器示例。</p>
+<p><code>fx("名称", ({ctx,input,output,beat}) =&gt; {...})</code> 定义全曲串联效果。按定义顺序连接 input 和 output，beat 是每拍秒数。效果可返回清理函数，在切换或停止时释放自建的长音源。移除代码后运行全曲可取消效果。</p>
+<p>草稿在本浏览器保存。用「导出代码」保存可迁移的 JS 乐谱，另一台电脑可从「导入代码」打开。导入后由你点击运行。</p>
+</details></section></main></body></html>
