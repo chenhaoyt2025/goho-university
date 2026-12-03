@@ -1,18 +1,25 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="cinematic">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#050711" />
+    <meta name="theme-color" content="#091219" />
     <meta name="application-name" content="All about noise" />
     <meta name="apple-mobile-web-app-title" content="All about noise" />
     <meta name="description" content="All about noise — Eurorack, FX pedal, VST, Max/MSP, macOS app and browser hardware tools." />
     <title>All about noise</title>
+    <script>
+      try {
+        const savedTheme = localStorage.getItem('goho.visualTheme.v1');
+        if (savedTheme === 'cinematic' || savedTheme === 'original') document.documentElement.dataset.theme = savedTheme;
+      } catch { /* Keep the cinematic default when storage is unavailable. */ }
+    </script>
     <link rel="icon" type="image/svg+xml" href="./assets/images/goho-cat-red.svg?v=2" />
     <link rel="apple-touch-icon" href="./assets/images/goho-cat.png" />
     <link rel="stylesheet" href="./styles.css?v=0.17.50" />
     <link rel="stylesheet" href="./panel-layout.css?v=4" />
     <link rel="stylesheet" href="./community/cat-clash.css?v=4" />
+    <link rel="stylesheet" href="./theme-mode.css?v=2" />
     <script type="importmap">
       {
         "imports": {
@@ -86,6 +93,17 @@
           <button class="world-mode-choice" type="button" data-world-mode="big-system" aria-label="Big system" aria-pressed="false" title="Big system">
             <svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="1.8"/><ellipse cx="14" cy="14" rx="11" ry="4.2" transform="rotate(-24 14 14)"/><ellipse cx="14" cy="14" rx="8.4" ry="7.4" transform="rotate(42 14 14)"/><ellipse cx="14" cy="14" rx="5.4" ry="10.2" transform="rotate(-52 14 14)"/><circle cx="23.2" cy="9.5" r="1"/></svg>
           </button>
+        </div>
+        <div class="theme-switcher" id="themeSwitcher">
+          <button class="theme-switcher-trigger" id="themeSwitcherTrigger" type="button" aria-controls="themeSwitcherMenu" aria-expanded="false" aria-label="选择网页风格，当前为深空电影" title="切换网页视觉风格">
+            <svg class="theme-switcher-mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8 14.2 9.8 21.2 12l-7 2.2-2.2 7-2.2-7-7-2.2 7-2.2 2.2-7Z"/><circle cx="19" cy="5" r="1"/></svg>
+            <span class="theme-switcher-copy"><small>VISUAL STYLE</small><strong id="themeSwitcherCurrent">CINEMATIC</strong></span>
+            <svg class="theme-switcher-caret" viewBox="0 0 12 12" aria-hidden="true"><path d="m2.5 4.5 3.5 3 3.5-3"/></svg>
+          </button>
+          <div class="theme-switcher-menu" id="themeSwitcherMenu" role="group" aria-label="选择网页视觉风格" hidden>
+            <span class="theme-switcher-menu-heading">页面视觉模式 <i>LOCAL</i></span>
+            <div class="theme-switcher-options" id="themeSwitcherOptions"></div>
+          </div>
         </div>
       </div>
       <aside class="mini-map-frame" id="miniMapFrame" aria-label="3D star map">
@@ -648,5 +666,6 @@
     <script src="./games-overlay.js?v=4" type="module"></script>
     <script src="./online-modular-overlay.js?v=1" type="module"></script>
     <script src="./floating-panels.js?v=4" type="module"></script>
+    <script src="./theme-mode.js?v=2" type="module"></script>
   </body>
 </html>

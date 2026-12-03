@@ -1,0 +1,324 @@
+/* Additive page skins. Feature behavior and panel internals stay owned by their modules. */
+html[data-theme="cinematic"] {
+  color-scheme: dark;
+  --bg: #071015;
+  --text: #d1dfe4;
+  --muted: #a7bbc3;
+  --faint: #7d929a;
+  --line: rgba(171, 207, 217, .42);
+  --frame-line: rgba(196, 225, 232, .58);
+  --frame-line-soft: rgba(173, 208, 220, .36);
+  --glass: rgba(8, 18, 23, .76);
+  --glass-strong: rgba(8, 19, 24, .94);
+  --cyan: #acd5df;
+  --violet: #91a4ad;
+  --pink: #b9aaa0;
+  --lime: #c0cdbb;
+  --cinematic-glass: rgba(7, 17, 22, .84);
+  --cinematic-hairline: rgba(181, 212, 222, .38);
+}
+
+html[data-theme="cinematic"] body {
+  background: #091219;
+}
+
+html[data-theme="cinematic"] .space-app {
+  background:
+    radial-gradient(ellipse at 50% 42%, rgba(27, 54, 65, .18), transparent 58%),
+    linear-gradient(155deg, #0b171e, #081117 55%, #0d1820);
+}
+
+html[data-theme="cinematic"] #backgroundCanvas,
+html[data-theme="cinematic"] #spaceCanvas,
+html[data-theme="cinematic"] .big-system-backdrop img {
+  filter: grayscale(.55) sepia(.08) hue-rotate(-24deg) saturate(.72) brightness(.9) contrast(1.08);
+}
+
+html[data-theme="cinematic"] .star-wash {
+  background:
+    radial-gradient(ellipse at 20% 45%, rgba(102, 153, 168, .055), transparent 35%),
+    radial-gradient(ellipse at 80% 20%, rgba(104, 145, 159, .045), transparent 32%);
+}
+
+/* Soft viewport falloff and a restrained grain layer; both ignore pointer input. */
+html[data-theme="cinematic"] .space-app::before,
+html[data-theme="cinematic"] .space-app::after {
+  position: fixed;
+  inset: 0;
+  content: "";
+  pointer-events: none;
+}
+
+html[data-theme="cinematic"] .space-app::before {
+  z-index: 9;
+  background:
+    radial-gradient(ellipse at 68% 15%, rgba(112, 157, 171, .13), transparent 42%),
+    linear-gradient(180deg, rgba(2, 8, 12, .3), transparent 18%, transparent 78%, rgba(2, 8, 12, .42)),
+    radial-gradient(ellipse at center, transparent 37%, rgba(2, 8, 12, .34) 74%, rgba(2, 8, 12, .72) 100%);
+  box-shadow: inset 0 0 150px rgba(2, 8, 12, .38), inset 0 0 1px 1px rgba(169, 203, 214, .1);
+}
+
+html[data-theme="cinematic"] .space-app::after {
+  z-index: 10;
+  opacity: .09;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.82' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.42'/%3E%3C/svg%3E");
+  background-size: 180px 180px;
+  mix-blend-mode: soft-light;
+  animation: cinematic-grain-breathe 3.6s ease-in-out infinite alternate;
+}
+
+@keyframes cinematic-grain-breathe {
+  from { opacity: .065; }
+  to { opacity: .105; }
+}
+
+html[data-theme="cinematic"] .space-app :is(.world-panel, .command-rail, .mini-map-frame, .scene-control-cluster, .scene-audio-control, .live-chat, .audio-scope-window, .audio-scope-launch, .floating-tool-panel, .modular-window) {
+  border-color: var(--cinematic-hairline);
+  background-color: var(--cinematic-glass);
+  color: var(--text);
+  backdrop-filter: blur(16px) saturate(.68);
+  -webkit-backdrop-filter: blur(16px) saturate(.68);
+}
+
+html[data-theme="cinematic"] .space-app :is(.world-panel, .command-rail, .mini-map-frame, .scene-control-cluster, .scene-audio-control, .live-chat, .audio-scope-window, .floating-tool-panel, .modular-window) {
+  box-shadow: 0 18px 48px rgba(1, 7, 10, .46), 0 0 24px rgba(116, 163, 177, .07), inset 0 1px rgba(205, 230, 239, .1);
+}
+
+html[data-theme="cinematic"] .world-panel {
+  border-color: rgba(181, 212, 222, .33);
+  background-image: linear-gradient(145deg, rgba(27, 43, 50, .93), rgba(7, 16, 21, .94));
+}
+
+html[data-theme="cinematic"] .command-rail,
+html[data-theme="cinematic"] .mini-map-frame,
+html[data-theme="cinematic"] .scene-control-cluster,
+html[data-theme="cinematic"] .scene-audio-control {
+  background: linear-gradient(155deg, rgba(18, 33, 40, .94), rgba(5, 13, 17, .96));
+}
+
+html[data-theme="cinematic"] .command-rail {
+  background: linear-gradient(145deg, rgba(11, 23, 29, .98), rgba(4, 11, 15, .98));
+}
+
+html[data-theme="cinematic"] .mini-map-frame {
+  border-color: rgba(181, 212, 222, .48);
+  background: radial-gradient(ellipse at 50% 46%, rgba(58, 89, 100, .18), rgba(5, 13, 17, .7) 78%);
+  box-shadow: inset 0 0 32px rgba(120, 168, 181, .17), 0 16px 42px rgba(0, 0, 0, .48);
+}
+
+html[data-theme="cinematic"] .space-app :is(.fullscreen-toggle, .background-module-toggle, .source-credits-toggle, .world-mode-choice, .button) {
+  border-color: rgba(173, 208, 220, .31);
+  color: #b8cbd1;
+  background-color: rgba(8, 18, 23, .82);
+  box-shadow: inset 0 1px rgba(205, 230, 239, .08), 0 6px 20px rgba(1, 7, 10, .3);
+}
+
+html[data-theme="cinematic"] .space-app :is(.fullscreen-toggle, .background-module-toggle, .source-credits-toggle, .world-mode-choice):hover,
+html[data-theme="cinematic"] .space-app :is(.background-module-toggle, .source-credits-toggle)[aria-expanded="true"] {
+  border-color: rgba(194, 224, 232, .62);
+  color: #e0edf0;
+  background-color: rgba(35, 57, 65, .9);
+}
+
+html[data-theme="cinematic"] .space-app .world-mode-choice.is-active {
+  border-color: rgba(170, 210, 222, .68);
+  color: #d4e8ed;
+  background: rgba(107, 151, 165, .24);
+  box-shadow: 0 0 16px rgba(131, 182, 196, .19), inset 0 0 12px rgba(150, 195, 207, .13);
+  filter: drop-shadow(0 0 5px rgba(153, 197, 208, .24));
+}
+
+html[data-theme="cinematic"] .space-app .button-primary {
+  border-color: rgba(170, 210, 222, .68);
+  color: #e0edf0;
+  background: rgba(104, 151, 166, .25);
+  box-shadow: 0 0 22px rgba(113, 167, 182, .1);
+}
+
+html[data-theme="cinematic"] .space-app .button-primary:hover {
+  background: rgba(123, 173, 187, .36);
+}
+
+html[data-theme="cinematic"] .space-app .button-secondary {
+  border-color: rgba(173, 208, 220, .3);
+  color: var(--text);
+  background: rgba(16, 30, 36, .8);
+}
+
+html[data-theme="cinematic"] .space-app .button-secondary:hover {
+  border-color: rgba(194, 224, 232, .52);
+  background: rgba(48, 72, 80, .64);
+}
+
+html[data-theme="cinematic"] .space-app .world-label {
+  border-color: rgba(176, 207, 215, .42);
+  border-left-color: rgba(201, 224, 230, .78);
+  color: #d4e2e6;
+  background: linear-gradient(90deg, rgba(4, 11, 14, .94), rgba(8, 18, 22, .55));
+  box-shadow: 0 0 16px rgba(129, 178, 190, .1), inset 0 1px rgba(225, 241, 245, .08);
+}
+
+html[data-theme="cinematic"] .topbar {
+  border-bottom-color: var(--cinematic-hairline);
+}
+
+html[data-theme="cinematic"] .live-chat-header,
+html[data-theme="cinematic"] .game-overlay-header,
+html[data-theme="cinematic"] .modular-window-header {
+  border-bottom-color: var(--cinematic-hairline);
+  background: linear-gradient(180deg, rgba(18, 32, 39, .96), rgba(6, 15, 20, .98));
+}
+
+html[data-theme="cinematic"] .live-chat-compose {
+  background: rgba(4, 12, 16, .72);
+}
+
+html[data-theme="cinematic"] .live-chat-compose input,
+html[data-theme="cinematic"] .live-chat-compose button {
+  color: var(--text);
+  background-color: rgba(8, 18, 23, .9);
+}
+
+html[data-theme="cinematic"] .live-chat-message-head,
+html[data-theme="cinematic"] .audio-scope-window-title {
+  color: rgba(190, 218, 225, .84);
+}
+
+html[data-theme="cinematic"] .live-chat-compose,
+html[data-theme="cinematic"] .live-chat-compose input,
+html[data-theme="cinematic"] .live-chat-compose button,
+html[data-theme="cinematic"] .live-chat-resize-handle,
+html[data-theme="cinematic"] .audio-scope-close {
+  border-color: var(--cinematic-hairline);
+}
+
+html[data-theme="cinematic"] :is(.world-panel, .command-rail, .mini-map-frame, .live-chat, .audio-scope-window, .floating-tool-panel) :is(h1, h2, h3, strong, .section-heading) {
+  text-shadow: 0 0 14px rgba(146, 192, 207, .08);
+}
+
+html[data-theme="cinematic"] :is(.world-mode-selector, .theme-switcher-trigger, .theme-switcher-menu) {
+  border: 1px solid var(--cinematic-hairline);
+  background: rgba(8, 19, 25, .78);
+  box-shadow: 0 8px 24px rgba(2, 8, 12, .3), inset 0 1px rgba(205, 230, 239, .045);
+  backdrop-filter: blur(16px) saturate(.68);
+  -webkit-backdrop-filter: blur(16px) saturate(.68);
+}
+
+/* Compact style selector alongside the existing world display choices. */
+.theme-switcher {
+  position: relative;
+  display: grid;
+  justify-items: end;
+  margin-top: 5px;
+  font-family: var(--mono, ui-monospace, monospace);
+}
+
+.theme-switcher-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 32px;
+  max-width: min(190px, calc(100vw - 20px));
+  padding: 4px 8px 4px 6px;
+  border: 1px solid var(--frame-line-soft);
+  border-radius: 9px;
+  color: var(--text);
+  background: rgba(7, 13, 25, .78);
+  cursor: pointer;
+  text-align: left;
+  transition: border-color .16s ease, background-color .16s ease, color .16s ease;
+}
+
+.theme-switcher-trigger:hover,
+.theme-switcher-trigger[aria-expanded="true"] {
+  border-color: var(--frame-line);
+  color: var(--text);
+  background-color: rgba(14, 29, 37, .92);
+}
+
+.theme-switcher-trigger:focus-visible,
+.theme-switcher-option:focus-visible {
+  outline: 2px solid rgba(158, 205, 220, .78);
+  outline-offset: 2px;
+}
+
+.theme-switcher-mark { width: 17px; height: 17px; flex: 0 0 17px; fill: none; stroke: currentColor; stroke-width: 1.15; stroke-linecap: round; stroke-linejoin: round; }
+.theme-switcher-copy { display: grid; min-width: 0; gap: 2px; }
+.theme-switcher-copy small { color: var(--faint); font-size: 6px; letter-spacing: .14em; line-height: 1; }
+.theme-switcher-copy strong { overflow: hidden; color: var(--muted); font-size: 8px; font-weight: 600; letter-spacing: .1em; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
+.theme-switcher-caret { width: 10px; height: 10px; flex: 0 0 10px; fill: none; stroke: currentColor; stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round; }
+
+.theme-switcher-menu {
+  position: absolute;
+  z-index: 1200;
+  top: calc(100% + 6px);
+  right: 0;
+  display: grid;
+  width: min(236px, calc(100vw - 16px));
+  gap: 5px;
+  padding: 8px;
+  border: 1px solid var(--frame-line-soft);
+  border-radius: 11px;
+  color: var(--text);
+  background: rgba(7, 13, 25, .94);
+  box-shadow: 0 16px 38px rgba(0, 0, 0, .36), inset 0 1px rgba(255, 255, 255, .045);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+.theme-switcher-menu[hidden] { display: none; }
+.theme-switcher-menu-heading { display: flex; justify-content: space-between; align-items: center; padding: 2px 5px 5px; color: var(--muted); font-size: 8px; letter-spacing: .1em; }
+.theme-switcher-menu-heading i { color: var(--faint); font-size: 6px; font-style: normal; letter-spacing: .14em; }
+.theme-switcher-options { display: grid; gap: 4px; }
+
+.theme-switcher-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 43px;
+  padding: 6px 9px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  color: var(--text);
+  background: rgba(122, 161, 176, .045);
+  cursor: pointer;
+  text-align: left;
+}
+
+.theme-switcher-option:hover,
+.theme-switcher-option[aria-pressed="true"] {
+  border-color: var(--frame-line-soft);
+  background: rgba(122, 161, 176, .11);
+}
+
+.theme-switcher-option > span { display: grid; gap: 3px; }
+.theme-switcher-option strong { font-size: 10px; font-weight: 600; }
+.theme-switcher-option small { color: var(--faint); font-size: 6px; letter-spacing: .1em; }
+.theme-switcher-option > i { color: var(--cyan); font-size: 12px; font-style: normal; opacity: 0; }
+.theme-switcher-option[aria-pressed="true"] > i { opacity: 1; }
+
+@media (max-width: 700px) {
+  .theme-switcher { margin-top: 4px; }
+  .theme-switcher-trigger { min-height: 27px; gap: 5px; padding: 3px 6px 3px 5px; }
+  .theme-switcher-mark { width: 14px; height: 14px; flex-basis: 14px; }
+  .theme-switcher-copy small { display: none; }
+  .theme-switcher-copy strong { font-size: 7px; }
+  .theme-switcher-caret { width: 9px; height: 9px; flex-basis: 9px; }
+}
+
+@media (max-width: 420px) {
+  .theme-switcher-trigger { min-height: 25px; }
+  .theme-switcher-menu { width: min(220px, calc(100vw - 12px)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-theme="cinematic"] .space-app::after { animation: none; }
+  .theme-switcher-trigger { transition: none; }
+}
+
+html[data-theme="original"] .space-app::before,
+html[data-theme="original"] .space-app::after {
+  display: none;
+}
