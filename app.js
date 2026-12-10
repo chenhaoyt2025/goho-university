@@ -1,3 +1,13 @@
+import {
+  displayFirmwareVersion,
+  extractFirmwareVersionFromLabels,
+  isFirmwareEntryVisible,
+  parseCdcFirmwareVersionLine,
+  preserveCdcReleaseVersion,
+  selectRuntimeFirmwareVersion,
+  verifyFirmwareIntegrity,
+} from './firmware-catalog.mjs?v=1';
+
 const dfuButton = document.querySelector('#dfuButton');
 const flashButton = document.querySelector('#flashButton');
 const flashProgress = document.querySelector('#flashProgress');
@@ -569,15 +579,14 @@ function firmwareNameFromDeviceLabels(labels) {
 function refreshDetectedFirmwareName() {
   const labels = [...deviceFirmwareNamesByIdentity.values()].flat();
   detectedFirmwareName = firmwareNameFromDeviceLabels(labels);
-  const versionMatch = labels.map((label) => String(label).match(
-    /(?:firmware|fw|version|ver)[\s:=._-]*v?(\d+(?:\.\d+){1,3})\b|(?:^|[\s_-])v(\d+(?:\.\d+){1,3})\b/i,
-  )).find(Boolean);
+  const cdcRuntimeLabels = labels.filter((label) => String(label).startsWith('__GOHO_RUNTIME_VERSION__'));
+  const version = extractFirmwareVersionFromLabels(cdcRuntimeLabels) || extractFirmwareVersionFromLabels(labels);
   detectedFirmwareVersion = detectedFirmwareName
-    ? (versionMatch?.[1] || versionMatch?.[2] || '')
+    ? version
     : '';
 }
 
-function rememberCdcFirmwareVersion(productLabel, version) {
+function rememberCdcFirmwareVersion(productLabel, version, isRelease = false) {
   if (!serialPort || !version) return;
   const identity = serialPortNoticeIdentity(serialPort);
   if (!identity) return;
@@ -588,9 +597,23 @@ function rememberCdcFirmwareVersion(productLabel, version) {
   if (!isGohoDevice) return;
 
   const moduleName = firmwareNameFromDeviceLabels([...currentLabels, productLabel]) || productLabel || 'GOHO';
+  const previousRuntimeLabel = [...currentLabels].reverse().find((label) => String(label).startsWith('__GOHO_RUNTIME_VERSION__'));
+  const previousVersion = String(previousRuntimeLabel || '').match(/\bver:([^\s]+)/i)?.[1] || '';
+  version = preserveCdcReleaseVersion(previousVersion, version, isRelease);
   const retainedLabels = currentLabels.filter((label) => !String(label).startsWith('__GOHO_RUNTIME_VERSION__'));
   retainedLabels.push(`__GOHO_RUNTIME_VERSION__ ${moduleName} ver:${version}`);
   deviceFirmwareNamesByIdentity.set(identity, retainedLabels);
+  refreshDetectedFirmwareName();
+  updateFirmwareStatusRows();
+}
+
+function clearCdcFirmwareVersion(identity) {
+  if (!identity) return;
+  const currentLabels = deviceFirmwareNamesByIdentity.get(identity);
+  if (!currentLabels) return;
+  const retainedLabels = currentLabels.filter((label) => !String(label).startsWith('__GOHO_RUNTIME_VERSION__'));
+  if (retainedLabels.length) deviceFirmwareNamesByIdentity.set(identity, retainedLabels);
+  else deviceFirmwareNamesByIdentity.delete(identity);
   refreshDetectedFirmwareName();
   updateFirmwareStatusRows();
 }
@@ -600,13 +623,8 @@ function captureCdcFirmwareVersion(bytes) {
   const lines = `${cdcFirmwareInfoLineBuffer}${text}`.split(/\r\n|\n|\r/);
   cdcFirmwareInfoLineBuffer = lines.pop() || '';
   for (const line of lines) {
-    const banner = line.match(/^\s*BOOT\s+(.+?)\s+v(\d+(?:\.\d+){1,3})(?:[-\s].*)?\s*$/i);
-    if (banner) {
-      rememberCdcFirmwareVersion(banner[1], banner[2]);
-      continue;
-    }
-    const status = line.match(/\bversion\s*=\s*v?(\d+(?:\.\d+){1,3})\b/i);
-    if (status) rememberCdcFirmwareVersion('', status[1]);
+    const parsed = parseCdcFirmwareVersionLine(line);
+    if (parsed) rememberCdcFirmwareVersion(parsed.productLabel, parsed.version, parsed.isRelease);
   }
 }
 
@@ -629,7 +647,7 @@ function firmwareStatusRows() {
     bootloader: midiReportedBootloaderVersion || installedBootloaderVersion || '',
     bootloaderName: midiReportedBootloaderName || installedBootloaderName || 'bootloader',
     firmwareName: midiReportedFirmwareName || detectedFirmwareName || '',
-    firmwareVersion: midiReportedFirmwareVersion || detectedFirmwareVersion || '',
+    firmwareVersion: selectRuntimeFirmwareVersion(detectedFirmwareVersion, midiReportedFirmwareVersion, detectedFirmwareVersion),
   };
 }
 
@@ -1341,7 +1359,9 @@ function parseFlashAddress(value, fallback) {
 function catalogLabel(entry) {
   const name = entry.name || entry.id || '未命名固件';
   const displayName = formatFirmwareName(name);
-  return entry.version ? `${displayName} · ${formatFirmwareName(entry.version)}` : displayName;
+  const version = displayFirmwareVersion(entry);
+  const testLabel = entry.type === 'application-test' && String(entry.status || '').toUpperCase() === 'TEST' ? ' · TEST' : '';
+  return version ? `${displayName} · ${version}${testLabel}` : displayName;
 }
 
 function formatFirmwareName(value) {
@@ -1486,7 +1506,7 @@ function renderBootloaderVersionMenu() {
 function renderFirmwareCatalog() {
   diskFirmwareEntries = firmwareCatalog.firmwares.filter((entry) => {
     const source = catalogSource(entry, 'firmware');
-    return source.type === 'application'
+    return isFirmwareEntryVisible(entry, adminMode)
       && source.format === 'bin'
       && (adminMode || isGohoFirmwareEntry(entry));
   });
@@ -1583,8 +1603,13 @@ function renderFirmwareVersions(groupIndex) {
     option.type = 'button';
     option.className = 'firmware-version-option';
     option.setAttribute('role', 'menuitem');
-    option.textContent = formatFirmwareName(entry.version || entry.id || entry.file || '未命名版本');
+    const testLabel = entry.type === 'application-test' && String(entry.status || '').toUpperCase() === 'TEST' ? ' · TEST' : '';
+    option.textContent = `${displayFirmwareVersion(entry)}${testLabel}`;
     option.addEventListener('click', () => {
+      if (!isFirmwareEntryVisible(entry, adminMode)) {
+        setVirtualDiskStatus('该测试固件仅在管理员模式下可用');
+        return;
+      }
       if (!virtualDiskReady) {
         setVirtualDiskStatus('进入 GOHO UPDATE 磁盘模式后才能烧录');
         return;
@@ -1666,12 +1691,17 @@ firmwareLocalButton.addEventListener('click', () => {
 
 async function writeOnlineDiskFirmware(entry) {
   if (!entry || !virtualDiskReady || virtualDiskBusy || virtualDiskSourceLoading) return;
+  if (!isFirmwareEntryVisible(entry, adminMode)) {
+    setVirtualDiskStatus('该测试固件仅在管理员模式下可用');
+    return;
+  }
   virtualDiskSourceLoading = true;
   updateFirmwareSourceUi();
   setVirtualDiskStatus(`正在下载 ${catalogLabel(entry)}…`);
   try {
     const source = catalogSource(entry, 'firmware');
     const resolved = await resolveFirmwareSource(source);
+    if (!isFirmwareEntryVisible(entry, adminMode)) throw new Error('管理员模式已关闭，已取消测试固件下载');
     if (!virtualDiskReady || !virtualDiskHandle) throw new Error('GOHO UPDATE 已断开，请重新进入磁盘模式');
     const fileName = decodeURIComponent(new URL(source.url).pathname.split('/').pop() || `${entry.id || 'application'}.bin`);
     if (!fileName.toLowerCase().endsWith('.bin')) throw new Error('虚拟磁盘只支持 application BIN');
@@ -1899,7 +1929,9 @@ async function resolveFirmwareSource(source) {
   }
   const response = await fetch(source.url, { cache: 'no-store' });
   if (!response.ok) throw new Error(`${source.name} 下载失败：HTTP ${response.status}`);
-  return { ...source, bytes: new Uint8Array(await response.arrayBuffer()) };
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  if (source.catalog) await verifyFirmwareIntegrity(source.catalog, bytes);
+  return { ...source, bytes };
 }
 
 async function loadDfuImages() {
@@ -5522,6 +5554,7 @@ async function findAuthorizedGohoSerialPort() {
 }
 
 async function closeCurrentSerialPort() {
+  const identity = serialPortNoticeIdentity(serialPort);
   await stopReading();
   if (serialWriter) {
     try { serialWriter.releaseLock(); } catch { /* already released */ }
@@ -5531,16 +5564,19 @@ async function closeCurrentSerialPort() {
     try { await serialPort.close(); } catch { /* device may already be disconnected */ }
     serialPort = undefined;
   }
+  clearCdcFirmwareVersion(identity);
 }
 
 async function handleSerialPortDisconnect(port) {
   if (serialPort !== port) return;
+  const identity = serialPortNoticeIdentity(port);
   try { await stopReading(); } catch { /* the device is already gone */ }
   if (serialWriter) {
     try { serialWriter.releaseLock(); } catch { /* already released */ }
     serialWriter = undefined;
   }
   serialPort = undefined;
+  clearCdcFirmwareVersion(identity);
   serialButton.textContent = '选择 CDC 设备';
   serialStatus.textContent = 'CDC 设备已断开';
   setAudioStatus('USB Audio / CDC 设备已断开，请检查固件或 USB 连接');
@@ -5563,6 +5599,7 @@ async function connectGohoSerialAutomatically() {
   serialPort = port;
   if (!serialPort.readable) await serialPort.open({ baudRate: Number(baudRate.value) });
   serialWriter = serialPort.writable.getWriter();
+  clearCdcFirmwareVersion(serialPortNoticeIdentity(serialPort));
   resetCdcFirmwareVersionCapture();
   rememberGohoCdcPort(serialPort);
   monitorPanel.hidden = false;
@@ -5623,6 +5660,7 @@ serialButton.addEventListener('click', async () => {
   }
   try {
     if (serialPort) {
+      const identity = serialPortNoticeIdentity(serialPort);
       await stopReading();
       if (serialWriter) {
         serialWriter.releaseLock();
@@ -5630,6 +5668,7 @@ serialButton.addEventListener('click', async () => {
       }
       await serialPort.close();
       serialPort = undefined;
+      clearCdcFirmwareVersion(identity);
       serialButton.textContent = '选择 CDC 设备';
       serialStatus.textContent = '已断开';
       return;
@@ -5640,6 +5679,7 @@ serialButton.addEventListener('click', async () => {
     rememberGohoCdcPort(serialPort);
     await serialPort.open({ baudRate: Number(baudRate.value) });
     serialWriter = serialPort.writable.getWriter();
+    clearCdcFirmwareVersion(serialPortNoticeIdentity(serialPort));
     resetCdcFirmwareVersionCapture();
     monitorPanel.hidden = false;
     serialButton.textContent = '断开串口';
