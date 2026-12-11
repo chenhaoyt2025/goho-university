@@ -2,22 +2,24 @@ const VERSION_TOKEN = String.raw`v?(\d+(?:\.\d+){1,3}(?:[-+][A-Za-z0-9][A-Za-z0-
 
 export function isFirmwareEntryVisible(entry, adminMode = false) {
   const type = String(entry?.type || 'application').trim().toLowerCase();
-  if (entry?.adminOnly === true && !adminMode) return false;
   if (type === 'application-test') {
     return adminMode === true
       && entry?.adminOnly === true
       && String(entry?.status || '').toUpperCase() === 'TEST';
   }
-  return type === 'application';
+  if (type !== 'application') return false;
+
+  const isTest = String(entry?.status || '').trim().toUpperCase() === 'TEST';
+  if (!adminMode && (entry?.adminOnly === true || isTest)) return false;
+  return true;
 }
 
 export function displayFirmwareVersion(entry) {
-  const displayVersion = String(entry?.displayVersion || '').trim();
-  if (displayVersion) return displayVersion;
-  const version = String(entry?.version || '').trim();
-  const releaseLabel = String(entry?.releaseLabel || '').trim();
-  if (version && releaseLabel && !version.endsWith(`-${releaseLabel}`)) return `${version}-${releaseLabel}`;
-  return version || String(entry?.id || entry?.file || '').trim();
+  return String(entry?.version || '').trim();
+}
+
+export function displayFirmwareProductName(entry) {
+  return String(entry?.name || '').trim() || '未命名模块';
 }
 
 export function parseCdcFirmwareVersionLine(line) {

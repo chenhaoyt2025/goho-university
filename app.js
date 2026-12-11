@@ -1,4 +1,5 @@
 import {
+  displayFirmwareProductName,
   displayFirmwareVersion,
   extractFirmwareVersionFromLabels,
   isFirmwareEntryVisible,
@@ -6,7 +7,7 @@ import {
   preserveCdcReleaseVersion,
   selectRuntimeFirmwareVersion,
   verifyFirmwareIntegrity,
-} from './firmware-catalog.mjs?v=1';
+} from './firmware-catalog.mjs?v=2';
 
 const dfuButton = document.querySelector('#dfuButton');
 const flashButton = document.querySelector('#flashButton');
@@ -1357,11 +1358,7 @@ function parseFlashAddress(value, fallback) {
 }
 
 function catalogLabel(entry) {
-  const name = entry.name || entry.id || '未命名固件';
-  const displayName = formatFirmwareName(name);
-  const version = displayFirmwareVersion(entry);
-  const testLabel = entry.type === 'application-test' && String(entry.status || '').toUpperCase() === 'TEST' ? ' · TEST' : '';
-  return version ? `${displayName} · ${version}${testLabel}` : displayName;
+  return displayFirmwareProductName(entry);
 }
 
 function formatFirmwareName(value) {
@@ -1512,7 +1509,7 @@ function renderFirmwareCatalog() {
   });
   const grouped = new Map();
   diskFirmwareEntries.forEach((entry) => {
-    const name = entry.name || entry.id || '未命名模块';
+    const name = displayFirmwareProductName(entry);
     if (!grouped.has(name)) grouped.set(name, []);
     grouped.get(name).push(entry);
   });
@@ -1539,7 +1536,7 @@ function renderFirmwareCatalog() {
     option.setAttribute('role', 'option');
     option.setAttribute('aria-selected', 'false');
     option.innerHTML = `<span></span><span aria-hidden="true">›</span>`;
-    option.firstElementChild.textContent = formatFirmwareName(group.name);
+    option.firstElementChild.textContent = group.name;
     const reveal = () => renderFirmwareVersions(index);
     option.addEventListener('pointerenter', reveal);
     option.addEventListener('focus', reveal);
@@ -1603,8 +1600,7 @@ function renderFirmwareVersions(groupIndex) {
     option.type = 'button';
     option.className = 'firmware-version-option';
     option.setAttribute('role', 'menuitem');
-    const testLabel = entry.type === 'application-test' && String(entry.status || '').toUpperCase() === 'TEST' ? ' · TEST' : '';
-    option.textContent = `${displayFirmwareVersion(entry)}${testLabel}`;
+    option.textContent = displayFirmwareVersion(entry);
     option.addEventListener('click', () => {
       if (!isFirmwareEntryVisible(entry, adminMode)) {
         setVirtualDiskStatus('该测试固件仅在管理员模式下可用');

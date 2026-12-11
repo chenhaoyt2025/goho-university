@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { webcrypto } from 'node:crypto';
 import {
   displayFirmwareVersion,
+  displayFirmwareProductName,
   extractFirmwareVersionFromLabels,
   isExtendedFirmwareVersion,
   isFirmwareEntryVisible,
@@ -23,20 +24,24 @@ const betaEntry = {
   recommended: false,
 };
 
-test('application-test entries are visible only in admin mode with the required flags', () => {
+test('test and admin-only firmware is hidden from ordinary users', () => {
   assert.equal(isFirmwareEntryVisible(betaEntry, false), false);
   assert.equal(isFirmwareEntryVisible(betaEntry, true), true);
   assert.equal(isFirmwareEntryVisible({ ...betaEntry, adminOnly: false }, true), false);
   assert.equal(isFirmwareEntryVisible({ ...betaEntry, status: 'RELEASE' }, true), false);
-  // Existing application records remain compatible; application-test is the
-  // explicit admin-only manifest type for firmware test candidates.
-  assert.equal(isFirmwareEntryVisible({ type: 'application', status: 'TEST' }, false), true);
+  assert.equal(isFirmwareEntryVisible({ type: 'application', status: 'TEST' }, false), false);
+  assert.equal(isFirmwareEntryVisible({ type: 'application', status: 'TEST' }, true), true);
+  assert.equal(isFirmwareEntryVisible({ type: 'application', adminOnly: true, status: 'RELEASE' }, false), false);
+  assert.equal(isFirmwareEntryVisible({ type: 'application', version: '0.4.0' }, false), true);
 });
 
-test('displayVersion is preserved verbatim and releaseLabel is a fallback', () => {
-  assert.equal(displayFirmwareVersion(betaEntry), '0.3.5-B01');
-  assert.equal(displayFirmwareVersion({ version: '0.3.5', releaseLabel: 'B01' }), '0.3.5-B01');
+test('catalog labels use official product name and only the manifest version', () => {
+  assert.equal(displayFirmwareProductName({ name: 'GOHO Bennu', id: 'tinyusb-shared-task-006' }), 'GOHO Bennu');
+  assert.equal(displayFirmwareProductName({ id: 'tinyusb-shared-task-006' }), '未命名模块');
+  assert.equal(displayFirmwareVersion({ ...betaEntry, version: '0.4.0B', displayVersion: '0.4.0B TinyUSB TEST TASK-006', releaseLabel: 'Shared' }), '0.4.0B');
+  assert.equal(displayFirmwareVersion({ version: '0.3.5', releaseLabel: 'B01' }), '0.3.5');
   assert.equal(displayFirmwareVersion({ version: '0.3.5' }), '0.3.5');
+  assert.equal(displayFirmwareVersion({ id: 'tinyusb-shared-task-006' }), '');
   assert.equal(betaEntry.default, false);
   assert.equal(betaEntry.recommended, false);
 });
