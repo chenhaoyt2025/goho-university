@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { webcrypto } from 'node:crypto';
 import {
+  adminDfuComboEntries,
+  validateBennuComboDfu,
   displayFirmwareVersion,
   displayFirmwareProductName,
   extractFirmwareVersionFromLabels,
@@ -79,4 +81,28 @@ test('download verification checks byte length and SHA-256', async () => {
   await assert.rejects(() => verifyFirmwareIntegrity({ ...entry, sizeBytes: data.byteLength + 1 }, data, webcrypto.subtle), /长度校验失败/);
   await assert.rejects(() => verifyFirmwareIntegrity({ ...entry, sha256: '0'.repeat(64) }, data, webcrypto.subtle), /SHA-256 校验失败/);
   await assert.rejects(() => verifyFirmwareIntegrity({ ...betaEntry, sizeBytes: data.byteLength }, data, webcrypto.subtle), /必须同时提供文件长度和 SHA-256/);
+});
+
+test('Bennu Combo is a dated admin-only ROM DFU choice, never a virtual-disk app', () => {
+  assert.deepEqual(adminDfuComboEntries(false), []);
+  assert.deepEqual(adminDfuComboEntries('true'), []);
+  const [combo] = adminDfuComboEntries(true);
+  assert.equal(combo.buildDate, '2026-12-16');
+  assert.equal(combo.type, 'dfu-combo');
+  assert.equal(combo.format, 'hex');
+  assert.equal(combo.flashAddress, '0x08000000');
+  assert.match(combo.file, /0aba48932e0c5f82ccb90e2399ea4d7a9f7b53b6/);
+  assert.equal(isFirmwareEntryVisible(combo, true), false);
+});
+
+test('Bennu Combo flashing requires DfuSe and four exact erasable H743 sectors', () => {
+  const image = { address: 0x08000000, data: new Uint8Array(481976) };
+  const segment = { start: 0x08000000, end: 0x08200000, size: 0x20000, erasable: true };
+  assert.doesNotThrow(() => validateBennuComboDfu(image, 2, [segment]));
+  assert.throws(() => validateBennuComboDfu(image, 1, [segment]));
+  assert.throws(() => validateBennuComboDfu(image, 2, []));
+  assert.throws(() => validateBennuComboDfu(image, 2, [{ ...segment, erasable: false }]));
+  assert.throws(() => validateBennuComboDfu(image, 2, [{ ...segment, size: 0x100000 }]));
+  assert.throws(() => validateBennuComboDfu(image, 2, [{ ...segment, end: 0x08060000 }]));
+  assert.throws(() => validateBennuComboDfu({ ...image, address: 0x081e0000 }, 2, [segment]));
 });

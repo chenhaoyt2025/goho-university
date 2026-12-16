@@ -1,4 +1,5 @@
 import {
+  adminDfuComboEntries,
   displayFirmwareProductName,
   displayFirmwareVersion,
   extractFirmwareVersionFromLabels,
@@ -6,8 +7,9 @@ import {
   parseCdcFirmwareVersionLine,
   preserveCdcReleaseVersion,
   selectRuntimeFirmwareVersion,
+  validateBennuComboDfu,
   verifyFirmwareIntegrity,
-} from './firmware-catalog.mjs?v=2';
+} from './firmware-catalog.mjs?v=3';
 
 const dfuButton = document.querySelector('#dfuButton');
 const flashButton = document.querySelector('#flashButton');
@@ -49,7 +51,8 @@ function toggleAdminMode() {
   adminMode = !adminMode;
   document.body.classList.toggle('admin-mode', adminMode);
   if (dfuPanel) dfuPanel.hidden = !adminMode;
-  if (!adminMode && selectedBootloader?.catalog && !isGohoFirmwareEntry(selectedBootloader.catalog)) {
+  if (!adminMode && selectedBootloader?.catalog && (selectedBootloader.catalog.adminOnly === true
+    || !isGohoFirmwareEntry(selectedBootloader.catalog))) {
     selectedBootloader = undefined;
   }
   serialPanel.hidden = !adminMode;
@@ -635,7 +638,7 @@ function resetCdcFirmwareVersionCapture() {
 }
 
 function firmwareVersionFromSource(source) {
-  const catalogVersion = source?.catalog?.version;
+  const catalogVersion = source?.catalog?.bootloaderVersion || source?.catalog?.version;
   if (catalogVersion) return String(catalogVersion).trim();
   const label = source?.file?.name || source?.name || '';
   const match = String(label).match(/(?:^|[\s._-])v?(\d+(?:\.\d+){1,3})(?=$|[\s._-])/i);
@@ -1402,7 +1405,7 @@ function updateFirmwareSourceUi() {
   const diskSourceBusy = virtualDiskBusy || virtualDiskSourceLoading;
   const dfuLocked = !dfuModeReady || flashing;
   const firmwareBrowseLocked = diskSourceBusy || !diskFirmwareGroups.length;
-  gohoBootloaderButton.disabled = dfuLocked || bootloaderVersionEntries.length === 0;
+  gohoBootloaderButton.disabled = dfuLocked || (!bootloaderVersionEntries.length && !adminDfuComboEntries(adminMode).length);
   bootloaderLocalButton.disabled = dfuLocked;
   bootloaderFile.disabled = dfuLocked;
   dfuButton.disabled = dfuModeReady || flashing;
@@ -1464,7 +1467,8 @@ function renderBootloaderVersionMenu() {
     .sort((a, b) => Number(bootloaderVariant(a) === 'ex') - Number(bootloaderVariant(b) === 'ex'));
 
   bootloaderVersionMenu.replaceChildren();
-  if (!bootloaderVersionEntries.length) {
+  const dfuEntries = [...bootloaderVersionEntries, ...adminDfuComboEntries(adminMode)];
+  if (!dfuEntries.length) {
     bootloaderVersionMenu.append(Object.assign(document.createElement('span'), {
       className: 'firmware-menu-empty',
       textContent: '在线 bootloader 不可用',
@@ -1472,19 +1476,20 @@ function renderBootloaderVersionMenu() {
     return;
   }
 
-  bootloaderVersionEntries.forEach((entry) => {
+  dfuEntries.forEach((entry) => {
+    const isCombo = entry.type === 'dfu-combo';
     const option = document.createElement('button');
-    const version = formatFirmwareName(entry.version || entry.id);
+    const version = isCombo ? entry.version : formatFirmwareName(entry.version || entry.id);
     const variantName = formatFirmwareName(entry.name || (bootloaderVariant(entry) === 'ex' ? 'GOHO Bootloader EX' : 'GOHO Bootloader'));
     const buildDate = entry.buildDate || entry.date;
     option.type = 'button';
     option.className = 'firmware-version-option';
-    option.classList.toggle('is-admin-only', !isGohoFirmwareEntry(entry));
+    option.classList.toggle('is-admin-only', entry.adminOnly === true || !isGohoFirmwareEntry(entry));
     option.setAttribute('role', 'menuitem');
     option.textContent = `${variantName} · ${version}${buildDate ? ` · ${buildDate}` : ''}`;
     option.addEventListener('click', () => {
-      if (!dfuModeReady) return;
-      selectedBootloader = catalogSource(entry, 'bootloader');
+      if (!dfuModeReady || (isCombo && !adminMode)) return;
+      selectedBootloader = catalogSource(entry, isCombo ? 'dfu-combo' : 'bootloader');
       lastChosenBootloaderLabel = selectedBootloader.name;
       bootloaderVersionMenu.hidden = true;
       gohoBootloaderButton.setAttribute('aria-expanded', 'false');
@@ -1933,6 +1938,7 @@ async function resolveFirmwareSource(source) {
 async function loadDfuImages() {
   if (!dfuModeReady || !selectedBootloader) throw new Error('请先确认 DFU 模式并选择 goho bootloader');
   const sources = [selectedBootloader];
+  if (sources.some((source) => source.type === 'dfu-combo') && !adminMode) throw new Error('Combo 只在管理员 DFU 模式可用');
   return Promise.all(sources.map(async (source) => ({
     source,
     ...(await loadFirmwareImage(await resolveFirmwareSource(source))),
@@ -2153,6 +2159,11 @@ async function flashDfu() {
     if (descriptor && !descriptor.canDownload) throw new Error('DFU 设备不支持下载');
     const manifestationTolerant = descriptor?.manifestationTolerant ?? true;
     const protocol = settings.alternate.interfaceProtocol;
+    for (const image of images) {
+      if (image.source.type === 'dfu-combo') {
+        validateBennuComboDfu(image, protocol, parseMemoryDescriptor(settings.alternate.interfaceName));
+      }
+    }
     if (images.length > 1 && protocol !== 0x02) {
       throw new Error('当前 DFU 接口不支持按地址写入 Bootloader + Application；请使用 HEX 或 Combo 固件');
     }

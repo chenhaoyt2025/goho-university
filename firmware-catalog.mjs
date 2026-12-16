@@ -101,3 +101,39 @@ export async function verifyFirmwareIntegrity(entry, bytes, subtle = globalThis.
   if (actualHash.toLowerCase() !== expectedHash.toLowerCase()) throw new Error('固件 SHA-256 校验失败');
   return { verified: true, sizeBytes: size, sha256: actualHash };
 }
+
+// This is a ROM DFU image, never an application for the GOHO UPDATE disk.
+const BENNU_DFU_COMBO = Object.freeze({
+  id: 'bennu-b06-ram768-dfu-combo-test',
+  name: 'GOHO Bennu DFU Combo (TEST)',
+  version: '0.4.0-B06 + BL 1.1.0',
+  bootloaderVersion: '1.1.0',
+  buildDate: '2026-12-16',
+  file: "https://raw.githubusercontent.com/chenhaoyt2025/GOHO-firmware/0aba48932e0c5f82ccb90e2399ea4d7a9f7b53b6/bennu/dfu-combo/GOHO-BENNU-v0.4.0-B06-BL1.1.0-RAM768-DFU-COMBO-TEST.hex",
+  format: 'hex',
+  type: 'dfu-combo',
+  adminOnly: true,
+  status: 'TEST',
+  flashAddress: '0x08000000',
+  sizeBytes: 1325600,
+  sha256: '58c012b7cb5ad1df435241e6619ce59e0d5437caca4adf029fae5ad9933f40bb',
+});
+
+export function adminDfuComboEntries(adminMode) {
+  return adminMode === true ? [BENNU_DFU_COMBO] : [];
+}
+
+export function validateBennuComboDfu(image, protocol, segments) {
+  const flashStart = 0x08000000;
+  const sectorSize = 0x20000;
+  if (image.address !== flashStart || image.data.byteLength !== 481976 || protocol !== 0x02) {
+    throw new Error('Bennu Combo 仅支持 STM32 ROM DFU，地址和镜像长度必须匹配');
+  }
+  for (let addr = flashStart; addr < flashStart + image.data.byteLength; addr += sectorSize) {
+    const sector = segments.find((range) => range.start <= addr && range.end > addr);
+    if (!sector?.erasable || sector.size !== sectorSize || (addr - sector.start) % sectorSize !== 0
+      || sector.end < addr + sectorSize || addr + sectorSize > 0x081e0000) {
+      throw new Error('Bennu Combo 的 Flash 扇区布局不匹配，已阻止擦除');
+    }
+  }
+}
