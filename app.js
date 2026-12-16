@@ -2000,7 +2000,7 @@ function setDfuDeviceReady(device, automatic = false) {
   updateFirmwareSourceUi();
 }
 
-function findDfuInterface(device) {
+function listDfuInterfaces(device) {
   if (!isGohoDfuDevice(device)) {
     throw new Error(`只接受 ${GOHO_DFU_PRODUCT_NAME}（STM32 0483:DF11）；当前设备：${deviceName(device)}`);
   }
@@ -2014,20 +2014,38 @@ function findDfuInterface(device) {
       }
     }
   }
+  if (!matches.length) throw new Error('没有找到标准 DFU 接口；请确认设备已经进入 DFU 模式');
+  return matches;
+}
+
+function findDfuInterface(device) {
+  const matches = listDfuInterfaces(device);
   const internalFlash = matches.find(({ alternate }) => (alternate.interfaceName || '').includes('0x08000000'));
   if (internalFlash) return internalFlash;
   if (matches.length) return matches[0];
   throw new Error('没有找到标准 DFU 接口；请确认设备已经进入 DFU 模式');
 }
 
-async function openDfuDevice(device) {
-  const settings = findDfuInterface(device);
-  await device.open();
+async function openDfuDevice(device, combo) {
+  let settings = findDfuInterface(device);
+  if (!device.opened) await device.open();
+  if (combo) {
+    const { resolveRomFlashInterface } = await import('./dfu-rom-interface.mjs');
+    settings = await resolveRomFlashInterface(device, listDfuInterfaces(device), (name) => {
+      if (!/^@Internal Flash\s*\//i.test(name)) return false;
+      try {
+        validateBennuComboDfu(combo, 0x02, parseMemoryDescriptor(name));
+        return true;
+      } catch { return false; }
+    });
+  }
   if (!device.configuration || device.configuration.configurationValue !== settings.configuration.configurationValue) {
     await device.selectConfiguration(settings.configuration.configurationValue);
   }
   await device.claimInterface(settings.intf.interfaceNumber);
-  if (settings.alternate.alternateSetting !== 0) {
+  const activeAlternate = device.configuration.interfaces
+    .find((item) => item.interfaceNumber === settings.intf.interfaceNumber)?.alternate?.alternateSetting ?? 0;
+  if (settings.alternate.alternateSetting !== activeAlternate) {
     await device.selectAlternateInterface(settings.intf.interfaceNumber, settings.alternate.alternateSetting);
   }
   return settings;
@@ -2173,8 +2191,10 @@ async function flashDfu() {
   try {
     const images = await loadDfuImages();
     setDfuStatus('正在连接 STM32 DFU（尚未擦除 Flash）');
-    const settings = await openDfuDevice(selectedUsbDevice);
+    const combo = images.find((image) => image.source.type === 'dfu-combo');
+    const settings = await openDfuDevice(selectedUsbDevice, combo);
     deviceOpened = true;
+    const memoryName = settings.memoryName ?? settings.alternate.interfaceName;
     const intfNumber = settings.intf.interfaceNumber;
     setDfuStatus('正在检查 DFU 状态和 Flash 布局（尚未擦除 Flash）');
     await ensureDfuIdle(selectedUsbDevice, intfNumber);
@@ -2185,7 +2205,7 @@ async function flashDfu() {
     const protocol = settings.alternate.interfaceProtocol;
     for (const image of images) {
       if (image.source.type === 'dfu-combo') {
-        validateBennuComboDfu(image, protocol, parseMemoryDescriptor(settings.alternate.interfaceName));
+        validateBennuComboDfu(image, protocol, parseMemoryDescriptor(memoryName));
       }
     }
     if (images.length > 1 && protocol !== 0x02) {
@@ -2197,7 +2217,7 @@ async function flashDfu() {
     for (const image of images) {
       if (protocol === 0x02) {
         setDfuStatus('正在擦除目标 Flash 扇区，请勿拔线');
-        await eraseDfuMemory(selectedUsbDevice, intfNumber, image.address, image.data.length, settings.alternate.interfaceName);
+        await eraseDfuMemory(selectedUsbDevice, intfNumber, image.address, image.data.length, memoryName);
         let sent = 0;
         while (sent < image.data.length) {
           const chunk = image.data.slice(sent, sent + transferSize);
@@ -2244,7 +2264,7 @@ async function flashDfu() {
     setDfuStatus(`烧录失败：${error.message || error}`);
     flashProgress.value = 0;
   } finally {
-    if (deviceOpened) {
+    if (deviceOpened || selectedUsbDevice?.opened) {
       try { await selectedUsbDevice.close(); } catch { /* device may reboot after manifestation */ }
     }
     flashing = false;
