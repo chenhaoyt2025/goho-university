@@ -1923,26 +1923,48 @@ async function loadFirmwareImage(source) {
   return { data: bytes, address };
 }
 
-async function resolveFirmwareSource(source) {
+async function resolveFirmwareSource(source, { signal, onVerify } = {}) {
   if (!source?.url) {
     if (source?.kind === 'remote') throw new Error(`${source.name} 没有 file 路径`);
     return source;
   }
-  const response = await fetch(source.url, { cache: 'no-store' });
+  const response = await fetch(source.url, { cache: 'no-store', signal });
   if (!response.ok) throw new Error(`${source.name} 下载失败：HTTP ${response.status}`);
   const bytes = new Uint8Array(await response.arrayBuffer());
-  if (source.catalog) await verifyFirmwareIntegrity(source.catalog, bytes);
+  if (source.catalog) {
+    onVerify?.();
+    await verifyFirmwareIntegrity(source.catalog, bytes);
+  }
   return { ...source, bytes };
 }
 
-async function loadDfuImages() {
+async function loadDfuImages(onStage = setDfuStatus) {
   if (!dfuModeReady || !selectedBootloader) throw new Error('请先确认 DFU 模式并选择 goho bootloader');
   const sources = [selectedBootloader];
   if (sources.some((source) => source.type === 'dfu-combo') && !adminMode) throw new Error('Combo 只在管理员 DFU 模式可用');
-  return Promise.all(sources.map(async (source) => ({
-    source,
-    ...(await loadFirmwareImage(await resolveFirmwareSource(source))),
-  })));
+  return Promise.all(sources.map(async (source) => {
+    let resolved = source;
+    if (source.kind === 'remote') {
+      onStage('正在下载固件（尚未擦除 Flash）');
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 45000);
+      try {
+        resolved = await resolveFirmwareSource(source, {
+          signal: controller.signal,
+          onVerify: () => onStage('正在校验固件（尚未擦除 Flash）'),
+        });
+      } catch (error) {
+        if (controller.signal.aborted && error.name === 'AbortError') {
+          throw new Error('下载超过 45 秒，尚未擦除 Flash。可改选本地 HEX');
+        }
+        throw error;
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+    onStage('正在读取固件镜像（尚未擦除 Flash）');
+    return { source, ...(await loadFirmwareImage(resolved)) };
+  }));
 }
 
 const GOHO_DFU_VENDOR_ID = 0x0483;
@@ -2150,9 +2172,11 @@ async function flashDfu() {
   let deviceOpened = false;
   try {
     const images = await loadDfuImages();
+    setDfuStatus('正在连接 STM32 DFU（尚未擦除 Flash）');
     const settings = await openDfuDevice(selectedUsbDevice);
     deviceOpened = true;
     const intfNumber = settings.intf.interfaceNumber;
+    setDfuStatus('正在检查 DFU 状态和 Flash 布局（尚未擦除 Flash）');
     await ensureDfuIdle(selectedUsbDevice, intfNumber);
     const descriptor = await readDfuFunctionalDescriptor(selectedUsbDevice);
     const transferSize = descriptor?.transferSize || DEFAULT_DFU_TRANSFER_SIZE;
@@ -2172,6 +2196,7 @@ async function flashDfu() {
     setDfuStatus(`DFU 已连接 · ${images.map((image) => image.source.name).join(' + ')}`);
     for (const image of images) {
       if (protocol === 0x02) {
+        setDfuStatus('正在擦除目标 Flash 扇区，请勿拔线');
         await eraseDfuMemory(selectedUsbDevice, intfNumber, image.address, image.data.length, settings.alternate.interfaceName);
         let sent = 0;
         while (sent < image.data.length) {
@@ -2200,6 +2225,7 @@ async function flashDfu() {
       completedBytes += image.data.length;
     }
     if (protocol === 0x02) {
+      setDfuStatus('固件已写入，正在请求设备重启');
       const last = images[images.length - 1];
       await dfuseCommand(selectedUsbDevice, intfNumber, DFU.SET_ADDRESS, last.address);
       await dfuOut(selectedUsbDevice, intfNumber, DFU.DNLOAD, 0, new Uint8Array());
