@@ -1,3 +1,4 @@
+import { currentScopeWorkspace, currentStartupPanelLayout } from "./startup-panel-layout.mjs?v=2";
 import {
   adminDfuComboEntries,
   displayFirmwareProductName,
@@ -51,6 +52,13 @@ function toggleAdminMode() {
   adminMode = !adminMode;
   document.body.classList.toggle('admin-mode', adminMode);
   if (dfuPanel) dfuPanel.hidden = !adminMode;
+  if (adminDfuButton) adminDfuButton.hidden = !adminMode;
+  if (!adminMode && adminDfuOverlay) {
+    const returnFocus = adminDfuOverlay.contains(document.activeElement);
+    adminDfuOverlay.hidden = true;
+    adminDfuButton?.setAttribute('aria-expanded', 'false');
+    if (returnFocus) document.querySelector('[data-tab-target="usb"]')?.focus();
+  }
   if (!adminMode && selectedBootloader?.catalog && (selectedBootloader.catalog.adminOnly === true
     || !isGohoFirmwareEntry(selectedBootloader.catalog))) {
     selectedBootloader = undefined;
@@ -157,6 +165,57 @@ const deviceNoticeFirmwareVersion = document.querySelector('#deviceNoticeFirmwar
 const deviceNoticeConnectionLines = document.querySelector('#deviceNoticeConnectionLines');
 const dfuTitle = document.querySelector('#dfu-title');
 const dfuPanel = document.querySelector('.world-panel-dfu');
+const adminDfuOverlay = document.createElement('div');
+adminDfuOverlay.className = 'admin-dfu-overlay';
+adminDfuOverlay.id = 'adminDfuOverlay';
+adminDfuOverlay.hidden = true;
+adminDfuOverlay.setAttribute('role', 'dialog');
+adminDfuOverlay.setAttribute('aria-modal', 'true');
+adminDfuOverlay.setAttribute('aria-label', '管理员 DFU 烧录');
+adminDfuOverlay.tabIndex = -1;
+adminDfuOverlay.innerHTML = '<section class="admin-dfu-window"><header><strong>管理员 DFU</strong><button type="button" aria-label="关闭管理员窗口">×</button></header><div class="admin-dfu-content"></div></section>';
+(document.querySelector('.space-app') || document.body).append(adminDfuOverlay);
+adminDfuOverlay.querySelector('.admin-dfu-content').append(dfuPanel);
+const adminDfuButton = document.createElement('button');
+adminDfuButton.className = 'admin-dfu-launcher';
+adminDfuButton.type = 'button';
+adminDfuButton.hidden = true;
+adminDfuButton.setAttribute('aria-label', '打开管理员 DFU 烧录窗口');
+adminDfuButton.setAttribute('aria-haspopup', 'dialog');
+adminDfuButton.setAttribute('aria-controls', 'adminDfuOverlay');
+adminDfuButton.setAttribute('aria-expanded', 'false');
+adminDfuButton.title = '管理员 DFU';
+adminDfuButton.innerHTML = '<svg viewBox="0 0 28 28" aria-hidden="true"><path d="M14 4v13m-5-5 5 5 5-5M6 17v5h16v-5"/></svg>';
+document.querySelector('.dock-stack')?.append(adminDfuButton);
+adminDfuButton.addEventListener('click', () => {
+  if (!adminMode) return;
+  adminDfuOverlay.hidden = false;
+  window.gohoFocusFloatingPanel?.(adminDfuOverlay);
+  adminDfuButton.setAttribute('aria-expanded', 'true');
+  adminDfuOverlay.querySelector('header button')?.focus();
+});
+adminDfuOverlay.querySelector('header button').addEventListener('click', () => {
+  adminDfuOverlay.hidden = true;
+  adminDfuButton.setAttribute('aria-expanded', 'false');
+  if (adminMode) adminDfuButton.focus();
+});
+adminDfuOverlay.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    adminDfuOverlay.hidden = true;
+    adminDfuButton.setAttribute('aria-expanded', 'false');
+    if (adminMode) adminDfuButton.focus();
+    return;
+  }
+  if (event.key !== 'Tab') return;
+  const controls = Array.from(adminDfuOverlay.querySelectorAll('button:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'))
+    .filter((element) => !element.hidden && element.getClientRects().length);
+  if (!controls.length) { event.preventDefault(); adminDfuOverlay.focus(); return; }
+  const first = controls[0];
+  const last = controls.at(-1);
+  if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+  else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+});
 const bleMidiConnectButton = document.querySelector('#bleMidiConnectButton');
 const bleMidiDisconnectButton = document.querySelector('#bleMidiDisconnectButton');
 const bleMidiDeviceName = document.querySelector('#bleMidiDeviceName');
@@ -271,6 +330,7 @@ tabButtons.forEach((button) => {
   button.addEventListener('click', () => {
     activateTab(button.dataset.tabTarget);
     controlSystem?.setAttribute('data-expanded', 'true');
+    window.gohoFocusFloatingPanel?.(controlSystem?.querySelector('#commandRail'));
     if (button.dataset.tabTarget === 'usb') void requestGohoMidiVersionAccess();
   });
 });
@@ -457,6 +517,15 @@ const audioScopeXytControls = {
 };
 const AUDIO_SCOPE_WINDOW_KEY = 'goho.audioScopeWindow.v1';
 const AUDIO_SCOPE_STARTUP_LAYOUT_KEY = 'goho.audioScopeStartupLayout.v3';
+
+function audioScopeLandscapeInset() {
+  const probe = document.createElement('span');
+  probe.style.cssText = 'position:fixed;left:max(56px,calc(env(safe-area-inset-left) + 52px));top:0;width:0;height:0;visibility:hidden';
+  document.body.append(probe);
+  const value = probe.getBoundingClientRect().left;
+  probe.remove();
+  return value || 56;
+}
 let audioMuted = false;
 let audioRoutingToken = 0;
 let bleMidiDevice;
@@ -3381,7 +3450,7 @@ function audioScopeCanvasContext() {
     canvas.height = height;
     audioScopeClear = true;
   }
-  const context = canvas.getContext('2d', { alpha: false });
+  const context = canvas.getContext('2d', { alpha: true });
   if (!context) return null;
   context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
   return { context, width: rect.width, height: rect.height };
@@ -3391,14 +3460,8 @@ function restoreAudioScopeWindow() {
   try {
     const saved = JSON.parse(localStorage.getItem(AUDIO_SCOPE_WINDOW_KEY) || 'null');
     if (!saved || typeof saved !== 'object') return;
-    if (Number.isFinite(saved.width)) audioScopeWindow.style.width = `${saved.width}px`;
-    if (Number.isFinite(saved.height)) audioScopeWindow.style.height = `${saved.height}px`;
-    if (Number.isFinite(saved.left) && Number.isFinite(saved.top)) {
-      audioScopeWindow.style.left = `${saved.left}px`;
-      audioScopeWindow.style.top = `${saved.top}px`;
-      audioScopeWindow.style.right = 'auto';
-      audioScopeWindow.style.bottom = 'auto';
-      audioScopeWindow.dataset.positioned = 'true';
+    if ([saved.left, saved.top, saved.width, saved.height].every(Number.isFinite)) {
+      applyAudioScopeWindowGeometry(saved.left, saved.top, saved.width, saved.height);
     }
   } catch { /* use the default window placement */ }
 }
@@ -3415,65 +3478,21 @@ function saveAudioScopeWindow() {
   } catch { /* window remains usable without persistence */ }
 }
 
-function startupAudioScopeGeometry() {
-  const viewportWidth = Math.max(1, window.innerWidth);
-  const viewportHeight = Math.max(1, window.innerHeight);
-  const livePanel = document.querySelector('#liveCodingPatcher');
-  const liveRect = livePanel && !livePanel.hidden ? livePanel.getBoundingClientRect() : null;
-  if (liveRect && liveRect.left - 16 >= 260) {
-    const width = Math.min(520, liveRect.left - 16);
-    return {
-      left: liveRect.left - width - 8,
-      top: Math.max(8, liveRect.top),
-      width,
-      height: Math.max(205, Math.min(360, viewportHeight - 72)),
-    };
-  }
-
-  const targetStackedHeight = Math.min(360, Math.max(205, Math.floor((viewportHeight - 24) * .43)));
-  const availableAboveLive = liveRect ? liveRect.top - 16 : viewportHeight - 16;
-  const height = Math.max(Math.min(205, viewportHeight - 16), Math.min(targetStackedHeight, availableAboveLive));
-  return { left: 8, top: 8, width: Math.max(1, viewportWidth - 16), height };
-}
-
 function applyStartupAudioScopeLayout() {
-  let normalized = false;
-  let saved = null;
-  try {
-    normalized = localStorage.getItem(AUDIO_SCOPE_STARTUP_LAYOUT_KEY) === '1';
-    saved = JSON.parse(localStorage.getItem(AUDIO_SCOPE_WINDOW_KEY) || 'null');
-  } catch { /* Use the responsive default when storage is unavailable. */ }
-
-  const livePanel = document.querySelector('#liveCodingPatcher');
-  const live = livePanel && !livePanel.hidden ? livePanel.getBoundingClientRect() : null;
-  const savedRect = saved && [saved.left, saved.top, saved.width, saved.height].every(Number.isFinite)
-    ? { left: saved.left, top: saved.top, right: saved.left + saved.width, bottom: saved.top + saved.height, width: saved.width, height: saved.height }
-    : null;
-  const overlapsLive = savedRect && live
-    && savedRect.left < live.right && savedRect.right > live.left
-    && savedRect.top < live.bottom && savedRect.bottom > live.top;
-  const savedIsUsable = savedRect
-    && savedRect.width >= Math.min(260, window.innerWidth - 16)
-    && savedRect.height >= Math.min(205, window.innerHeight - 16)
-    && !overlapsLive;
-  if (normalized && savedIsUsable) return;
-
-  const layout = startupAudioScopeGeometry();
-  applyAudioScopeWindowGeometry(layout.left, layout.top, layout.width, layout.height);
+  audioScopeWindow.dataset.pairLayout = 'auto';
+  const box = currentStartupPanelLayout().scope;
+  applyAudioScopeWindowGeometry(box.left, box.top, box.width, box.height);
 }
 
 function openAudioScopeWindow({ startup = false } = {}) {
   if (startup) applyStartupAudioScopeLayout();
   audioScopeWindow.hidden = false;
+  if (!startup) window.gohoFocusFloatingPanel?.(audioScopeWindow);
   window.gohoAmbientScopeRequested = true;
   window.dispatchEvent(new Event('goho:ambient-scope-request'));
   audioScopeLaunch.setAttribute('aria-expanded', 'true');
   requestAnimationFrame(() => {
     clampAudioScopeWindow();
-    if (startup) {
-      saveAudioScopeWindow();
-      try { localStorage.setItem(AUDIO_SCOPE_STARTUP_LAYOUT_KEY, '1'); } catch { /* Current placement remains active. */ }
-    }
     startAudioScopeVisualization();
   });
 }
@@ -3488,17 +3507,19 @@ function closeAudioScopeWindow() {
 
 function clampAudioScopeWindow() {
   if (audioScopeWindow.hidden || audioScopeWindow.dataset.positioned !== 'true') return;
+  if (audioScopeWindow.dataset.pairLayout === 'auto') { applyStartupAudioScopeLayout(); return; }
   const rect = audioScopeWindow.getBoundingClientRect();
   applyAudioScopeWindowGeometry(rect.left, rect.top, rect.width, rect.height);
 }
 
 function applyAudioScopeWindowGeometry(left, top, width, height) {
-  const maxWidth = Math.max(1, window.innerWidth - 16);
-  const maxHeight = Math.max(1, window.innerHeight - 16);
-  const boundedWidth = Math.min(maxWidth, Math.max(Math.min(260, maxWidth), width));
-  const boundedHeight = Math.min(maxHeight, Math.max(Math.min(205, maxHeight), height));
-  audioScopeWindow.style.left = `${Math.max(8, Math.min(left, window.innerWidth - boundedWidth - 8))}px`;
-  audioScopeWindow.style.top = `${Math.max(8, Math.min(top, window.innerHeight - boundedHeight - 8))}px`;
+  const room = currentScopeWorkspace();
+  const maxSide = Math.max(1, Math.min(room.right - room.left, room.bottom - room.top));
+  const side = Math.min(maxSide, Math.max(Math.min(audioScopeWindow.dataset.pairLayout === 'auto' ? 1 : 260, maxSide), Math.max(width, height)));
+  const boundedWidth = side;
+  const boundedHeight = side;
+  audioScopeWindow.style.left = `${Math.max(room.left, Math.min(left, room.right - boundedWidth))}px`;
+  audioScopeWindow.style.top = `${Math.max(room.top, Math.min(top, room.bottom - boundedHeight))}px`;
   audioScopeWindow.style.width = `${boundedWidth}px`;
   audioScopeWindow.style.height = `${boundedHeight}px`;
   audioScopeWindow.style.right = 'auto';
@@ -3509,7 +3530,7 @@ function applyAudioScopeWindowGeometry(left, top, width, height) {
 restoreAudioScopeWindow();
 audioScopeLaunch.addEventListener('click', () => {
   if (audioScopeWindow.hidden) openAudioScopeWindow();
-  else closeAudioScopeWindow();
+  else window.gohoFocusFloatingPanel?.(audioScopeWindow);
 });
 audioScopeClose.addEventListener('click', closeAudioScopeWindow);
 audioScopeWindowDragHandle.addEventListener('pointerdown', (event) => {
@@ -3517,6 +3538,7 @@ audioScopeWindowDragHandle.addEventListener('pointerdown', (event) => {
   const rect = audioScopeWindow.getBoundingClientRect();
   const offsetX = event.clientX - rect.left;
   const offsetY = event.clientY - rect.top;
+  delete audioScopeWindow.dataset.pairLayout;
   audioScopeWindow.style.left = `${rect.left}px`;
   audioScopeWindow.style.top = `${rect.top}px`;
   audioScopeWindow.style.right = 'auto';
@@ -3524,10 +3546,7 @@ audioScopeWindowDragHandle.addEventListener('pointerdown', (event) => {
   audioScopeWindow.dataset.positioned = 'true';
   audioScopeWindowDragHandle.setPointerCapture(event.pointerId);
   const move = (moveEvent) => {
-    const left = Math.max(8, Math.min(moveEvent.clientX - offsetX, window.innerWidth - rect.width - 8));
-    const top = Math.max(8, Math.min(moveEvent.clientY - offsetY, window.innerHeight - rect.height - 8));
-    audioScopeWindow.style.left = `${left}px`;
-    audioScopeWindow.style.top = `${top}px`;
+    applyAudioScopeWindowGeometry(moveEvent.clientX - offsetX, moveEvent.clientY - offsetY, rect.width, rect.height);
   };
   const finish = (finishEvent) => {
     audioScopeWindowDragHandle.removeEventListener('pointermove', move);
@@ -3546,6 +3565,8 @@ new ResizeObserver(() => {
   if (!audioScopeWindow.hidden) saveAudioScopeWindow();
 }).observe(audioScopeWindow);
 window.addEventListener('resize', clampAudioScopeWindow, { passive: true });
+// The connection strip can grow when version or device lines appear.
+if (deviceNotice) new ResizeObserver(clampAudioScopeWindow).observe(deviceNotice);
 audioScopeResizeHandle.addEventListener('pointerdown', (event) => {
   if (!event.isPrimary || (event.pointerType === 'mouse' && event.button !== 0)) return;
   event.preventDefault();
@@ -3554,9 +3575,11 @@ audioScopeResizeHandle.addEventListener('pointerdown', (event) => {
   const start = { x: event.clientX, y: event.clientY, left: rect.left, top: rect.top, width: rect.width, height: rect.height };
   audioScopeResizeHandle.setPointerCapture(event.pointerId);
   const move = (moveEvent) => {
+    const delta = Math.abs(moveEvent.clientX - start.x) >= Math.abs(moveEvent.clientY - start.y)
+      ? moveEvent.clientX - start.x : moveEvent.clientY - start.y;
     applyAudioScopeWindowGeometry(start.left, start.top,
-      start.width + moveEvent.clientX - start.x,
-      start.height + moveEvent.clientY - start.y);
+      start.width + delta,
+      start.height + delta);
   };
   const finish = (finishEvent) => {
     audioScopeResizeHandle.removeEventListener('pointermove', move);
@@ -3616,9 +3639,12 @@ function drawAudioScopeIdle(message = 'WAITING FOR INPUT') {
   const surface = audioScopeCanvasContext();
   if (!surface) return;
   const { context, width, height } = surface;
-  context.fillStyle = '#050b13';
-  context.fillRect(0, 0, width, height);
-  drawAudioScopeGrid(context, width, height, audioScopeMode);
+  if (audioScopeMode === 'xy') context.clearRect(0, 0, width, height);
+  else {
+    context.fillStyle = '#050b13';
+    context.fillRect(0, 0, width, height);
+    drawAudioScopeGrid(context, width, height, audioScopeMode);
+  }
   context.fillStyle = 'rgba(159, 182, 205, .7)';
   context.font = '9px ui-monospace, SFMono-Regular, Menlo, monospace';
   context.textAlign = 'center';
@@ -3733,15 +3759,25 @@ function drawAudioScopeFrame(time) {
   if (!surface) return;
   const { context, width, height } = surface;
   if (audioScopeClear) {
-    context.fillStyle = '#050b13';
-    context.fillRect(0, 0, width, height);
+    if (audioScopeMode === 'xy') context.clearRect(0, 0, width, height);
+    else {
+      context.fillStyle = '#050b13';
+      context.fillRect(0, 0, width, height);
+    }
     audioScopeClear = false;
   } else {
-    const fade = audioScopeMode === 'xy' ? 1 - audioScopeGlow * 0.92 : 0.3;
-    context.fillStyle = `rgba(5, 11, 19, ${fade})`;
-    context.fillRect(0, 0, width, height);
+    if (audioScopeMode === 'xy') {
+      context.save();
+      context.globalCompositeOperation = 'destination-out';
+      context.fillStyle = `rgba(0, 0, 0, ${0.035 + (1 - audioScopeGlow) * 0.055})`;
+      context.fillRect(0, 0, width, height);
+      context.restore();
+    } else {
+      context.fillStyle = 'rgba(5, 11, 19, 0.3)';
+      context.fillRect(0, 0, width, height);
+    }
   }
-  drawAudioScopeGrid(context, width, height, audioScopeMode);
+  if (audioScopeMode !== 'xy') drawAudioScopeGrid(context, width, height, audioScopeMode);
   if (!signalPresent) return;
 
   context.lineWidth = 1.35;
@@ -5831,7 +5867,7 @@ if ('serial' in navigator) {
 }
 
 
-import('./space-scene.js?v=0.17.21').then(({ initSpaceScene }) => {
+import('./space-scene.js?v=0.17.23').then(({ initSpaceScene }) => {
   initSpaceScene({ worldTabs, activateTab });
 }).catch((error) => {
   console.error('3D scene failed to start:', error);

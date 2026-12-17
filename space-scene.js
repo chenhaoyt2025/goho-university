@@ -1440,6 +1440,7 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
   let ambientScopeSource;
   let ambientScopeMonitorConnected = false;
   let audioEnabled = false;
+  let liveCodingMuted = true;
   let audioResumeGestureAt = Number.NEGATIVE_INFINITY;
   let backgroundSource = 'generative';
   let selectedGenerativeTrackId = generativeTracks[0]?.id || '';
@@ -1450,6 +1451,7 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
   let usbAudioPriority = Boolean(window.gohoAudioPriorityState?.usbSelected);
   window.gohoAmbientMuted = true;
   const soundButton = document.querySelector('#sceneSoundToggle');
+  const liveCodingAudioToggle = document.querySelector('#liveCodingAudioToggle');
   const soundVolumeSlider = document.querySelector('#sceneSoundVolume');
   const soundVolumeValue = document.querySelector('#sceneSoundVolumeValue');
   const giftPanelToggle = document.querySelector('#giftPanelToggle');
@@ -2282,7 +2284,7 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     if (!audioContext || !giftSourceGain || !generativeSourceGain) return;
     const now = audioContext.currentTime;
     const giftLevel = backgroundSource === 'gift' ? 1 : 0;
-    const musicLevel = backgroundSource === 'generative' ? 0.125 : 0;
+    const musicLevel = backgroundSource === 'generative' && !liveCodingMuted ? 0.125 : 0;
     giftSourceGain.gain.cancelScheduledValues(now);
     generativeSourceGain.gain.cancelScheduledValues(now);
     giftSourceGain.gain.setTargetAtTime(giftLevel, now, timeConstant);
@@ -2413,7 +2415,7 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
   }
 
   function ensureGenerativePlayback() {
-    if (backgroundSource !== 'generative' || !audioEnabled || usbAudioPriority
+    if (liveCodingMuted || backgroundSource !== 'generative' || !audioEnabled || usbAudioPriority
       || !audioContext || !generativeSourceGain || generativeTrackController) return;
     const sourceTrack = selectedGenerativeTrack();
     if (!sourceTrack) return;
@@ -2684,6 +2686,22 @@ export function initSpaceScene({ activateTab = () => {}, worldTabs = focusTabByK
     updateBackgroundSourceUi();
   }
   soundButton?.addEventListener('click', () => setSoundEnabled(!audioEnabled));
+  liveCodingAudioToggle?.addEventListener('click', () => {
+    const enable = liveCodingAudioToggle.getAttribute('aria-pressed') !== 'true';
+    liveCodingMuted = !enable;
+    if (enable) {
+      selectBackgroundSource('generative');
+      setSoundEnabled(true);
+      applyBackgroundSourceGains();
+      if (!generativeTrackController) generativeCodePlay?.click();
+    } else {
+      applyBackgroundSourceGains();
+    }
+    liveCodingAudioToggle.setAttribute('aria-pressed', String(enable));
+    liveCodingAudioToggle.setAttribute('aria-label', enable ? '静音 Live Coding' : '打开 Live Coding 声音');
+    liveCodingAudioToggle.title = enable ? 'Live Coding 正在播放' : 'Live Coding 默认静音';
+    liveCodingAudioToggle.classList.toggle('is-muted', !enable);
+  });
   document.addEventListener('pointerdown', resumeAudioFromGesture, { capture: true, passive: true });
   document.addEventListener('keydown', resumeAudioFromGesture, true);
   soundVolumeSlider?.addEventListener('input', () => {

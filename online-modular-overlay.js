@@ -17,6 +17,7 @@ function openModular() {
   if (!launcher || !overlay || !frame) return;
   lastFocus = document.activeElement;
   overlay.hidden = false;
+  window.gohoFocusFloatingPanel?.(overlay);
   document.body.classList.add("online-modular-open");
   launcher.setAttribute("aria-expanded", "true");
   if (!frame.getAttribute("src") || frame.getAttribute("src") === "about:blank") {
