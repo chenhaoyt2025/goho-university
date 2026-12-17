@@ -27,16 +27,24 @@ const panelDefinitions = [
 ].filter((entry) => Object.values(entry).every(Boolean));
 
 const savedLayouts = new Map();
-let frontLayer = 31;
 
 function clamp(value, min, max) {
   return Math.min(Math.max(value, min), max);
 }
 
+function landscapeStartInset() {
+  const probe = document.createElement("span");
+  probe.style.cssText = "position:fixed;left:max(56px,calc(env(safe-area-inset-left) + 52px));top:0;width:0;height:0;visibility:hidden";
+  document.body.append(probe);
+  const value = probe.getBoundingClientRect().left;
+  probe.remove();
+  return value || 56;
+}
+
 function boundsFor(panel, left, top, width, height) {
   const maxWidth = Math.max(1, window.innerWidth - 16);
   const maxHeight = Math.max(1, window.innerHeight - 16);
-  const minWidth = Math.min(panel.dataset.panelType === "sources" ? 230 : 240, maxWidth);
+  const minWidth = Math.min(panel.dataset.pairLayout === "auto" ? 1 : panel.dataset.panelType === "sources" ? 230 : 240, maxWidth);
   const minHeight = Math.min(170, maxHeight);
   const boundedWidth = clamp(width, minWidth, maxWidth);
   const boundedHeight = clamp(height, minHeight, maxHeight);
@@ -171,36 +179,8 @@ function defaultSourceLayout() {
   return { left: 14, top: window.innerHeight - height - 52, width: width, height: height };
 }
 
-function startupLiveCodingLayout() {
-  const viewportWidth = Math.max(1, window.innerWidth);
-  const viewportHeight = Math.max(1, window.innerHeight);
-  const availableWidth = Math.max(1, viewportWidth - 16);
-  const columnGap = 8;
-  const minimumColumnWidth = 240;
-  const scopeWidth = Math.min(520, (availableWidth - columnGap) * .45);
-  const liveWidth = Math.min(620, availableWidth - columnGap - scopeWidth);
-  if (scopeWidth >= minimumColumnWidth && liveWidth >= minimumColumnWidth) {
-    const pairWidth = liveWidth + columnGap + scopeWidth;
-    const pairLeft = Math.max(8, (viewportWidth - pairWidth) / 2);
-    return {
-      left: pairLeft + scopeWidth + columnGap,
-      top: 8,
-      width: liveWidth,
-      height: Math.max(170, Math.min(640, viewportHeight - 72)),
-    };
-  }
 
-  const scopeHeight = Math.min(360, Math.max(205, Math.floor((viewportHeight - 24) * .43)));
-  const liveHeight = Math.max(170, viewportHeight - 16 - scopeHeight - columnGap);
-  return {
-    left: 8,
-    top: 8 + scopeHeight + columnGap,
-    width: availableWidth,
-    height: liveHeight,
-  };
-}
-
-function setOpen(entry, open, { startupLayout = false } = {}) {
+function setOpen(entry, open) {
   if (open && entry.key !== "sources") {
     if (window.innerWidth < 1180) {
       for (const sibling of panelDefinitions.filter((item) => ["gift", "live"].includes(item.key) && item !== entry)) {
@@ -211,14 +191,7 @@ function setOpen(entry, open, { startupLayout = false } = {}) {
       prepareBackgroundLayout();
     }
   }
-  if (open && startupLayout && entry.key === "live") {
-    const layout = startupLiveCodingLayout();
-    const saved = savedLayouts.get("live");
-    let normalized = false;
-    try { normalized = localStorage.getItem("goho-floating-live-startup-v3") === "1"; } catch { /* Use a fresh responsive layout. */ }
-    const savedIsCollapsed = !saved || saved.width < Math.min(300, layout.width * .72) || saved.height < Math.min(240, layout.height * .66);
-    applyGeometry(entry.panel, !normalized || savedIsCollapsed ? layout : saved);
-  } else if (open && !savedLayouts.has(entry.key)) {
+  if (open && !savedLayouts.has(entry.key)) {
     const layout = entry.key === "sources"
       ? defaultSourceLayout()
       : (entry.key === "gift" || entry.key === "live")
@@ -232,13 +205,8 @@ function setOpen(entry, open, { startupLayout = false } = {}) {
   }
   entry.panel.hidden = !open;
   entry.toggle.setAttribute("aria-expanded", String(open));
-  if (open && startupLayout && entry.key === "live") {
-    saveLayout(entry);
-    try { localStorage.setItem("goho-floating-live-startup-v3", "1"); } catch { /* Current geometry remains active. */ }
-  }
   if (open) {
-    frontLayer += 1;
-    entry.panel.style.zIndex = String(frontLayer);
+    window.gohoFocusFloatingPanel?.(entry.panel);
   }
 }
 
@@ -258,6 +226,7 @@ for (const entry of panelDefinitions) {
   entry.drag.addEventListener("pointerdown", (event) => {
     if (!event.isPrimary || (event.pointerType === "mouse" && event.button !== 0) || event.target.closest("button, a, input, select")) return;
     event.preventDefault();
+    delete entry.panel.dataset.pairLayout;
     const rect = entry.panel.getBoundingClientRect();
     applyGeometry(entry.panel, { left: rect.left, top: rect.top, width: rect.width, height: rect.height });
     const start = { x: event.clientX, y: event.clientY, left: rect.left, top: rect.top, width: rect.width, height: rect.height };
@@ -286,6 +255,8 @@ for (const entry of panelDefinitions) {
     if (!event.isPrimary || (event.pointerType === "mouse" && event.button !== 0)) return;
     event.preventDefault();
     event.stopPropagation();
+    delete entry.panel.dataset.pairLayout;
+    window.gohoFocusFloatingPanel?.(entry.panel);
     const rect = entry.panel.getBoundingClientRect();
     const start = { x: event.clientX, y: event.clientY, left: rect.left, top: rect.top, width: rect.width, height: rect.height };
     entry.panel.classList.add("is-resizing");
@@ -308,14 +279,6 @@ for (const entry of panelDefinitions) {
     entry.resize.addEventListener("pointerup", finish);
     entry.resize.addEventListener("pointercancel", finish);
   });
-}
-
-const livePanel = panelDefinitions.find((entry) => entry.key === "live");
-if (livePanel) {
-  setOpen(livePanel, true, { startupLayout: true });
-  window.dispatchEvent(new CustomEvent("goho:background-source-select", {
-    detail: { source: "generative" },
-  }));
 }
 
 window.addEventListener("resize", () => {

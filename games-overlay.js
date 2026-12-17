@@ -29,6 +29,7 @@ async function openGame(key, trigger) {
   const requestId = ++openRequest;
   lastFocus = trigger;
   overlay.hidden = false;
+  window.gohoFocusFloatingPanel?.(overlay);
   document.body.classList.add("game-overlay-open");
   window.dispatchEvent(new CustomEvent("goho:game-overlay", { detail: { open: true } }));
   catMount.hidden = true;

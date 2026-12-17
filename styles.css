@@ -1721,6 +1721,11 @@ body {
 .generative-code-view { white-space: pre; }
 .generative-code-line { display: block; min-height: 1em; padding: 0 4px; border-left: 2px solid transparent; transition: color .15s ease, background .15s ease, border-color .15s ease; }
 .generative-code-line.is-active {
+  color: #e5ffe8;
+  border-left-color: #54ec7b;
+  background: rgba(35, 156, 74, .34);
+}
+.generative-code-line.is-error {
   color: #fff0ef;
   border-left-color: #ff7168;
   background: rgba(205, 54, 58, .48);
@@ -1787,11 +1792,16 @@ body {
   left: 0;
   right: 0;
   height: 11px;
-  border-left: 2px solid #ff7168;
+  border-left: 2px solid #54ec7b;
+  background: rgba(35, 156, 74, .34);
+}
+.generative-line-marker.is-error {
+  border-left-color: #ff7168;
   background: rgba(205, 54, 58, .48);
 }
 .generative-code-editor[hidden], .generative-code-view[hidden], .generative-line-editor[hidden] { display: none; }
 .generative-code-hint { min-height: 15px; padding: 0 8px 7px; overflow: hidden; color: rgba(148, 219, 235, .58); font: 6px var(--mono); letter-spacing: .04em; text-overflow: ellipsis; white-space: nowrap; }
+.generative-code-hint.is-error { color: #ff8b8b; }
 .gift-patcher-header { display: flex; align-items: center; justify-content: space-between; min-height: 22px; }
 .gift-patcher-state { display: flex; align-items: center; gap: 6px; color: rgba(177, 206, 211, .64); font: 7px var(--mono); letter-spacing: .14em; }
 .gift-patcher-state i { width: 5px; height: 5px; border-radius: 50%; background: #83b5a9; box-shadow: 0 0 7px rgba(131,181,169,.55); }
@@ -2404,18 +2414,35 @@ body[data-world-mode="big-system"] #worldLabels { display: none; }
   height: var(--control-system-height);
   top: calc((100dvh - var(--control-system-height)) / 2);
   transform: none;
+  left: max(8px, env(safe-area-inset-left));
+  --goho-safe-top: env(safe-area-inset-top);
+  --goho-landscape-start: max(56px, calc(env(safe-area-inset-left) + 52px));
 }
 .command-rail {
-  --command-rail-anchor-top: clamp(150px, 22vh, 205px);
+  --command-rail-anchor-top: max(8px, env(safe-area-inset-top));
   position: fixed;
   top: var(--command-rail-anchor-top);
   left: calc(14px + var(--dock-size) + 12px);
-  max-height: min(80dvh, calc(100dvh - var(--command-rail-anchor-top) - 24px));
+  width: clamp(300px, 34vw, 430px);
+  max-width: calc(100vw - var(--dock-size) - env(safe-area-inset-left) - 28px);
+  max-height: calc(100dvh - var(--command-rail-anchor-top) - max(12px, env(safe-area-inset-bottom)));
   transform: translateX(-15px) scale(.985);
 }
 .control-system[data-expanded="true"] .command-rail { transform: translateX(0) scale(1); }
+.control-system .audio-command-row, .control-system .audio-reverb, .control-system .world-panel-serial { display: none !important; }
+.control-system .audio-device-row { grid-template-columns: minmax(0, 2fr) minmax(62px, .82fr); gap: 5px; }
+.control-system .audio-device-row select { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.space-app::before { content: ""; position: fixed; z-index: 4; top: max(5px, env(safe-area-inset-top)); left: max(5px, env(safe-area-inset-left)); width: 28px; height: 7px; border: 1px solid rgba(151, 198, 219, .32); border-radius: 99px; background: rgba(10, 25, 34, .42); pointer-events: none; }
 
-/* In admin mode, show the USB tools in DFU, disk, then audio order. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .control-system { --control-system-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 12px); top: max(6px, env(safe-area-inset-top)); left: max(5px, env(safe-area-inset-left)); height: var(--control-system-height); }
+  .dock-stack { top: 0; transform: none; max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 12px); }
+  .command-rail { --command-rail-anchor-top: max(8px, env(safe-area-inset-top)); left: calc(var(--goho-landscape-start) + 8px); width: min(300px, calc(100vw - var(--goho-landscape-start) - 16px)); max-height: calc(100dvh - var(--command-rail-anchor-top) - env(safe-area-inset-bottom) - 8px); }
+  #audioScopeWindow { top: max(8px, env(safe-area-inset-top)); }
+  #liveCodingPatcher { top: max(8px, env(safe-area-inset-top)); }
+}
+
+/* Keep the normal firmware update card ahead of audio controls. */
 .update-stack > .world-panel-dfu { order: 0; }
 .update-stack > .world-panel-disk { order: 1; }
 
@@ -2735,8 +2762,9 @@ body[data-world-mode="big-system"] #worldLabels { display: none; }
   width: 100%;
   height: 100%;
   min-height: 0;
-  background: #050b13;
+  background: transparent;
 }
+#audioScopeWindow[data-scope-mode="xy"] #audioScopeCanvas { background: rgba(5, 11, 19, .14); backdrop-filter: blur(1.2px); }
 #audioScopeCanvas[hidden],
 #audioScopeWaterfallCanvas[hidden],
 #audioScopeXytCanvas[hidden] { display: none; }
@@ -2766,6 +2794,11 @@ body[data-world-mode="big-system"] #worldLabels { display: none; }
   -webkit-backdrop-filter: blur(17px) saturate(1.1);
 }
 .audio-scope-window[hidden] { display: none; }
+.audio-scope-toolbar { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
+.audio-scope-toolbar button { display: grid; min-width: 0; place-items: center; padding: 3px; font-size: 0; }
+.audio-scope-toolbar button svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.audio-scope-toolbar-spacer { min-width: 0; }
+.audio-scope-window[data-scope-mode="xy"] .audio-scope-render-surface { background: rgba(5, 11, 19, .12); backdrop-filter: blur(1.2px); }
 
 /* Game launchers open over the existing world instead of navigating away. */
 .game-launcher { transition: transform .16s ease, color .16s ease, box-shadow .16s ease; }
@@ -2874,6 +2907,23 @@ body.game-overlay-open { overflow: hidden; }
 .audio-scope-resize-handle:hover { color: #bcefff; }
 .audio-scope-resize-handle svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.35; stroke-linecap: round; }
 .audio-scope-window.is-resizing { transition: none; }
+.window-pin-toggle { display: grid; flex: 0 0 25px; width: 25px; height: 25px; place-items: center; padding: 0; border: 1px solid rgba(119, 205, 221, .2); border-radius: 7px; color: rgba(180, 211, 221, .7); background: rgba(7, 15, 22, .5); cursor: pointer; touch-action: manipulation; }
+.window-pin-toggle svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.window-pin-toggle[aria-pressed="true"] { color: #c6f0ff; border-color: rgba(119, 231, 255, .65); background: rgba(34, 95, 117, .55); }
+.window-pin-toggle:focus-visible { outline: 2px solid #9cecff; outline-offset: 2px; }
+.command-rail > .window-pin-toggle { position: absolute; top: 5px; right: 7px; z-index: 10; }
+.live-coding-audio-toggle.is-muted { color: #f0a0a6; }
+.live-coding-audio-toggle:not(.is-muted) { color: #9ce5b4; }
+.live-coding-audio-toggle:not(.is-muted) .live-coding-mute-slash { display: none; }
+.admin-dfu-overlay { position: fixed; inset: 0; z-index: 12000; display: grid; place-items: start center; padding: max(12px, env(safe-area-inset-top)) 12px 12px; background: rgba(2, 7, 13, .68); backdrop-filter: blur(9px); }
+.admin-dfu-overlay[hidden] { display: none; }
+.admin-dfu-window { width: min(480px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow: auto; border: 1px solid rgba(60, 126, 235, .5); border-radius: 12px; background: rgba(5, 15, 34, .97); box-shadow: 0 18px 60px rgba(0,0,0,.58), 0 0 24px rgba(48,102,209,.15); }
+.admin-dfu-window > header { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; min-height: 40px; padding: 6px 10px; border-bottom: 1px solid rgba(60,126,235,.26); background: #07152b; color: #c7d9ff; }
+.admin-dfu-window > header button { width: 28px; height: 28px; border: 1px solid rgba(110,150,225,.35); border-radius: 6px; background: transparent; cursor: pointer; }
+.admin-dfu-content { padding: 10px; }
+.admin-dfu-content .world-panel-dfu { display: grid; transform: none; }
+.admin-dfu-launcher { display: grid; place-items: center; width: var(--dock-size); height: var(--dock-size); border: 1px solid rgba(58,111,218,.45); border-radius: 9px; color: #b9d0ff; background: rgba(12,27,56,.86); font: 700 8px var(--mono); cursor: pointer; }
+.admin-dfu-launcher[hidden] { display: none; }
 @media (max-width: 520px) {
   .audio-scope-window { top: 12%; right: 12px; width: min(520px, calc(100vw - 24px)); height: min(360px, calc(100dvh - 24px)); }
   .audio-scope-window-body { padding: 7px; }
@@ -3253,3 +3303,148 @@ body.online-modular-open { overflow: hidden; }
   #liveCodingPatcher .generative-code-editor { font-size: 8px; }
   #liveCodingPatcher .generative-code-hint { min-height: 18px; font-size: 8px; }
 }
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .control-system { --control-system-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 12px); height: var(--control-system-height); top: max(6px, env(safe-area-inset-top)); left: max(5px, env(safe-area-inset-left)); }
+  .dock-stack { top: 0; transform: none; max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 12px); }
+  .command-rail { --command-rail-anchor-top: max(8px, env(safe-area-inset-top)); top: var(--command-rail-anchor-top); left: calc(var(--goho-landscape-start) + 8px); width: min(300px, calc(100vw - var(--goho-landscape-start) - 16px)); max-height: calc(100dvh - var(--command-rail-anchor-top) - env(safe-area-inset-bottom) - 8px); }
+}
+
+
+/* Layout review: retain the original utility panel width, not the expanded one. */
+.command-rail {
+  --command-rail-anchor-top: max(80px, calc(env(safe-area-inset-top) + 16px));
+  top: var(--command-rail-anchor-top);
+  width: var(--panel-size);
+  max-width: min(var(--panel-size), calc(100vw - var(--dock-size) - 28px));
+}
+.control-system > .dock-stack { top: 36%; transform: translateY(-50%); }
+.space-app::before { content: none; }
+.dock-camera-gap {
+  display: block;
+  width: 21px;
+  height: clamp(34px, 9vh, 65px);
+  flex: none;
+  border-radius: 999px;
+  background: rgba(0, 3, 10, .66);
+  box-shadow: inset 0 0 0 1px rgba(157, 188, 217, .16);
+  pointer-events: none;
+}
+.admin-dfu-launcher {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border: 1px solid rgba(250, 108, 113, .56);
+  border-radius: 50%;
+  color: #ff9e9e;
+  background: rgba(68, 17, 26, .91);
+}
+.admin-dfu-launcher svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.65px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.admin-dfu-overlay {
+  --dfu-inset-top: max(80px, calc(env(safe-area-inset-top) + 16px));
+  padding-top: var(--dfu-inset-top);
+}
+.admin-dfu-window {
+  width: min(320px, calc(100vw - 28px));
+  max-height: calc(100dvh - var(--dfu-inset-top) - 12px);
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .control-system > .dock-stack { top: 0; transform: none; }
+  .command-rail {
+    --command-rail-anchor-top: max(44px, calc(env(safe-area-inset-top) + 24px));
+    max-width: min(var(--panel-size), calc(100vw - var(--goho-landscape-start) - 16px));
+  }
+  .dock-camera-gap { height: clamp(34px, 14vh, 56px); }
+  .admin-dfu-overlay { --dfu-inset-top: max(44px, calc(env(safe-area-inset-top) + 24px)); }
+}
+
+/* Shared cinema window chrome; shell hit targets remain accessible independently. */
+.space-app #controlSystem {
+  position: absolute;
+  z-index: auto;
+  transform: none;
+  isolation: auto;
+}
+.space-app #controlSystem > .dock-stack {
+  position: fixed;
+  inset: 0 auto 0 max(8px, env(safe-area-inset-left));
+  width: var(--dock-size);
+  height: auto;
+  max-height: none;
+  display: block;
+  overflow: visible;
+  transform: none;
+  pointer-events: none;
+  z-index: 2000;
+}
+.space-app #controlSystem .command-dock-primary {
+  position:absolute;
+  top:max(calc(env(safe-area-inset-top) + 6px), calc(50dvh - 138px));
+  left:0;
+  pointer-events:auto;
+}
+.space-app #controlSystem .dock-camera-gap {
+  position:absolute;
+  top:50dvh;
+  left:50%;
+  margin:0;
+  height:clamp(34px,12dvh,64px);
+  transform:translate(-50%,-50%);
+}
+.space-app #controlSystem .admin-dfu-launcher {
+  position:absolute;
+  left:50%;
+  top:calc(50dvh + clamp(24px,8dvh,45px));
+  transform:translateX(-50%);
+  margin:0;
+  pointer-events:auto;
+}
+.space-app #commandRail {
+  --command-rail-anchor-top: var(--goho-device-popover-top, 98px);
+  top:var(--command-rail-anchor-top);
+  width:var(--panel-size);
+  max-height:calc(100dvh - var(--command-rail-anchor-top) - max(10px, env(safe-area-inset-bottom)));
+}
+.space-app .admin-dfu-overlay { --dfu-inset-top:var(--goho-device-popover-top,98px); }
+
+.space-app :is(.live-chat-header,.audio-scope-window-header,.gift-patcher-header,
+  .live-coding-patcher-header,.source-credits-header,.panel-editor-header,
+  .modular-window-header,.admin-dfu-window > header) {position:relative;padding-left:38px;padding-right:38px;}
+.space-app .panel-editor-header {grid-template-columns:minmax(125px,1fr) auto minmax(95px,230px);}
+.space-app .game-overlay-header {left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right));transform:none;justify-content:center;padding-inline:35px;pointer-events:none;}
+.space-app .game-overlay-header > button {pointer-events:auto;}
+.space-app :is(.window-close-button,#audioScopeClose,#giftCloseButton,#liveCodingCloseButton,
+  #sourceCreditsCloseButton,#panelLayoutClose,.game-overlay-close,.admin-dfu-window > header > button:not(.window-pin-toggle)) {
+  position:absolute; top:50%; left:8px; right:auto; transform:translateY(-50%);
+  display:grid;place-items:center;width:24px;height:24px;min-height:0;padding:0;
+  color:#ee8686;background:rgba(69,27,36,.64);border:1px solid rgba(229,107,113,.38);
+  border-radius:7px;font:19px/1 ui-monospace,monospace;z-index:2;cursor:pointer;
+}
+.space-app :is(.window-close-button,#audioScopeClose,#giftCloseButton,#liveCodingCloseButton,
+  #sourceCreditsCloseButton,#panelLayoutClose,.game-overlay-close,.admin-dfu-window > header > button:not(.window-pin-toggle)):hover {
+  color:#ffd4d4;background:#672e3b;
+}
+.space-app :is(#giftCloseButton,#liveCodingCloseButton,#sourceCreditsCloseButton) svg {width:13px;height:13px;stroke:currentColor;}
+.space-app .window-pin-toggle {
+  position:absolute;top:50%;right:8px;left:auto;transform:translateY(-50%);
+  width:24px;height:24px;z-index:3;
+  color:#8298aa;border-color:rgba(113,137,156,.28);background:rgba(28,39,52,.63);cursor:pointer;
+}
+.space-app .window-pin-toggle[aria-pressed="true"] {color:#b5c9db;border-color:#728da4;background:#33485b;}
+.space-app #commandRail > .window-pin-toggle {top:6px;transform:none;}
+.space-app .chat-window-reopen {position:fixed;right:10px;bottom:72px;z-index:31;}
+.space-app .live-chat[hidden],.space-app .chat-window-reopen[hidden] {display:none!important;}
+/* Status belongs above every floating tool, including a focused or pinned scope.
+   It is informational and still lets pointer events pass through. */
+.space-app #deviceNotice { z-index: 120; pointer-events: none; }
+.space-app #audioScopeWindow { min-width: 0; min-height: 0; }
+
+#gohoRegularDiskActions[hidden], #spotykachXUpdateActions[hidden] { display: none; }
