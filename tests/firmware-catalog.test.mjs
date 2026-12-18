@@ -89,9 +89,9 @@ test('Bennu Combo is a dated admin-only ROM DFU choice, never a virtual-disk app
   const [combo] = adminDfuComboEntries(true);
   assert.equal(combo.buildDate, '2026-12-16');
   assert.equal(combo.type, 'dfu-combo');
-  assert.equal(combo.format, 'hex');
+  assert.equal(combo.format, 'bin');
   assert.equal(combo.flashAddress, '0x08000000');
-  assert.match(combo.file, /0aba48932e0c5f82ccb90e2399ea4d7a9f7b53b6/);
+  assert.match(combo.file, /79091d566f8d9c62f748a02b5db7b4b636518e00\/dfu\/.+\.bin$/);
   assert.equal(isFirmwareEntryVisible(combo, true), false);
 });
 

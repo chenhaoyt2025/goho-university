@@ -257,7 +257,7 @@
                 <article class="world-panel world-panel-dfu" aria-labelledby="dfu-title" hidden>
                   <div class="panel-signal"><span></span> DFU FLASH</div>
                   <div class="panel-icon">↥</div>
-                  <div class="firmware-picker firmware-sources">
+                  <div class="firmware-picker firmware-sources" id="gohoDfuChoices">
                     <div class="firmware-source-row">
                       <span class="firmware-source-label">BOOT</span>
                       <input id="bootloaderFile" type="file" accept=".bin,.hex,.BIN,.HEX" hidden disabled />
@@ -270,9 +270,14 @@
                     <span class="status-bar-mirror" id="firmwareName">等待 DFU 模式</span>
                   </div>
                   <div class="panel-actions">
-                    <button class="button button-primary" id="dfuButton" type="button">授权 DFU</button>
+                    <button class="button button-primary" id="dfuButton" type="button">选择 USB 设备</button>
                     <button class="button button-secondary" id="flashButton" type="button" disabled>开始烧录</button>
                   </div>
+                  <label id="gohoDfuConfirmLabel" hidden>
+                    <input type="checkbox" id="gohoDfuConfirm" />
+                    我确认所选设备是 GOHO 核心板，已用 USB 1 进入 STM32 DFU。
+                  </label>
+                  <div class="disk-actions" id="dfuSpotykachActions" hidden></div>
                   <progress id="flashProgress" value="0" max="100" hidden></progress>
                   <span class="card-status" id="dfuStatus" role="status">等待设备和固件</span>
                   <h3 class="dfu-mode-label" id="dfu-title" hidden>DFU</h3>
@@ -343,10 +348,8 @@
                     <span class="disk-file-name" id="virtualDiskFileName">等待 GOHO UPDATE</span>
                     <span class="card-status status-bar-mirror" id="virtualDiskStatus">先进入 GOHO UPDATE</span>
                   </div>
-                  <div class="disk-actions" id="spotykachXUpdateActions" hidden>
-                    <button class="button button-primary" type="button" disabled>安装 Spotykach X</button>
-                    <span class="catalog-status" role="status">已识别 Spotykach X，未读取到设备版本。暂无可安装版本。</span>
-                  </div>
+                  <div class="disk-actions" id="spotykachXUpdateActions" hidden></div>
+                  <button class="button button-secondary" id="firmwareUsbScan" type="button">识别 USB 烧录设备</button>
                 </article>
               </div>
               <div class="control-deck" id="cdc-audio-deck">
@@ -673,7 +676,7 @@
       </div>
     </section>
     </div>
-    <script src="./app.js?v=0.18.99-local5" type="module"></script>
+    <script src="./app.js?v=0.18.99-dfu-targets1" type="module"></script>
     <script src="./chat.js?v=3" type="module"></script>
     <script src="./panel-layout.js?v=3" type="module"></script>
     <script src="./games-overlay.js?v=5" type="module"></script>
@@ -681,6 +684,5 @@
     <script src="./floating-panels.js?v=7" type="module"></script>
     <script src="./window-layers.js?v=2" type="module"></script>
     <script src="./theme-mode.js?v=2" type="module"></script>
-    <script src="./spotykach-x-device.mjs?v=1" type="module"></script>
   </body>
 </html>

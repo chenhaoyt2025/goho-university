@@ -109,14 +109,27 @@ const BENNU_DFU_COMBO = Object.freeze({
   version: '0.4.0-B06 + BL 1.1.0',
   bootloaderVersion: '1.1.0',
   buildDate: '2026-12-16',
-  file: "https://raw.githubusercontent.com/chenhaoyt2025/GOHO-firmware/0aba48932e0c5f82ccb90e2399ea4d7a9f7b53b6/bennu/dfu-combo/GOHO-BENNU-v0.4.0-B06-BL1.1.0-RAM768-DFU-COMBO-TEST.hex",
-  format: 'hex',
+  file: "https://raw.githubusercontent.com/chenhaoyt2025/GOHO-firmware/79091d566f8d9c62f748a02b5db7b4b636518e00/dfu/GOHO-BENNU-v0.4.0-B06-BL1.1.0-RAM768-DFU-COMBO-TEST.bin",
+  format: 'bin',
   type: 'dfu-combo',
   adminOnly: true,
   status: 'TEST',
   flashAddress: '0x08000000',
-  sizeBytes: 1325600,
-  sha256: '58c012b7cb5ad1df435241e6619ce59e0d5437caca4adf029fae5ad9933f40bb',
+  sizeBytes: 481976,
+  sha256: '932eedcf92f3df486b47f49571261be857da3bf1fcfcd31c6333fe3617eed0c6',
+});
+
+export const GOHO_STANDALONE_DFU = Object.freeze({
+  id: 'goho-ram768-bootloader-dfu-1.1.0',
+  name: 'GOHO Bootloader',
+  version: '1.1.0',
+  bootloaderVersion: '1.1.0',
+  file: 'https://raw.githubusercontent.com/chenhaoyt2025/GOHO-firmware/79091d566f8d9c62f748a02b5db7b4b636518e00/bootloaders/GOHO-BOOTLOADER-v1.1.0-TEST.bin',
+  format: 'bin',
+  type: 'bootloader',
+  flashAddress: '0x08000000',
+  sizeBytes: 131072,
+  sha256: '8781a3307a10ee2fcd788eee4d75537431d2068001bfb8696c95bb8ca3e86223',
 });
 
 export function adminDfuComboEntries(adminMode) {

@@ -40,16 +40,3 @@ export function watchSpotykachX({ usb, normal, panel, dismissMenu }) {
     usb.removeEventListener('disconnect', refresh);
   };
 }
-
-if (typeof document !== 'undefined') {
-  watchSpotykachX({
-    usb: navigator.usb,
-    normal: document.querySelector('#gohoRegularDiskActions'),
-    panel: document.querySelector('#spotykachXUpdateActions'),
-    dismissMenu: () => {
-      const menu = document.querySelector('#firmwareCascadeMenu');
-      if (menu) menu.hidden = true;
-      document.querySelector('#firmwareCascadeButton')?.setAttribute('aria-expanded', 'false');
-    },
-  });
-}

@@ -6,7 +6,7 @@ import vm from 'node:vm';
 const app = fs.readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const loadCode = app.slice(app.indexOf('async function resolveFirmwareSource('),
-  app.indexOf('const GOHO_DFU_VENDOR_ID'));
+  app.indexOf('async function openDfuDevice('));
 function fixture(source, overrides = {}) {
   const stages = [];
   const c = vm.createContext({

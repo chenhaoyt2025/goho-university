@@ -30,9 +30,11 @@ test('permitted scan selects the X-only panel, restores GOHO panel on unplug or 
   stop();
 });
 
-test('preview never enables X installation without a validated release', async () => {
+test('production takes the single guarded catalog path instead of a second X DOM watcher', async () => {
   const { readFile } = await import('node:fs/promises');
   const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
-  assert.match(html, /id="spotykachXUpdateActions" hidden>[\s\S]*?<button[^>]* disabled>安装 Spotykach X/);
-  assert.match(html, /暂无可安装版本/);
+  const app = await readFile(new URL('../app.js', import.meta.url), 'utf8');
+  assert.match(html, /id="spotykachXUpdateActions" hidden/);
+  assert.doesNotMatch(html, /<script[^>]*spotykach-x-device/);
+  assert.match(app, /spotykachEntries\(target, firmwareCatalog\.spotykachX\)/);
 });
