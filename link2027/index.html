@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><meta name="description" content="GOHO 模块合成器活动作品墙试验页">
+<title>GOHO · 作品现场</title><link rel="stylesheet" href="style.css"><script type="module" src="app.js"></script></head>
+<body>
+<header><div class="shell top"><strong>GOHO / PARTY</strong><button id="demo">模拟投稿</button></div></header>
+<main class="shell">
+<section class="hero"><div class="eyebrow">模块合成器试玩 · 免登录试验页</div><h1>作品<span>现场</span></h1><p>即兴、演出、片段，都放在这里。</p></section>
+<section aria-labelledby="wall-title"><div class="section-top"><h2 id="wall-title">作品墙</h2><p>仅展示样片，未开放正式投稿</p></div><div id="wall" class="wall"></div></section>
+<p class="status" id="status" role="status">鼠标放上去静音预览，点开在小窗里听。</p>
+</main>
+<dialog id="player" aria-labelledby="video-title"><div class="dialog-head"><div><h3 id="video-title"></h3><p id="video-author"></p></div><div class="actions"><button id="fullscreen" class="quiet">全屏</button><button id="close" class="quiet close" type="button" aria-label="关闭窗口">×</button></div></div><video id="movie" controls playsinline preload="metadata"></video></dialog>
+</body></html>
