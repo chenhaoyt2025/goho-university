@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<title>GOHO · Custom DSP Beta</title>
+<style>
+:root{color-scheme:dark;font:16px/1.5 system-ui,sans-serif;background:#101318;color:#edf1f6;--muted:#a4afbe;--warm:#f2b978;--line:#343e4c;--aqua:#8edacb}
+*{box-sizing:border-box}
+body{margin:0;padding:clamp(16px,4vw,56px)}
+main{max-width:1080px;margin:auto}
+header{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;border-bottom:1px solid var(--line);padding-bottom:24px;margin-bottom:24px}
+.overline{font:700 12px/1.5 system-ui;letter-spacing:.22em;color:var(--aqua);margin:0 0 8px}
+h1{font-size:clamp(31px,6vw,62px);line-height:1;letter-spacing:-.055em;margin:0 0 14px}
+h2{font-size:15px;letter-spacing:.07em;margin:0}
+p{margin:0;color:var(--muted)}
+.pill{border:1px solid var(--line);padding:8px 12px;border-radius:100px;color:var(--warm);font-size:13px;white-space:nowrap}
+.console{background:#1a2028;border:1px solid var(--line);border-radius:18px;padding:clamp(14px,3.2vw,29px)}
+.flow{list-style:none;margin:16px 0 26px;padding:0;display:grid;grid-template-columns:.75fr 1fr 1fr 1fr .75fr;gap:13px}
+.flow li{position:relative;min-height:85px;border:1px solid var(--line);border-top:2px solid var(--aqua);padding:12px;border-radius:8px;background:#121820;display:flex;justify-content:center;align-items:flex-start;flex-direction:column}
+.flow li:not(:last-child)::after{content:'›';position:absolute;top:26px;right:-12px;color:var(--aqua)}
+.flow strong{letter-spacing:.04em}
+.flow small{color:var(--muted)}
+.flow li.delay{border-top-color:var(--warm)}
+.flow li.delay[data-active="no"]{border-top-color:#98a3b0}
+.flow li.delay[data-active="no"] small{color:#bfc6cf}
+.params{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px;border-top:1px solid var(--line);padding-top:16px}
+.control{padding:12px;border-radius:8px;background:#121820}
+.control label{display:block}
+.control input[type=number]{width:100%;font:600 17px/1.4 system-ui;margin:8px 0 0;padding:8px 10px;border:1px solid #566275;border-radius:6px;background:#202a36;color:#edf1f6}
+.control input:disabled{opacity:.45}
+#delayOn{accent-color:#8edacb;margin:0 6px 0 0}
+.actions{display:flex;gap:9px;flex-wrap:wrap;margin:22px 0 12px}
+button{font:650 15px/1.4 system-ui;background:#263442;border:1px solid #50647a;color:#eef2f5;padding:10px 15px;border-radius:8px;cursor:pointer}
+button.primary{background:var(--aqua);color:#10201e;border-color:var(--aqua)}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:2px solid var(--warm);outline-offset:3px}
+#status{min-height:24px;color:var(--aqua)}
+#status[data-error="yes"]{color:#ff9d91}
+footer{margin:18px 0 0;font-size:13px}
+@media(max-width:620px){
+  header{flex-direction:column}
+  .flow,.params{grid-template-columns:1fr;gap:7px}
+  .flow li{min-height:44px;display:flex;flex-direction:row;justify-content:space-between;align-items:center}
+  .flow li:not(:last-child)::after{display:none}
+  .actions button{flex:1 0 auto}
+}
+</style>
+</head>
+<body data-goho-beta="20261218.1">
+<main>
+<header><div><p class="overline">GOHO / PATCH LAB</p><h1>Custom DSP</h1><p>在一条立体声线路上接入增益、低通和可选延迟。</p></div><span class="pill">网页 Beta · 不连接硬件</span></header>
+<section class="console" aria-label="实验音频连线">
+<h2>已应用的连线</h2>
+<ol class="flow" aria-label="音频信号方向">
+<li><strong>IN</strong><small>立体声</small></li>
+<li><strong>GAIN</strong><small id="gainView">×1.00</small></li>
+<li><strong>FILTER</strong><small id="filterView">2,500 Hz</small></li>
+<li class="delay" id="delayTile" data-active="no"><strong>DELAY</strong><small id="delayView">旁路</small></li>
+<li><strong>OUT</strong><small>立体声</small></li>
+</ol>
+<div class="params">
+<div class="control"><label for="gain">增益倍数</label><input type="number" id="gain" value="1" min="0" max="2" step="0.01" required></div>
+<div class="control"><label for="cutoff">低通截止频率（Hz）</label><input type="number" id="cutoff" value="2500" min="40" max="12000" step="1" required></div>
+<div class="control"><label for="delayOn"><input type="checkbox" id="delayOn"> 加入 Delay</label><label for="delayMs">时长（ms）</label><input type="number" id="delayMs" value="180" min="0" max="500" step="1" required disabled></div>
+</div>
+<div class="actions">
+<button id="apply" class="primary">应用连线</button>
+<button id="play">试听测试音</button>
+<button id="stop" disabled>停止</button>
+<button id="export">下载试听预设</button>
+</div>
+<p id="status" role="status" aria-live="polite">默认不出声。改参数后点「应用连线」。</p>
+</section>
+<footer><p>浏览器试听测试版：线路顺序暂时固定。下载的 JSON 只记录试听参数，不是固件，也不会连接或写入硬件。</p></footer>
+</main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const status=$("status"), on=$("delayOn"), ms=$("delayMs");
+let applied={gain:1,cutoff:2500,ms:null}, ctx=null, bus=null, timer=null, playToken=0;
+function note(msg,error=false){status.textContent=msg;status.dataset.error=error?"yes":"no";}
+function render(){
+ $("gainView").textContent="×"+applied.gain.toFixed(2);
+ $("filterView").textContent=applied.cutoff.toLocaleString("en-US")+" Hz";
+ $("delayView").textContent=applied.ms===null?"旁路":applied.ms+" ms"+(applied.ms===0?" · 旁路":"");
+ $("delayTile").dataset.active=applied.ms===null?"no":"yes";
+}
+function syncFields(){ms.disabled=!on.checked;}
+function dirty(){syncFields();note("有改动，点「应用连线」后生效。");}
+function value(id,lo,hi,integer){
+ const field=$(id), v=field.valueAsNumber;
+ if(!field.checkValidity()||!Number.isFinite(v)||v<lo||v>hi||(integer&&!Number.isInteger(v)))throw new RangeError();
+ return v;
+}
+$("apply").addEventListener("click",()=>{
+ try{
+  const p={gain:value("gain",0,2,false),cutoff:value("cutoff",40,12000,true),ms:on.checked?value("delayMs",0,500,true):null};
+  applied=p;render();note("已应用。试听和导出将使用这条连线。");
+ }catch{note("增益须在 0–2，截止频率须是 40–12,000 Hz 的整数，Delay 须是 0–500 ms 的整数。原连线保留。",true);}
+});
+for(const id of ["gain","cutoff","delayMs"])$(id).addEventListener("input",dirty);
+on.addEventListener("change",dirty);
+$("export").addEventListener("click",()=>{
+ const data={schema:"goho.custom-dsp.preview.v1",gain:applied.gain,cutoffHz:applied.cutoff,delayMs:applied.ms};
+ const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)+"\n"],{type:"application/json"}));
+ const a=document.createElement("a");a.href=url;a.download="goho-custom-dsp-preset.json";a.click();
+ setTimeout(()=>URL.revokeObjectURL(url),1500);note("已点击导出。文件使用的是「已应用的连线」。");
+});
+function halt(){
+ ++playToken;
+ if(timer!==null){clearTimeout(timer);timer=null;}
+ if(bus){bus.disconnect();bus=null;}
+ $("stop").disabled=true;
+}
+$("stop").addEventListener("click",()=>{halt();note("试听已停止。");});
+$("play").addEventListener("click",async()=>{
+ halt();const token=playToken;
+ try{
+  const Audio=window.AudioContext||window.webkitAudioContext;
+  if(!Audio)throw new Error();
+  ctx??=new Audio();
+  await ctx.resume();
+  if(token!==playToken)return;
+  const p=applied, now=ctx.currentTime;
+  const g=ctx.createGain(), f=ctx.createBiquadFilter(), sink=ctx.createGain();
+  g.gain.value=p.gain;f.type="lowpass";f.frequency.value=p.cutoff;f.Q.value=-3;sink.gain.value=.22;
+  g.connect(f);bus=sink;
+  if(p.ms){const delay=ctx.createDelay(1);delay.delayTime.value=p.ms/1000;f.connect(delay);delay.connect(sink);}
+  else f.connect(sink);
+  sink.connect(ctx.destination);
+  [293.66,440,587.33,880].forEach((freq,i)=>{
+   const start=now+.03+i*.16,o=ctx.createOscillator(),env=ctx.createGain(),pan=ctx.createStereoPanner();
+   o.type="triangle";o.frequency.value=freq;pan.pan.value=i%2?.7:-.7;
+   env.gain.setValueAtTime(0,start);env.gain.linearRampToValueAtTime(.34,start+.008);
+   env.gain.exponentialRampToValueAtTime(.0001,start+.10);
+   o.connect(env);env.connect(pan);pan.connect(g);o.start(start);o.stop(start+.12);
+  });
+  $("stop").disabled=false;note("正在试听：短音轮流从左右声道响起。");
+  timer=setTimeout(()=>{halt();note("试听结束。");},850+(p.ms??0));
+ }catch{if(token!==playToken)return;halt();note("浏览器没能播放测试音，仍可以应用连线和导出。",true);}
+});
+syncFields();render();
+</script>
+</body>
+</html>
