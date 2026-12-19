@@ -16,7 +16,8 @@ import {
   Target, FLASH_DEVICE_FILTERS, classifyFirmwareDevice, dfuModeInterfaces,
   effectiveFirmwareTarget, mayWriteGohoDfu, permittedDfuEntries, sameFirmwareDevice,
   selectFirmwareDevice, spotykachEntries, validateStandaloneGohoBootloaderDfu,
-} from './firmware-device-target.mjs?v=1';
+} from './firmware-device-target.mjs?v=2';
+import { SPOTYKACH_BOOT, spotykachDfuPlan, writeSpotykachDfu } from './spotykach-dfu.mjs?v=1';
 
 const dfuButton = document.querySelector('#dfuButton');
 const gohoDfuChoices = document.querySelector('#gohoDfuChoices');
@@ -25,6 +26,9 @@ const gohoDfuConfirm = document.querySelector('#gohoDfuConfirm');
 const gohoRegularDiskActions = document.querySelector('#gohoRegularDiskActions');
 const spotykachXUpdateActions = document.querySelector('#spotykachXUpdateActions');
 const dfuSpotykachActions = document.querySelector('#dfuSpotykachActions');
+const spotykachRomActions = document.querySelector('#spotykachRomActions');
+const spotykachRomConfirm = document.querySelector('#spotykachRomConfirm');
+const spotykachBootButton = document.querySelector('#spotykachBootButton');
 const firmwareUsbScan = document.querySelector('#firmwareUsbScan');
 const flashButton = document.querySelector('#flashButton');
 const flashProgress = document.querySelector('#flashProgress');
@@ -62,7 +66,9 @@ let adminMode = false;
 let adminKeyBuffer = '';
 
 function toggleAdminMode() {
+  if (flashing) return;
   adminMode = !adminMode;
+  if (!adminMode) spotykachRomConfirmed = false;
   if (!adminMode) gohoDfuBoardConfirmed = false;
   document.body.classList.toggle('admin-mode', adminMode);
   if (dfuPanel) dfuPanel.hidden = !adminMode;
@@ -407,6 +413,9 @@ let explicitlySelectedFirmwareDevice;
 let firmwareTarget = Target.NONE;
 let gohoDfuBoardConfirmed = false;
 let spotykachBoardConfirmed = false;
+let spotykachRomConfirmed = false;
+let spotykachFlashDevice;
+let spotykachFlashDisconnected = false;
 let usbRefreshGeneration = 0;
 let renderedTargetPanel = '';
 let verifiedGohoVolume = false;
@@ -1532,6 +1541,10 @@ function updateFirmwareSourceUi() {
   gohoDfuConfirmLabel.hidden = !adminMode || !dfuModeReady;
   gohoDfuConfirm.disabled = flashing;
   gohoDfuConfirm.checked = gohoDfuBoardConfirmed;
+  spotykachRomActions.hidden = !adminMode || target !== Target.STM32;
+  spotykachRomConfirm.checked = spotykachRomConfirmed;
+  spotykachRomConfirm.disabled = flashing;
+  spotykachBootButton.disabled = flashing || !canFlashSpotykach(selectedUsbDevice, true);
   dfuButton.textContent = selectedUsbDevice ? '重新选择 USB 设备' : '选择 USB 设备';
   gohoBootloaderButton.closest('.firmware-source-row')?.classList.toggle('is-disabled', dfuLocked);
   if (dfuLocked) {
@@ -1595,8 +1608,7 @@ function renderFirmwareTargetPanels() {
     return;
   }
   closeFirmwareCascadeMenu();
-  const xKey = target === Target.SPOTYKACH ? JSON.stringify(firmwareCatalog.spotykachX) : '';
-  const renderKey = target + xKey;
+  const renderKey = target + ':' + flashing + ':' + JSON.stringify(firmwareCatalog.spotykachX);
   if (renderedTargetPanel === renderKey) return;
   renderedTargetPanel = renderKey;
   for (const panel of [spotykachXUpdateActions, dfuSpotykachActions]) {
@@ -1623,80 +1635,135 @@ function renderFirmwareTargetPanels() {
       ? 'Spotykach Bootloader · 只列应用固件，不更新 Bootloader'
       : '已识别 Spotykach X。更新前请先进入 Spotykach Bootloader。';
     panel.append(notice);
-    for (const entry of spotykachEntries(target, firmwareCatalog.spotykachX)) {
-      if (entry.installer) {
-        const anchor = document.createElement('a');
-        anchor.className = 'button button-primary';
-        anchor.href = entry.installer;
-        anchor.target = '_blank';
-        anchor.rel = 'noopener noreferrer';
-        anchor.textContent = `${entry.label} · 官方安装`;
-        const exactDownload = document.createElement('a');
-        exactDownload.className = 'text-button';
-        exactDownload.href = entry.download;
-        exactDownload.textContent = '下载原版 v1.4.1 BIN';
-        panel.append(anchor, exactDownload);
-      } else if (entry.asset) {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'button button-secondary';
-        button.textContent = `下载 ${entry.label}`;
-        const help = document.createElement('a');
-        help.className = 'text-button';
-        help.href = entry.programmer;
-        help.target = '_blank';
-        help.rel = 'noopener noreferrer';
-        help.textContent = '打开 Daisy 安装器';
-        const status = document.createElement('span');
-        status.className = 'catalog-status';
-        status.setAttribute('role', 'status');
-        button.addEventListener('click', () => void downloadSpotykachX(entry, button, status));
-        panel.append(button, help, status);
-      } else {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'button button-secondary';
-        button.disabled = true;
-        button.textContent = entry.label;
-        const reason = document.createElement('span');
-        reason.className = 'catalog-status';
-        reason.textContent = entry.reason;
-        panel.append(button, reason);
-      }
+    const appEntries = spotykachEntries(Target.SPOTYKACH, firmwareCatalog.spotykachX);
+    for (const [index, entry] of appEntries.entries()) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'button ' + (index ? 'button-secondary' : 'button-primary');
+      button.textContent = `烧录 ${entry.label}`;
+      button.disabled = flashing || target !== Target.SPOTYKACH || !entry.asset;
+      if (!entry.asset && entry.reason) button.title = entry.reason;
+      button.addEventListener('click', () => void flashSpotykach(entry, false));
+      panel.append(button);
     }
+    const status = document.createElement('span');
+    status.className = 'catalog-status';
+    status.setAttribute('role', 'status');
+    status.dataset.spotykachStatus = '';
+    panel.append(status);
+    const footer = document.createElement('small');
+    const link = document.createElement('a');
+    link.className = 'text-button';
+    link.href = 'https://synthux.academy/firmware';
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.textContent = '官方固件与说明 ↗';
+    footer.append(link);
+    panel.append(footer);
   }
 }
 
-async function downloadSpotykachX(entry, button, status) {
-  if (currentFirmwareTarget() !== Target.SPOTYKACH || !entry.asset) return;
+function canFlashSpotykach(device, boot) {
+  if (!device || device !== selectedUsbDevice || virtualDiskBusy || virtualDiskSourceLoading || virtualDiskUpdatePending) return false;
+  const type = classifyFirmwareDevice(device);
+  return boot
+    ? adminMode && spotykachRomConfirmed && !gohoDfuBoardConfirmed && dfuModeReady && type === Target.STM32
+    : spotykachBoardConfirmed && currentFirmwareTarget() === Target.SPOTYKACH && type === Target.DAISY;
+}
+
+async function flashSpotykach(entry, boot) {
   const device = selectedUsbDevice;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 45000);
-  button.disabled = true;
-  try {
-    status.textContent = '正在下载并校验 X 固件';
-    const source = await resolveFirmwareSource({
-      kind: 'remote', type: 'spotykach-application', name: entry.label,
-      catalog: entry.asset, url: manifestFileUrl(entry.asset.file),
-    }, { signal: controller.signal });
-    if (currentFirmwareTarget() !== Target.SPOTYKACH || selectedUsbDevice !== device) {
-      throw new Error('设备已更改，未下载');
+  if (flashing || !canFlashSpotykach(device, boot)) return;
+  const asset = boot ? SPOTYKACH_BOOT : entry.asset;
+  if (!asset) return;
+  const url = boot ? asset.url : entry.id === 'spotykach-stock'
+    ? new URL(asset.file, import.meta.url).href : manifestFileUrl(asset.file);
+  const check = () => {
+    if (spotykachFlashDisconnected || !canFlashSpotykach(device, boot)) {
+      throw new Error('设备已断开或选择已变更。');
     }
-    const url = URL.createObjectURL(new Blob([source.bytes], { type: 'application/octet-stream' }));
-    const download = document.createElement('a');
-    download.href = url;
-    download.download = entry.asset.file.split('/').at(-1);
-    document.body.append(download);
-    download.click();
-    download.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 30000);
-    status.textContent = '校验通过，请在 Daisy 安装器上传此应用 BIN。网页未写入设备。';
+  };
+  const show = (message, percent) => {
+    if (typeof percent === 'number') flashProgress.value = percent;
+    setDfuStatus(message);
+    for (const panel of [spotykachXUpdateActions, dfuSpotykachActions]) {
+      const status = panel.querySelector('[data-spotykach-status]');
+      if (status) status.textContent = message;
+    }
+  };
+  flashing = true;
+  spotykachFlashDevice = device;
+  spotykachFlashDisconnected = false;
+  flashProgress.hidden = false;
+  flashProgress.value = 0;
+  updateFirmwareSourceUi();
+  let result, started = false;
+  const deadline = new AbortController();
+  const timer = setTimeout(() => deadline.abort(), 45000);
+  try {
+    show('正在下载并校验固件，尚未擦除。');
+    const { bytes } = await resolveFirmwareSource({ kind: 'remote', name: entry.label, catalog: asset, url }, { signal: deadline.signal });
+    clearTimeout(timer);
+    check();
+    if (!device.opened) await device.open();
+    const descriptor = await readDfuFunctionalDescriptor(device);
+    if (!descriptor?.canDownload || descriptor.version !== 0x011a) throw new Error('未确认 DfuSe 下载接口，未擦除。');
+    const { resolveRomFlashInterface } = await import('./dfu-rom-interface.mjs?v=1');
+    const makePlan = name => spotykachDfuPlan({ boot, memoryName: name, segments: parseMemoryDescriptor(name), bytes,
+      transferSize: descriptor.transferSize });
+    const settings = await resolveRomFlashInterface(device, dfuModeInterfaces(device), name => {
+      try { makePlan(name); return true; } catch { return false; }
+    }).catch(() => { throw new Error('没有匹配的 Spotykach DFU Flash 区域，未擦除。'); });
+    const plan = makePlan(settings.memoryName);
+    check();
+    const config = settings.configuration.configurationValue;
+    if (device.configuration?.configurationValue !== config) await device.selectConfiguration(config);
+    const intf = settings.intf.interfaceNumber;
+    await device.claimInterface(intf);
+    const alternate = settings.alternate.alternateSetting;
+    if (device.configuration.interfaces.find(i => i.interfaceNumber === intf)?.alternate?.alternateSetting !== alternate) {
+      await device.selectAlternateInterface(intf, alternate);
+    }
+    await ensureDfuIdle(device, intf);
+    check();
+    const download = async (block, chunk) => {
+      const sent = await dfuOut(device, intf, DFU.DNLOAD, block, chunk);
+      if (sent !== chunk.byteLength) throw new Error('DFU 传输长度不完整。');
+    };
+    const awaitIdle = () => pollDfu(device, intf, state => state === DFU.STATE_DNLOAD_IDLE);
+    await writeSpotykachDfu({ plan, bytes, check, download, awaitIdle, onStage: show,
+      command: async (code, address) => {
+        const packet = new Uint8Array(5);
+        packet[0] = code;
+        new DataView(packet.buffer).setUint32(1, address, true);
+        if (code === DFU.ERASE_SECTOR) started = true;
+        await download(0, packet);
+        await awaitIdle();
+      },
+    });
+    try {
+      await pollDfu(device, intf, state => [DFU.STATE_MANIFEST, DFU.STATE_MANIFEST_WAIT_RESET, DFU.STATE_IDLE].includes(state));
+    } catch (error) {
+      if (!spotykachFlashDisconnected && !/not.?found|disconnect|device.*unavailable/i.test(String(error))) throw error;
+    }
+    result = boot ? 'Spotykach V2 Bootloader 写入完成。可退出 DFU 后重新连接。'
+      : `${entry.label} 写入完成。设备将重启；如未自动退出烧录模式，请手动重启。`;
   } catch (error) {
-    status.textContent = `X 固件下载失败：${error.message || error}`;
+    result = started ? `烧录未完成：${error.message || error}。请重新进入对应的 DFU 模式后重试。`
+      : `未写入设备：${error.message || error}`;
   } finally {
     clearTimeout(timer);
-    button.disabled = false;
+    if (device.opened) try { await device.close(); } catch { /* Device can reboot on manifestation. */ }
+    flashing = false;
+    spotykachFlashDevice = undefined;
+    updateFirmwareSourceUi();
+    updateStatusBar();
+    show(result);
   }
+}
+
+function isGohoFirmwareEntry(entry) {
+  return /^GOHO\b/i.test(entry?.name || '') || /^goho-/i.test(entry?.id || '');
 }
 
 function renderFirmwareCatalog() {
@@ -1978,6 +2045,7 @@ function applyFirmwareDevice(route, automatic = false) {
   if (changed) {
     gohoDfuBoardConfirmed = false;
     spotykachBoardConfirmed = false;
+    spotykachRomConfirmed = false;
     selectedBootloader = undefined;
     bootloaderVersionMenu.hidden = true;
     gohoBootloaderButton.setAttribute('aria-expanded', 'false');
@@ -2074,6 +2142,7 @@ async function chooseFirmwareUsbDevice() {
     explicitlySelectedFirmwareDevice = kind === Target.NONE ? undefined : candidate;
     gohoDfuBoardConfirmed = false;
     spotykachBoardConfirmed = false;
+    spotykachRomConfirmed = false;
     selectedBootloader = undefined;
     applyFirmwareDevice(kind === Target.NONE ? { kind: Target.NONE } : { kind, device: candidate });
     if (kind === Target.NONE) setDfuStatus('所选设备没有受支持的烧录身份，不显示固件。');
@@ -2086,8 +2155,16 @@ dfuButton.addEventListener('click', chooseFirmwareUsbDevice);
 firmwareUsbScan.addEventListener('click', chooseFirmwareUsbDevice);
 gohoDfuConfirm.addEventListener('change', () => {
   gohoDfuBoardConfirmed = adminMode && dfuModeReady && gohoDfuConfirm.checked;
+  if (gohoDfuBoardConfirmed) spotykachRomConfirmed = false;
   updateFirmwareSourceUi();
 });
+
+spotykachRomConfirm.addEventListener('change', () => {
+  spotykachRomConfirmed = adminMode && dfuModeReady && !flashing && spotykachRomConfirm.checked;
+  if (spotykachRomConfirmed) gohoDfuBoardConfirmed = false;
+  updateFirmwareSourceUi();
+});
+spotykachBootButton.addEventListener('click', () => void flashSpotykach(SPOTYKACH_BOOT, true));
 
 function parseIntelHex(text) {
   const records = [];
@@ -5937,6 +6014,7 @@ if ('usb' in navigator) {
     void refreshUsbDevices();
   });
   navigator.usb.addEventListener('disconnect', (event) => {
+    if (sameFirmwareDevice(event.device, spotykachFlashDevice)) spotykachFlashDisconnected = true;
     const device = event.device;
     if (device) {
       if (sameFirmwareDevice(device, selectedUsbDevice)) {

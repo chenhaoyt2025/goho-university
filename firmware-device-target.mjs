@@ -20,7 +20,10 @@ export const FLASH_DEVICE_FILTERS = Object.freeze([
 const stock = Object.freeze({
   id: 'spotykach-stock',
   label: 'Spotykach 原版 · v1.4.1',
-  installer: 'https://synthux.academy/firmware',
+  asset: Object.freeze({
+    file: './assets/spotykach/spotykach_1.4.1.bin',
+    sizeBytes: 223612, sha256: 'fc6e7c229c30c140ab844a22408aaef7ef2626d7adcf7decd5f544d4f05d3cf6',
+  }),
   download: 'https://github.com/Synthux-Academy/Spotykach/releases/download/v1.4.1/spotykach_1.4.1.bin',
 });
 
@@ -91,8 +94,7 @@ export function permittedDfuEntries(target, admin, gohoEntries) {
 const exactXHash = 'ce840d11fc58e34caaa7c93f30ae82fe5c06d5b3f34e69160c82a103bfb18f8b';
 
 export function vettedSpotykachXAsset(entry) {
-  if (!entry || entry.sha256 !== exactXHash || !Number.isSafeInteger(entry.sizeBytes)
-    || entry.sizeBytes < 8 || entry.sizeBytes > 256 * 1024) return null;
+  if (!entry || entry.sha256 !== exactXHash || entry.sizeBytes !== 231732) return null;
   if (typeof entry.file !== 'string' || !/^spotykach-x\/[A-Za-z0-9][A-Za-z0-9_.-]{0,125}\.bin$/.test(entry.file)
     || entry.file.includes('..')) return null;
   const version = typeof entry.version === 'string' ? entry.version.trim() : '';
@@ -104,8 +106,7 @@ export function spotykachEntries(target, xAsset) {
   if (target === Target.X_RUNTIME) return [exactX];
   if (target !== Target.SPOTYKACH) return [];
   const asset = vettedSpotykachXAsset(xAsset);
-  return [stock, asset ? { ...exactX, asset, label: 'Spotykach X · ' + asset.version,
-    programmer: 'https://flash.daisy.audio/' } : exactX];
+  return [stock, asset ? { ...exactX, asset, label: 'Spotykach X · ' + asset.version } : exactX];
 }
 
 export function mayWriteGohoDfu(device, { target, boardConfirmed, admin, source } = {}) {

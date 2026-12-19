@@ -14,7 +14,7 @@ const section = (start, end) => {
 const browserFunctions = [
   section('function currentFirmwareTarget()', 'function manifestFileUrl('),
   section('function updateFirmwareSourceUi()', 'function sortFirmwareEntriesNewestFirst('),
-  section('function renderBootloaderVersionMenu()', 'async function downloadSpotykachX('),
+  section('function renderBootloaderVersionMenu()', 'async function flashSpotykach('),
   section('function applyFirmwareDevice(', 'async function refreshSerialDevices('),
 ].join('\n');
 class Node {
@@ -23,6 +23,7 @@ class Node {
     this.hidden = false;
     this.disabled = false;
     this.children = [];
+    this.dataset = {};
     this.events = Object.create(null);
     this.classList = { toggle() {} };
   }
@@ -50,11 +51,12 @@ function harness(asset = null) {
     'dfuButton','firmwareUsbScan','gohoDfuConfirmLabel','gohoDfuConfirm','bootloaderVersionMenu',
     'firmwareCascadeButton','firmwareLocalButton','firmwareFile','virtualDiskFile','firmwareCascade',
     'virtualDiskDropZone','flashButton','firmwareName','gohoRegularDiskActions',
-    'spotykachXUpdateActions','dfuSpotykachActions',
+    'spotykachXUpdateActions','dfuSpotykachActions','spotykachRomActions','spotykachRomConfirm','spotykachBootButton',
   ];
   const nodes = Object.fromEntries(nodeIds.map(id => [id, new Node()]));
   const ctx = vm.createContext({
     ...nodes, ...deviceTarget, GOHO_STANDALONE_DFU, adminDfuComboEntries,
+    spotykachRomConfirmed: false, flashSpotykach() {},
     adminMode: true, virtualDiskBusy: false, virtualDiskSourceLoading: false, virtualDiskReady: false,
     virtualDiskUpdatePending: false, verifiedGohoVolume: false, flashing: false, dfuModeReady: false,
     diskFirmwareGroups: [], firmwareCatalog: { spotykachX: asset }, firmwareTarget: deviceTarget.Target.NONE,
@@ -104,21 +106,44 @@ test('real app shows only Spotykach choices after explicitly confirming generic 
   nodes.dfuSpotykachActions.children.find(item => item.tag === 'button').events.click();
   assert.match(nodes.dfuSpotykachActions.text, /Spotykach 原版 · v1.4.1/);
   assert.match(nodes.dfuSpotykachActions.text, /Spotykach X/);
-  assert.equal(nodes.dfuSpotykachActions.children.find(item => item.tag === 'button').disabled, true);
+  assert.deepEqual(nodes.dfuSpotykachActions.children.filter(item => item.tag === 'button').map(item => item.disabled), [false, true]);
   assert.equal(nodes.flashButton.hidden, true);
   assert.equal(nodes.bootloaderVersionMenu.children.length, 0);
 });
 
-test('vetted published X activates a distinct download and installer, not the GOHO flasher', () => {
+test('vetted published X activates a distinct direct write, not the GOHO flasher', () => {
   const { nodes, connect } = harness({
-    file: 'spotykach-x/SpotykachX-verified.bin', version: '2026-09-03', sizeBytes: 227028,
+    file: 'spotykach-x/SpotykachX-verified.bin', version: '2026-09-03', sizeBytes: 231732,
     sha256: 'ce840d11fc58e34caaa7c93f30ae82fe5c06d5b3f34e69160c82a103bfb18f8b',
   });
   connect(devices.daisy);
   nodes.dfuSpotykachActions.children.find(item => item.tag === 'button').events.click();
-  assert.match(nodes.dfuSpotykachActions.text, /下载 Spotykach X · 2026-09-03/);
+  assert.match(nodes.dfuSpotykachActions.text, /烧录 Spotykach X · 2026-09-03/);
   assert.equal(nodes.dfuSpotykachActions.children.find(item => item.tag === 'button').disabled, false);
-  assert.ok(nodes.dfuSpotykachActions.children.some(item => item.href === 'https://flash.daisy.audio/'));
+  assert.equal(nodes.dfuSpotykachActions.children.filter(item => item.tag === 'button').length, 2);
+  assert.equal(nodes.dfuSpotykachActions.children.at(-1).children[0].href, 'https://synthux.academy/firmware');
   assert.equal(nodes.flashButton.hidden, true);
   assert.equal(nodes.flashButton.disabled, true);
+});
+
+test('Spotykach V2 write requires admin, STM32 ROM and a distinct explicit confirmation', () => {
+  const { ctx, nodes, connect } = harness();
+  connect(devices.rom);
+  assert.equal(nodes.spotykachRomActions.hidden, false);
+  assert.equal(nodes.spotykachBootButton.disabled, true);
+  ctx.spotykachRomConfirmed = true;
+  ctx.updateFirmwareSourceUi();
+  assert.equal(nodes.spotykachBootButton.disabled, false);
+  ctx.gohoDfuBoardConfirmed = true;
+  ctx.updateFirmwareSourceUi();
+  assert.equal(nodes.spotykachBootButton.disabled, true);
+  ctx.gohoDfuBoardConfirmed = false;
+  ctx.adminMode = false;
+  ctx.updateFirmwareSourceUi();
+  assert.equal(nodes.spotykachRomActions.hidden, true);
+  assert.equal(nodes.spotykachBootButton.disabled, true);
+  ctx.adminMode = true;
+  connect(devices.daisy);
+  assert.equal(nodes.spotykachRomActions.hidden, true);
+  assert.equal(nodes.spotykachRomConfirm.checked, false);
 });

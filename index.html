@@ -277,6 +277,12 @@
                     <input type="checkbox" id="gohoDfuConfirm" />
                     我确认所选设备是 GOHO 核心板，已用 USB 1 进入 STM32 DFU。
                   </label>
+                  <div id="spotykachRomActions" hidden>
+                    <label><input type="checkbox" id="spotykachRomConfirm" />
+                      我确认这是 Spotykach 核心板的 USB 1（STM32 DFU）。
+                    </label>
+                    <button class="button button-secondary" id="spotykachBootButton" type="button" disabled>烧录 Spotykach Bootloader · V2</button>
+                  </div>
                   <div class="disk-actions" id="dfuSpotykachActions" hidden></div>
                   <progress id="flashProgress" value="0" max="100" hidden></progress>
                   <span class="card-status" id="dfuStatus" role="status">等待设备和固件</span>
@@ -676,7 +682,7 @@
       </div>
     </section>
     </div>
-    <script src="./app.js?v=0.18.99-dfu-targets1" type="module"></script>
+    <script src="./app.js?v=0.18.99-spotykach-dfu1" type="module"></script>
     <script src="./chat.js?v=3" type="module"></script>
     <script src="./panel-layout.js?v=3" type="module"></script>
     <script src="./games-overlay.js?v=5" type="module"></script>

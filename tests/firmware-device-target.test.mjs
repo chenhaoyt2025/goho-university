@@ -96,7 +96,7 @@ test('X catalog remains disabled unless the manifest pins the precise checked re
   const entry = {
     file: 'spotykach-x/SpotykachX-goho-tested.bin',
     version: '2026-09-03',
-    sizeBytes: 228788,
+    sizeBytes: 231732,
     sha256: 'ce840d11fc58e34caaa7c93f30ae82fe5c06d5b3f34e69160c82a103bfb18f8b',
   };
   assert.deepEqual(vettedSpotykachXAsset(entry), entry);
