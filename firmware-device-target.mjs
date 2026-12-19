@@ -102,11 +102,21 @@ export function vettedSpotykachXAsset(entry) {
   return Object.freeze({ file: entry.file, version, sha256: entry.sha256, sizeBytes: entry.sizeBytes });
 }
 
-export function spotykachEntries(target, xAsset) {
+function vettedSpotykachUsbAudioBeta(entry) {
+  if (entry?.file !== 'spotykach-x/usb-audio-beta/Spotykach-X-USB-Audio-DUPLEX03-beta.bin' ||
+      entry?.sha256 !== '81e925635032a58eaa58b1ea0180de5403482a897a0b30c96e3f0ae8fac6ae32' ||
+      entry?.sizeBytes !== 238796 || entry?.version !== 'DUPLEX03-beta') return null;
+  return Object.freeze({ file: entry.file, version: entry.version, sha256: entry.sha256, sizeBytes: entry.sizeBytes });
+}
+
+export function spotykachEntries(target, xAsset, betaAsset) {
   if (target === Target.X_RUNTIME) return [exactX];
   if (target !== Target.SPOTYKACH) return [];
   const asset = vettedSpotykachXAsset(xAsset);
-  return [stock, asset ? { ...exactX, asset, label: 'Spotykach X · ' + asset.version } : exactX];
+  const beta = vettedSpotykachUsbAudioBeta(betaAsset);
+  const entries = [stock, asset ? { ...exactX, asset, label: 'Spotykach X · ' + asset.version } : exactX];
+  if (beta) entries.push({ id: 'spotykach-x-usb-audio-beta', label: 'Spotykach X USB Audio · Beta (DUPLEX03)', asset: beta });
+  return entries;
 }
 
 export function mayWriteGohoDfu(device, { target, boardConfirmed, admin, source } = {}) {

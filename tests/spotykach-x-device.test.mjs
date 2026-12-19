@@ -36,5 +36,5 @@ test('production takes the single guarded catalog path instead of a second X DOM
   const app = await readFile(new URL('../app.js', import.meta.url), 'utf8');
   assert.match(html, /id="spotykachXUpdateActions" hidden/);
   assert.doesNotMatch(html, /<script[^>]*spotykach-x-device/);
-  assert.match(app, /spotykachEntries\(Target\.SPOTYKACH, firmwareCatalog\.spotykachX\)/);
+  assert.match(app, /spotykachEntries\(Target\.SPOTYKACH, firmwareCatalog\.spotykachX, firmwareCatalog\.spotykachXUsbAudioBeta\)/);
 });

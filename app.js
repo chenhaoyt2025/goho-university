@@ -16,7 +16,7 @@ import {
   Target, FLASH_DEVICE_FILTERS, classifyFirmwareDevice, dfuModeInterfaces,
   effectiveFirmwareTarget, mayWriteGohoDfu, permittedDfuEntries, sameFirmwareDevice,
   selectFirmwareDevice, spotykachEntries, validateStandaloneGohoBootloaderDfu,
-} from './firmware-device-target.mjs?v=2';
+} from './firmware-device-target.mjs?v=3';
 import { SPOTYKACH_BOOT, spotykachDfuPlan, writeSpotykachDfu } from './spotykach-dfu.mjs?v=1';
 
 const dfuButton = document.querySelector('#dfuButton');
@@ -435,7 +435,7 @@ let deviceFirmwareNamesByIdentity = new Map();
 const cdcFirmwareInfoDecoder = new TextDecoder();
 let cdcFirmwareInfoLineBuffer = '';
 let dfuModeReady = false;
-let firmwareCatalog = { bootloaders: [], firmwares: [], spotykachX: null };
+let firmwareCatalog = { bootloaders: [], firmwares: [], spotykachX: null, spotykachXUsbAudioBeta: null };
 let diskFirmwareEntries = [];
 let diskFirmwareGroups = [];
 let activeFirmwareGroupIndex = -1;
@@ -1608,7 +1608,7 @@ function renderFirmwareTargetPanels() {
     return;
   }
   closeFirmwareCascadeMenu();
-  const renderKey = target + ':' + flashing + ':' + JSON.stringify(firmwareCatalog.spotykachX);
+  const renderKey = target + ':' + flashing + ':' + JSON.stringify([firmwareCatalog.spotykachX, firmwareCatalog.spotykachXUsbAudioBeta]);
   if (renderedTargetPanel === renderKey) return;
   renderedTargetPanel = renderKey;
   for (const panel of [spotykachXUpdateActions, dfuSpotykachActions]) {
@@ -1635,7 +1635,7 @@ function renderFirmwareTargetPanels() {
       ? 'Spotykach Bootloader · 只列应用固件，不更新 Bootloader'
       : '已识别 Spotykach X。更新前请先进入 Spotykach Bootloader。';
     panel.append(notice);
-    const appEntries = spotykachEntries(Target.SPOTYKACH, firmwareCatalog.spotykachX);
+    const appEntries = spotykachEntries(Target.SPOTYKACH, firmwareCatalog.spotykachX, firmwareCatalog.spotykachXUsbAudioBeta);
     for (const [index, entry] of appEntries.entries()) {
       const button = document.createElement('button');
       button.type = 'button';
@@ -1659,6 +1659,15 @@ function renderFirmwareTargetPanels() {
     link.rel = 'noopener noreferrer';
     link.textContent = '官方固件与说明 ↗';
     footer.append(link);
+    if (appEntries.some(entry => entry.id === 'spotykach-x-usb-audio-beta')) {
+      const betaLink = document.createElement('a');
+      betaLink.className = 'text-button';
+      betaLink.href = 'https://github.com/chenhaoyt2025/GOHO-firmware/tree/main/spotykach-x/usb-audio-beta';
+      betaLink.target = '_blank';
+      betaLink.rel = 'noopener noreferrer';
+      betaLink.textContent = ' USB Audio Beta 说明与许可 ↗';
+      footer.append(betaLink);
+    }
     panel.append(footer);
   }
 }
@@ -1909,6 +1918,7 @@ async function loadFirmwareCatalog() {
       bootloaders: Array.isArray(manifest.bootloaders) ? manifest.bootloaders : [],
       firmwares: Array.isArray(manifest.firmwares) ? manifest.firmwares : [],
       spotykachX: manifest.spotykachX ?? null,
+      spotykachXUsbAudioBeta: manifest.spotykachXUsbAudioBeta ?? null,
     };
     renderFirmwareCatalog();
     updateFirmwareStatusRows();

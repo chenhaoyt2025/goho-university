@@ -141,3 +141,19 @@ test('standalone loader checks protocol, first exact erasable sector, range and 
   vectors.setUint32(4, 0x08020199, true);
   assert.throws(() => validateStandaloneGohoBootloaderDfu(image, 2, segments));
 });
+
+test('only the pinned, published USB Audio Beta adds a third distinct Spotykach application', () => {
+  const beta = {
+    file: 'spotykach-x/usb-audio-beta/Spotykach-X-USB-Audio-DUPLEX03-beta.bin',
+    sha256: '81e925635032a58eaa58b1ea0180de5403482a897a0b30c96e3f0ae8fac6ae32',
+    sizeBytes: 238796, version: 'DUPLEX03-beta',
+  };
+  assert.deepEqual(spotykachEntries(Target.SPOTYKACH, null, beta).map(e => e.id),
+    ['spotykach-stock', 'spotykach-x', 'spotykach-x-usb-audio-beta']);
+  assert.match(spotykachEntries(Target.SPOTYKACH, null, beta)[2].label, /USB Audio · Beta/);
+  assert.deepEqual(spotykachEntries(Target.DAISY, null, beta), []);
+  assert.deepEqual(spotykachEntries(Target.STM32, null, beta), []);
+  assert.equal(spotykachEntries(Target.SPOTYKACH, null, { ...beta, sizeBytes: 238800 }).length, 2);
+  assert.equal(spotykachEntries(Target.SPOTYKACH, null, { ...beta, sha256: '0'.repeat(64) }).length, 2);
+  assert.equal(spotykachEntries(Target.SPOTYKACH, null, { ...beta, file: '../wrong.bin' }).length, 2);
+});
