@@ -242,6 +242,7 @@ const bleMidiDeviceName = document.querySelector('#bleMidiDeviceName');
 const espWifiScanButton = document.querySelector('#espWifiScanButton');
 const espWifiNetworkSelect = document.querySelector('#espWifiNetworkSelect');
 const espWifiPassword = document.querySelector('#espWifiPassword');
+const espWifiManualSsid = document.querySelector('#espWifiManualSsid');
 const espWifiSaveButton = document.querySelector('#espWifiSaveButton');
 const espWifiStatus = document.querySelector('#espWifiStatus');
 const linkNetworkState = document.querySelector('#linkNetworkState');
@@ -586,6 +587,9 @@ let linkDeviceState = { enabled: false, wifi: false, playing: false, peers: 0, t
 let espWifiState = { configured: false, started: false, connected: false, ssid: '', ip: '' };
 let espWifiNetworks = [];
 let espWifiScanExpected = 0;
+let espWifiScanTimer;
+let espWifiScanActive = false;
+let espWifiScanFeedback = "";
 let linkLastDeviceBeat = -1;
 
 function formatBytes(bytes) {
@@ -5233,15 +5237,31 @@ function setEspWifiStatus(message) {
   espWifiStatus.textContent = message;
 }
 
+function espWifiTargetName() {
+  return espWifiManualSsid.value || espWifiNetworkSelect.value;
+}
+
+function finishEspWifiScan(message) {
+  clearTimeout(espWifiScanTimer);
+  espWifiScanActive = false;
+  espWifiScanFeedback = message;
+  updateEspWifiUi();
+}
+
 function updateEspWifiUi() {
   const bridgeReady = Boolean(linkBridgeCharacteristic);
-  espWifiScanButton.disabled = !bridgeReady;
+  espWifiScanButton.disabled = !bridgeReady || espWifiScanActive;
   espWifiNetworkSelect.disabled = !bridgeReady || !espWifiNetworks.length;
+  espWifiManualSsid.disabled = !bridgeReady;
   espWifiPassword.disabled = !bridgeReady;
-  espWifiSaveButton.disabled = !bridgeReady || !espWifiNetworkSelect.value;
+  espWifiSaveButton.disabled = !bridgeReady || !espWifiTargetName();
 
   if (!bridgeReady) {
     setEspWifiStatus(linkBridgeDiscoveryError || '先连接 ESP32 的 BLE MIDI');
+    return;
+  }
+  if (espWifiScanActive || espWifiScanFeedback) {
+    setEspWifiStatus(espWifiScanActive ? '正在扫描 WiFi…' : espWifiScanFeedback);
     return;
   }
   if (espWifiState.connected) {
@@ -5262,7 +5282,7 @@ function renderEspWifiNetworks() {
     espWifiNetworkSelect.append(new Option('先点击扫描 WiFi', ''));
   } else {
     espWifiNetworkSelect.append(new Option('选择 WiFi 网络', ''));
-    espWifiNetworks.forEach(({ ssid, rssi }) => {
+    espWifiNetworks.filter(Boolean).forEach(({ ssid, rssi }) => {
       const signal = Number.isFinite(rssi) ? ` · ${rssi} dBm` : '';
       espWifiNetworkSelect.append(new Option(`${ssid}${signal}`, ssid));
     });
@@ -5298,14 +5318,13 @@ function handleEspWifiScan(bytes) {
   const rssi = bytes[3] > 127 ? bytes[3] - 256 : bytes[3];
   const ssidLength = bytes[4];
   if (5 + ssidLength > bytes.length) return;
-  if (index === 0 || total !== espWifiScanExpected) espWifiNetworks = [];
+  if (total !== espWifiScanExpected) espWifiNetworks = [];
   espWifiScanExpected = total;
   const ssid = new TextDecoder().decode(bytes.slice(5, 5 + ssidLength));
   if (ssid) espWifiNetworks[index] = { ssid, rssi };
-  espWifiNetworks = espWifiNetworks.filter(Boolean);
   renderEspWifiNetworks();
-  if (total === 0) setEspWifiStatus('没有发现 WiFi 网络');
-  else if (espWifiNetworks.length >= total) setEspWifiStatus(`发现 ${total} 个 WiFi 网络`);
+  if (total === 0 && espWifiScanActive) finishEspWifiScan('没有发现 WiFi，可手动输入网络名称');
+  else if (espWifiNetworks.filter(Boolean).length >= total && total > 0 && espWifiScanActive) finishEspWifiScan(`发现 ${total} 个 WiFi 网络`);
 }
 
 function handleEspWifiResult(bytes) {
@@ -5319,6 +5338,11 @@ function handleEspWifiResult(bytes) {
     5: 'WiFi 连接启动失败',
   };
   const message = messages[bytes[1]] || `WiFi 操作失败 (${bytes[1]})`;
+  if (espWifiScanActive) {
+    if (bytes[1] !== 0) finishEspWifiScan(message + '；也可以手动输入网络名称');
+    return;
+  }
+  if (espWifiScanFeedback) return;
   setEspWifiStatus(message);
 }
 
@@ -5500,6 +5524,11 @@ function handleBleMidiDisconnect() {
   espWifiState = { configured: false, started: false, connected: false, ssid: '', ip: '' };
   espWifiNetworks = [];
   espWifiScanExpected = 0;
+  clearTimeout(espWifiScanTimer);
+  espWifiScanActive = false;
+  espWifiScanFeedback = '';
+  espWifiManualSsid.value = '';
+  espWifiPassword.value = '';
   renderEspWifiNetworks();
   linkLastDeviceBeat = -1;
   setLinkPlaying(false);
@@ -5588,22 +5617,29 @@ async function disconnectBleMidi() {
 bleMidiConnectButton.addEventListener('click', () => void connectBleMidi());
 bleMidiDisconnectButton.addEventListener('click', () => void disconnectBleMidi());
 espWifiScanButton.addEventListener('click', async () => {
-  if (!linkBridgeCharacteristic) return;
+  if (!linkBridgeCharacteristic || espWifiScanActive) return;
   espWifiNetworks = [];
   espWifiScanExpected = 0;
+  espWifiScanActive = true;
+  espWifiScanFeedback = '';
   renderEspWifiNetworks();
-  setEspWifiStatus('正在扫描 WiFi…');
-  espWifiScanButton.disabled = true;
+  espWifiScanTimer = setTimeout(() => {
+    const found = espWifiNetworks.filter(Boolean).length;
+    finishEspWifiScan(found ? `收到 ${found} 个网络；其余扫描结果未返回` : '扫描未返回，可手动输入 WiFi 名称');
+  }, 9000);
   try {
-    await sendLinkBridgeCommand(0x10);
+    if (!await sendLinkBridgeCommand(0x10)) finishEspWifiScan('扫描命令未发送，可手动输入 WiFi 名称');
   } catch (error) {
-    setEspWifiStatus(`WiFi 扫描失败：${error.message || error}`);
-    updateEspWifiUi();
+    finishEspWifiScan(`WiFi 扫描失败：${error.message || error}`);
   }
 });
-espWifiNetworkSelect.addEventListener('change', () => updateEspWifiUi());
+espWifiNetworkSelect.addEventListener('change', () => {
+  if (espWifiNetworkSelect.value) espWifiManualSsid.value = '';
+  updateEspWifiUi();
+});
+espWifiManualSsid.addEventListener('input', () => updateEspWifiUi());
 espWifiSaveButton.addEventListener('click', async () => {
-  const ssid = espWifiNetworkSelect.value;
+  const ssid = espWifiTargetName();
   const password = espWifiPassword.value;
   if (!ssid || !linkBridgeCharacteristic) return;
   if (password.length > 64) {
@@ -5616,6 +5652,9 @@ espWifiSaveButton.addEventListener('click', async () => {
     setEspWifiStatus('WiFi 名称或密码过长');
     return;
   }
+  clearTimeout(espWifiScanTimer);
+  espWifiScanActive = false;
+  espWifiScanFeedback = "";
   espWifiSaveButton.disabled = true;
   setEspWifiStatus(`正在保存并连接 ${ssid}…`);
   try {
