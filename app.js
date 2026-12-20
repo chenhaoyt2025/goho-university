@@ -5461,10 +5461,23 @@ function handleBleMidiMessage(message) {
   }
 }
 
+function isLinkBridgeFrame(bytes) {
+  // BLE MIDI packets have a timestamp byte with its high bit set.
+  // Private A1–A4 frames instead start with flags/index/result below 0x80.
+  if (bytes.length < 2 || (bytes[1] & 0x80)) return false;
+  switch (bytes[0]) {
+    case 0xA1: return bytes.length === 7 || bytes.length === 11;
+    case 0xA2: return bytes.length >= 4 && bytes.length === 4 + bytes[2] + bytes[3];
+    case 0xA3: return bytes.length >= 5 && bytes.length === 5 + bytes[4];
+    case 0xA4: return bytes.length === 2;
+    default: return false;
+  }
+}
+
 function handleBleMidiNotification(event) {
   const value = event.target.value;
   const bytes = new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
-  if (bytes.length && bytes[0] >= 0xA1 && bytes[0] <= 0xA4) {
+  if (isLinkBridgeFrame(bytes)) {
     handleLinkBridgeStatus(value);
     return;
   }
@@ -5516,11 +5529,6 @@ async function connectBleMidi() {
     bleMidiServer = await bleMidiDevice.gatt.connect();
     const service = await bleMidiServer.getPrimaryService(BLE_MIDI_SERVICE_UUID);
     bleMidiCharacteristic = await service.getCharacteristic(BLE_MIDI_CHARACTERISTIC_UUID);
-    if (bleMidiCharacteristic.properties.notify) {
-      await bleMidiCharacteristic.startNotifications();
-      bleMidiCharacteristic.addEventListener('characteristicvaluechanged', handleBleMidiNotification);
-    }
-
     // New firmware advertises bridge capability by returning an A1 status
     // packet from the stable BLE MIDI characteristic. Older firmware returns
     // no data, so it remains ordinary BLE MIDI only.
@@ -5529,7 +5537,7 @@ async function connectBleMidi() {
     try {
       const bridgeStatus = await bleMidiCharacteristic.readValue();
       const bytes = new Uint8Array(bridgeStatus.buffer, bridgeStatus.byteOffset, bridgeStatus.byteLength);
-      if (bytes[0] === LINK_BRIDGE_STATUS_MAGIC) {
+      if (isLinkBridgeFrame(bytes) && bytes[0] === LINK_BRIDGE_STATUS_MAGIC) {
         linkBridgeCharacteristic = bleMidiCharacteristic;
         handleLinkBridgeStatus(bridgeStatus);
       } else {
@@ -5537,6 +5545,11 @@ async function connectBleMidi() {
       }
     } catch (error) {
       linkBridgeDiscoveryError = `WiFi 桥接读取失败：${error.message || error}`;
+    }
+
+    if (bleMidiCharacteristic.properties.notify) {
+      bleMidiCharacteristic.addEventListener('characteristicvaluechanged', handleBleMidiNotification);
+      await bleMidiCharacteristic.startNotifications();
     }
 
     bleMidiDeviceName.textContent = bleMidiDevice.name || 'BLE MIDI';
