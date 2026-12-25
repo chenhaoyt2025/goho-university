@@ -25,7 +25,7 @@ function selectTheme(id,update=true){
   }
   document.querySelectorAll('[data-theme-choice]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.themeChoice===active)));
   const label=themes.find(x=>x[0]===active)?.[1];
-  document.getElementById('theme-open').textContent=label?label.split(' · ')[1]:'10款风格';
+  const themeButton=document.getElementById('theme-open');themeButton.textContent='风格选择';themeButton.setAttribute('aria-label',label?'风格选择，当前 '+label:'风格选择');
   // Recompute cable positions after the new layout settles.
   requestAnimationFrame(()=>window.dispatchEvent(new Event('resize')));
 }

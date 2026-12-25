@@ -1,0 +1,1 @@
+CREATE TABLE IF NOT EXISTS demo_verification (owner TEXT NOT NULL, actor_id TEXT NOT NULL, code TEXT NOT NULL CHECK(length(code)=6 AND code NOT GLOB '*[^A-Z]*'), PRIMARY KEY(owner,actor_id), UNIQUE(code));
