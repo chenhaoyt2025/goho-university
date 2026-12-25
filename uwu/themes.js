@@ -13,13 +13,13 @@ const themes = [
 const valid = new Set(themes.map(t=>t[0]));
 const dialog=document.getElementById('theme-dialog');
 const container=document.getElementById('theme-list');
-let active='original';
+let active='pop';
 function selectTheme(id,update=true){
-  active=valid.has(id)?id:'original';
+  active=valid.has(id)||id==='original'?id:'pop';
   document.documentElement.dataset.theme=active;
   if(update){
     const url=new URL(location.href);
-    if(active==='original')url.searchParams.delete('style');else url.searchParams.set('style',active);
+    url.searchParams.set('style',active);
     history.replaceState(null,'',url);
     try{localStorage.setItem('goho2027-style-v4',active)}catch{}
   }
@@ -45,12 +45,26 @@ for (const [group,title] of [['traditional','01–05 · 传统 / 设计语言'],
 const restore=document.createElement('button');restore.type='button';restore.className='ghost';restore.textContent='回到原始试验版';restore.dataset.themeChoice='original';restore.addEventListener('click',()=>{selectTheme('original');dialog.close()});container.append(restore);
 document.getElementById('theme-open').addEventListener('click',()=>dialog.showModal());
 document.getElementById('theme-close').addEventListener('click',()=>dialog.close());
-selectTheme(urlTheme??saved??'original',false);
-const pause=document.getElementById('gear-pause'),viewport=document.getElementById('gear-viewport');
-let paused=false;const reduce=matchMedia('(prefers-reduced-motion: reduce)');
-function setPaused(p){paused=p;viewport.dataset.paused=String(p);pause.setAttribute('aria-pressed',String(p));pause.textContent=p?'继续滚动':'暂停滚动';if(!p)viewport.scrollLeft=0}
-pause.addEventListener('click',()=>setPaused(!paused));
-if(reduce.matches)setPaused(true);
-if(reduce.addEventListener)reduce.addEventListener('change',e=>{if(e.matches)setPaused(true)});
+selectTheme(urlTheme??'pop',false);
 
+const viewport=document.getElementById('gear-viewport'),track=viewport.querySelector('.gear-track'),group=track.firstElementChild;
+const reduce=matchMedia('(prefers-reduced-motion: reduce)');
+const duplicate=track.lastElementChild;
+duplicate.removeAttribute('inert');
+duplicate.querySelectorAll('a').forEach(a=>a.tabIndex=-1);track.append(duplicate.cloneNode(true));
+let distance=0,last=0,held=null,velocity=22,boost=0,blockClickUntil=0,width=0;
+function measure(){width=group.getBoundingClientRect().width; if(width>0)distance=((distance%width)+width)%width;}
+new ResizeObserver(measure).observe(group);measure();
+function frame(now){const dt=last?Math.min(.05,(now-last)/1000):0;last=now;if(!held&&!document.hidden&&!reduce.matches){distance+=(velocity+boost)*dt;boost*=Math.exp(-dt*2.5);}
+ if(width>0){distance=((distance%width)+width)%width;track.style.transform='translate3d('+(-distance)+'px,0,0)';}
+ requestAnimationFrame(frame);
+}requestAnimationFrame(frame);
+viewport.addEventListener('pointerdown',e=>{if(e.button!==0||held)return;held={id:e.pointerId,startX:e.clientX,lastX:e.clientX,lastAt:performance.now(),moved:false,v:0};boost=0;});
+viewport.addEventListener('pointermove',e=>{if(!held||held.id!==e.pointerId)return;const now=performance.now(),dx=e.clientX-held.lastX;if(Math.abs(e.clientX-held.startX)>5&&!held.moved){held.moved=true;viewport.setPointerCapture?.(e.pointerId);}if(held.moved){distance-=dx;held.v=Math.max(-650,Math.min(650,-dx/Math.max(.008,(now-held.lastAt)/1000)));}held.lastX=e.clientX;held.lastAt=now;});
+function end(e){if(!held||held.id!==e.pointerId)return;if(held.moved){blockClickUntil=performance.now()+350;boost=held.v;velocity=held.v<0?-22:22;}held=null;}
+window.addEventListener('pointerup',end);window.addEventListener('pointercancel',e=>{if(held?.id===e.pointerId){held=null;boost=0;}});
+viewport.addEventListener('click',e=>{if(performance.now()<blockClickUntil){e.preventDefault();e.stopPropagation();}},true);
+viewport.addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();distance+=e.key==='ArrowRight'?120:-120;}});
+const catalog=document.getElementById('catalog');
+document.addEventListener('click',e=>{const link=e.target.closest('[data-catalog]');if(!link||e.defaultPrevented)return;e.preventDefault();catalog.showModal();const target=link.dataset.catalog&&document.getElementById('product-'+link.dataset.catalog);if(target)target.scrollIntoView({block:'nearest'});});
 document.getElementById('join-register')?.addEventListener('click',()=>document.getElementById('register-open')?.click());

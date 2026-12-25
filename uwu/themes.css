@@ -337,7 +337,7 @@ html[data-theme] .wall .jack-count{font-size:8px;top:0;right:2px}
 @media(min-width:1250px){html[data-theme] .wall{grid-template-columns:repeat(5,minmax(0,1fr))}}
 @media(min-width:1550px){html[data-theme] .wall{grid-template-columns:repeat(6,minmax(0,1fr))}}
 @media(max-width:600px){html[data-theme] .wall .jack{height:28px}.heading{gap:.35rem}.heading .tag{display:none}.tabs button{padding:6px;font-size:12px}.gear-card img{height:115px}.participation h2{font-size:19px}}
-html[data-theme] .wall>.card{grid-column:auto!important;grid-row:auto!important;transform:none!important;margin:0!important}
+html[data-theme] .wall>.card{grid-column:auto!important;grid-row:auto!important;transform:none;margin:0!important}
 html[data-theme] .wall>.card>.video-cover{grid-column:auto!important;grid-row:auto!important;transform:none!important;height:auto!important;aspect-ratio:16/9!important}
 html[data-theme] .wall>.card>.meta,html[data-theme] .wall>.card>.votes,html[data-theme] .wall>.card>.panel-jacks{grid-column:auto!important;grid-row:auto!important}
 :root[data-theme=original] .modal h2,:root[data-theme=original] .modal h3{color:var(--text)}
