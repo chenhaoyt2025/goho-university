@@ -1,0 +1,13 @@
+name = "goho-university"
+pages_build_output_dir = "."
+compatibility_date = "2026-11-13"
+
+[[d1_databases]]
+binding = "UWU_DEMO_DB"
+database_name = "goho-uwu-demo-2027"
+database_id = "0234fbd6-8e6b-4f5a-b50d-b77f27569c54"
+
+[[env.production.d1_databases]]
+binding = "UWU_DEMO_DB"
+database_name = "goho-uwu-demo-2027"
+database_id = "0234fbd6-8e6b-4f5a-b50d-b77f27569c54"
